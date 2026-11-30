@@ -63,11 +63,11 @@ jobs:
           cp light-tv-launcher/app/build/outputs/apk/debug/app-debug.apk dist/Radik-0.2.0.apk
           cp /tmp/radik-badging.txt dist/RADIK-APK-METADATA.txt
           cp /tmp/radik-certificate.txt dist/RADIK-SIGNING-CERTIFICATE.txt
-          sha256sum dist/Radik-0.1.0.apk > dist/SHA256SUMS.txt
+          sha256sum dist/Radik-0.2.0.apk > dist/SHA256SUMS.txt
           cat > dist/INSTALL.txt <<'EOF'
-          Radik 0.1.0
+          Radik 0.2.0
           Package: com.radik.launcher.tv
-          Version code: 1
+          Version code: 2
           Minimum Android: API 26. Target SDK: API 34.
           Keep the existing AirPlay receiver installed. The receiver is not included in this APK.
           Test on the target TV before setting this app as the default HOME launcher.
@@ -78,10 +78,10 @@ jobs:
       - name: Publish APK as GitHub Release asset
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: radik-0.1.0-build-${{ github.run_number }}
-          name: Radik 0.1.0 build ${{ github.run_number }}
+          tag_name: radik-0.2.0-build-${{ github.run_number }}
+          name: Radik 0.2.0 build ${{ github.run_number }}
           body: |
-            Automated Radik 0.1.0 build.
+            Automated Radik 0.2.0 build.
             APK package: com.radik.launcher.tv
             Android 8.0+; target Android 14.
             This is a debug-signed build. Verify signing compatibility before updating an installed copy.
