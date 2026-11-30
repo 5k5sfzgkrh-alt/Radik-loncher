@@ -233,6 +233,14 @@ class RadikControlService : Service() {
                 respond(client, if (ok) 200 else 400, "application/json; charset=utf-8", result.toString())
                 return
             }
+            if (method == "GET" && path == "/file") {
+                val filePath = query["path"] ?: ""
+                val file = readRootFile(filePath)
+                if (file != null) respondDownload(client, file.first, file.second)
+                else respond(client, 400, "application/json; charset=utf-8",
+                    JSONObject().put("ok", false).put("message", "Файл недоступен или превышает лимит 5 МБ").toString())
+                return
+            }
             if (method == "GET" && path == "/files") {
                 val requestedPath = query["path"] ?: "/storage/emulated/0"
                 val result = listRootDirectory(requestedPath)
@@ -793,6 +801,35 @@ class RadikControlService : Service() {
      * paths are absolute, bounded, and reject traversal/control characters before quoting.
      * Names are base64-encoded by the shell so spaces and Unicode survive the wire format.
      */
+
+    private fun readRootFile(rawPath: String): Pair<String, ByteArray>? {
+        if (rawPath.length !in 2..512 || !rawPath.startsWith("/") ||
+            rawPath.any { it == '\u0000' || it == '\n' || it == '\r' || it == '\t' } ||
+            rawPath.split("/").any { it == ".." }) return null
+        val safePath = rawPath.replace("'", "'\\''")
+        val script = "p='$safePath'; [ -f \"\$p\" ] || exit 3; " +
+            "size=\$(stat -c '%s' \"\$p\" 2>/dev/null) || exit 4; " +
+            "[ \"\$size\" -le 5242880 ] || exit 5; " +
+            "base64 \"\$p\" | tr -d '\\n'"
+        val encoded = runRootShellCapture(script, 7_000_000) ?: return null
+        return try {
+            val name = rawPath.substringAfterLast('/').ifBlank { "download.bin" }
+            name to Base64.decode(encoded, Base64.DEFAULT)
+        } catch (_: Exception) { null }
+    }
+
+    private fun respondDownload(socket: Socket, filename: String, bytes: ByteArray) {
+        val safeName = java.net.URLEncoder.encode(filename, "UTF-8").replace("+", "%20")
+        val header = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n" +
+            "Content-Length: \${bytes.size}\r\nContent-Disposition: attachment; filename*=UTF-8''$safeName\r\n" +
+            "Connection: close\r\nCache-Control: no-store\r\n\r\n"
+        socket.getOutputStream().apply {
+            write(header.toByteArray(Charsets.UTF_8))
+            write(bytes)
+            flush()
+        }
+    }
+
     private fun listRootDirectory(rawPath: String): JSONObject {
         if (rawPath.length !in 1..512 || !rawPath.startsWith("/") ||
             rawPath.any { it == '\u0000' || it == '\n' || it == '\r' || it == '\t' } ||
@@ -1592,6 +1629,10 @@ async function loadFiles(path){
    if(entry.directory){
     const open=document.createElement('button');open.textContent='Открыть';
     open.addEventListener('click',()=>loadFiles((data.path==='/'?'':data.path)+'/'+entry.name));row.append(open);
+   }else{
+    const download=document.createElement('button');download.textContent='Скачать';download.disabled=Number(entry.size||0)>5242880;
+    download.addEventListener('click',()=>{location.href='/file?k='+encodeURIComponent(token)+'&path='+encodeURIComponent((data.path==='/'?'':data.path)+'/'+entry.name);});
+    row.append(download);
    }
    list.append(row);
   });
