@@ -1,0 +1,89 @@
+name: Radik Launcher 2.0 — AOSP Android 14 TV design test (current source)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - radik-launcher-2.0-dolphin-removal
+    paths:
+      - "light-tv-launcher/**"
+      - ".github/workflows/radik-aosp-design-test.yml"
+      - ".github/scripts/radik-aosp-design-test.sh"
+
+concurrency:
+  group: radik-launcher-emulator-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  aosp-tv-emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout exact tested commit
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+
+      - name: Install Android build tools
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build APK from the exact tested commit
+        working-directory: light-tv-launcher
+        run: gradle --no-daemon lintDebug assembleDebug
+
+      - name: Verify APK and record checksum
+        id: apk
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="light-tv-launcher/app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee prebuilt-apk-metadata.txt
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          sha256sum "$APK" | tee prebuilt-apk-sha256.txt
+          echo "path=$APK" >> "$GITHUB_OUTPUT"
+
+      - name: Validate emulator test script syntax
+        run: bash -n .github/scripts/radik-aosp-design-test.sh
+
+      - name: Boot AOSP Android 14 TV emulator and capture every launcher screen
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: tv_1080p
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            bash "${{ github.workspace }}/.github/scripts/radik-aosp-design-test.sh" "${{ steps.apk.outputs.path }}"
+
+      - name: Upload screenshots, exact tested APK and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: radik-launcher-2.0-current-source-aosp-android-14-test
+          path: |
+            design-test-output/
+            prebuilt-apk-sha256.txt
+            prebuilt-apk-metadata.txt
+          if-no-files-found: warn
+          retention-days: 1
