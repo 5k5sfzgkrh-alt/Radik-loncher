@@ -31,7 +31,7 @@ import org.json.JSONObject
  * Foreground, local-network-only remote server. It deliberately outlives the QR Activity,
  * so returning to the launcher home screen does not disconnect the paired iPhone.
  */
-class RadiqRemoteService : Service() {
+class RadikControlService : Service() {
     @Volatile private var serverSocket: ServerSocket? = null
     @Volatile private var worker: Thread? = null
     @Volatile private var token: String = ""
@@ -41,6 +41,11 @@ class RadiqRemoteService : Service() {
     @Volatile private var mouseInjectorWriter: BufferedWriter? = null
     @Volatile private var mouseInjectorResponses: LinkedBlockingQueue<String>? = null
     @Volatile private var lastMouseInjectorError: String = ""
+    @Volatile private var adbInputProcess: Process? = null
+    @Volatile private var adbInputWriter: BufferedWriter? = null
+    @Volatile private var adbInputResponses: LinkedBlockingQueue<String>? = null
+    @Volatile private var lastAdbInputError: String = ""
+    private val adbInputLock = Any()
     private val mouseInjectorLock = Any()
     @Volatile private var remoteSleeping = false
     @Volatile private var cachedDisplaySize: Pair<Int, Int>? = null
@@ -96,7 +101,7 @@ class RadiqRemoteService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Радик Remote", NotificationManager.IMPORTANCE_LOW).apply {
+                NotificationChannel(CHANNEL_ID, "Radik Control", NotificationManager.IMPORTANCE_LOW).apply {
                     description = "Локальный пульт управления телевизором"
                     setShowBadge(false)
                 }
@@ -113,8 +118,8 @@ class RadiqRemoteService : Service() {
         }
         return builder
             .setSmallIcon(android.R.drawable.ic_menu_directions)
-            .setContentTitle("Радик: пульт активен")
-            .setContentText("iPhone может управлять телевизором в локальной сети")
+            .setContentTitle("Radik Control активен")
+            .setContentText("Веб-пульт Safari доступен в локальной сети")
             .setOngoing(true)
             .build()
     }
@@ -133,13 +138,13 @@ class RadiqRemoteService : Service() {
                 serverReady = true
                 while (!socket.isClosed) {
                     val client = socket.accept()
-                    Thread({ handleClient(client) }, "radik-remote-client").apply { isDaemon = true; start() }
+                    Thread({ handleClient(client) }, "radik-control-client").apply { isDaemon = true; start() }
                 }
             } catch (_: Exception) {
                 serverReady = false
                 serverUrl = ""
             }
-        }, "radik-remote-server").apply { isDaemon = true; start() }
+        }, "radik-control-server").apply { isDaemon = true; start() }
     }
 
     /**
@@ -204,12 +209,42 @@ class RadiqRemoteService : Service() {
                 return
             }
             if (method == "GET" && path == "/manifest.webmanifest") {
-                val manifest = """{"id":"/?k=$token","name":"Radiq Remote","short_name":"Radiq","start_url":"/?k=$token","scope":"/","display":"standalone","background_color":"#101820","theme_color":"#101820"}"""
+                val manifest = """{"id":"/?k=$token","name":"Radik Control","short_name":"Radik","start_url":"/?k=$token","scope":"/","display":"standalone","background_color":"#101820","theme_color":"#101820"}"""
                 respond(client, 200, "application/manifest+json; charset=utf-8", manifest)
                 return
             }
             if (method == "GET" && path == "/") {
                 respond(client, 200, "text/html; charset=utf-8", remoteHtml())
+                return
+            }
+            if (method == "GET" && path == "/protocol/status") {
+                respond(client, 200, "application/json; charset=utf-8", probeAndroidTvRemoteProtocol().toString())
+                return
+            }
+            if (method == "GET" && path == "/apps") {
+                respond(client, 200, "application/json; charset=utf-8", listInstalledApps().toString())
+                return
+            }
+            if (method == "POST" && path == "/apps/launch") {
+                val payload = readJsonBody(reader, headers, 512)
+                val packageName = payload?.optString("package").orEmpty()
+                val ok = launchInstalledApp(packageName)
+                val result = JSONObject().put("ok", ok).put("message", if (ok) "Приложение запускается" else "Не удалось запустить приложение")
+                respond(client, if (ok) 200 else 400, "application/json; charset=utf-8", result.toString())
+                return
+            }
+            if (method == "GET" && path == "/file") {
+                val filePath = query["path"] ?: ""
+                val file = readRootFile(filePath)
+                if (file != null) respondDownload(client, file.first, file.second)
+                else respond(client, 400, "application/json; charset=utf-8",
+                    JSONObject().put("ok", false).put("message", "Файл недоступен или превышает лимит 5 МБ").toString())
+                return
+            }
+            if (method == "GET" && path == "/files") {
+                val requestedPath = query["path"] ?: "/storage/emulated/0"
+                val result = listRootDirectory(requestedPath)
+                respond(client, if (result.optBoolean("ok")) 200 else 400, "application/json; charset=utf-8", result.toString())
                 return
             }
             if (method == "GET" && path == "/screen") {
@@ -224,14 +259,8 @@ class RadiqRemoteService : Service() {
                     respond(client, 400, "application/json; charset=utf-8", """{"ok":false}""")
                     return
                 }
-                val body = CharArray(length)
-                var offset = 0
-                while (offset < length) {
-                    val count = reader.read(body, offset, length - offset)
-                    if (count <= 0) break
-                    offset += count
-                }
-                val payload = try { JSONObject(String(body, 0, offset)) } catch (_: Exception) { JSONObject() }
+                val body = readHttpBody(reader, length, 8192)
+                val payload = try { JSONObject(body ?: "") } catch (_: Exception) { JSONObject() }
                 val x = payload.optInt("x", -1)
                 val y = payload.optInt("y", -1)
                 val ok = executeScreenTap(x, y)
@@ -244,14 +273,8 @@ class RadiqRemoteService : Service() {
                     respond(client, 400, "application/json; charset=utf-8", """{"ok":false}""")
                     return
                 }
-                val body = CharArray(length)
-                var offset = 0
-                while (offset < length) {
-                    val count = reader.read(body, offset, length - offset)
-                    if (count <= 0) break
-                    offset += count
-                }
-                val payload = try { JSONObject(String(body, 0, offset)) } catch (_: Exception) { JSONObject() }
+                val body = readHttpBody(reader, length, 8192)
+                val payload = try { JSONObject(body ?: "") } catch (_: Exception) { JSONObject() }
                 val action = payload.optString("action")
                 val x = payload.optInt("x", -1)
                 val y = payload.optInt("y", -1)
@@ -268,14 +291,8 @@ class RadiqRemoteService : Service() {
                     respond(client, 400, "application/json; charset=utf-8", """{"ok":false,"message":"Некорректный запрос"}""")
                     return
                 }
-                val body = CharArray(length)
-                var offset = 0
-                while (offset < length) {
-                    val count = reader.read(body, offset, length - offset)
-                    if (count <= 0) break
-                    offset += count
-                }
-                val payload = try { JSONObject(String(body, 0, offset)) } catch (_: Exception) { JSONObject() }
+                val body = readHttpBody(reader, length, 8192)
+                val payload = try { JSONObject(body ?: "") } catch (_: Exception) { JSONObject() }
                 val result = ApkTransferManager.download(this, payload.optString("url"), payload.optString("sha256"))
                 respond(client, if (result.optBoolean("ok")) 200 else 400, "application/json; charset=utf-8", result.toString())
                 return
@@ -287,14 +304,8 @@ class RadiqRemoteService : Service() {
             }
             if (method == "POST" && path == "/cmd") {
                 val length = (headers["content-length"] ?: "0").toIntOrNull()?.coerceIn(0, 4096) ?: 0
-                val body = CharArray(length)
-                var offset = 0
-                while (offset < length) {
-                    val count = reader.read(body, offset, length - offset)
-                    if (count <= 0) break
-                    offset += count
-                }
-                val payload = try { JSONObject(String(body, 0, offset)) } catch (_: Exception) { JSONObject() }
+                val body = readHttpBody(reader, length, 8192)
+                val payload = try { JSONObject(body ?: "") } catch (_: Exception) { JSONObject() }
                 val command = payload.optString("command")
                 val sequence = payload.optLong("sequence", -1L)
                 // Serialize sequence validation and execution so concurrent Safari
@@ -562,12 +573,15 @@ class RadiqRemoteService : Service() {
     @Synchronized
     private fun executeScreenTap(x: Int, y: Int): Boolean {
         if (x !in 0..16384 || y !in 0..16384 || !refreshRemotePowerState()) return false
-        return runInputCommand(listOf("tap", x.toString(), y.toString()))
+        val command = "P 0 $x $y"
+        val down = sendAdbInputCommand(command)
+        val up = sendAdbInputCommand("P 1 $x $y")
+        return (down && up) || runInputCommand(listOf("tap", x.toString(), y.toString()))
     }
 
     private fun executeKey(key: String): Boolean {
         if (key == "POWER") return executePowerToggle()
-        return runInputCommand(listOf("keyevent", key))
+        return sendAdbInputCommand("K $key 0 0") || runInputCommand(listOf("keyevent", key))
     }
 
     /**
@@ -655,7 +669,7 @@ class RadiqRemoteService : Service() {
             if (cpuWakeLock?.isHeld != true) {
                 cpuWakeLock = powerManager.newWakeLock(
                     PowerManager.PARTIAL_WAKE_LOCK,
-                    "РадикRemote:Cpu"
+                    "RadikControl:Cpu"
                 ).apply {
                     setReferenceCounted(false)
                     acquire()
@@ -668,7 +682,7 @@ class RadiqRemoteService : Service() {
                 @Suppress("DEPRECATION")
                 wifiWakeLock = wifiManager.createWifiLock(
                     WifiManager.WIFI_MODE_FULL_HIGH_PERF,
-                    "РадикRemote:Wifi"
+                    "RadikControl:Wifi"
                 ).apply {
                     setReferenceCounted(false)
                     acquire()
@@ -688,6 +702,281 @@ class RadiqRemoteService : Service() {
         wifiWakeLock = null
     }
 
+
+
+    /**
+     * myRemote speaks Android TV Remote Protocol over mutually-authenticated TLS.
+     * Probe the TV's own protocol listener before attempting pairing; an open port
+     * is only a compatibility signal, not proof that a client certificate is paired.
+     */
+    private fun probeAndroidTvRemoteProtocol(): JSONObject {
+        fun reachable(port: Int): Boolean = try {
+            java.net.Socket().use { socket ->
+                socket.connect(java.net.InetSocketAddress("127.0.0.1", port), 350)
+                true
+            }
+        } catch (_: Exception) { false }
+        val session = reachable(6466)
+        val pairing = reachable(6467)
+        return JSONObject().put("ok", true).put("sessionPort", session).put("pairingPort", pairing)
+            .put("paired", false)
+            .put("message", when {
+                session -> "Порт Android TV Remote доступен; TLS-пара и сертификат ещё не настроены"
+                pairing -> "Доступен только порт pairing; нужна проверка TLS-подключения"
+                else -> "Android TV Remote Protocol не обнаружен; управление работает через root/ADB"
+            })
+    }
+
+
+    /**
+     * HTTP Content-Length counts UTF-8 bytes, while BufferedReader counts UTF-16 chars.
+     * Count encoded bytes per Unicode code point so Cyrillic/emoji text does not block
+     * the request waiting for bytes that have already been decoded into fewer chars.
+     */
+    private fun readHttpBody(reader: BufferedReader, length: Int, maxLength: Int): String? {
+        if (length !in 0..maxLength) return null
+        val body = StringBuilder()
+        var bytesRead = 0
+        var pendingHighSurrogate: Char? = null
+        while (bytesRead < length) {
+            val value = reader.read()
+            if (value < 0) return null
+            val ch = value.toChar()
+            val pending = pendingHighSurrogate
+            if (pending != null) {
+                if (Character.isLowSurrogate(ch)) {
+                    body.append(pending).append(ch)
+                    bytesRead += 4
+                    pendingHighSurrogate = null
+                    continue
+                } else {
+                    body.append(pending)
+                    bytesRead += 3
+                    pendingHighSurrogate = null
+                }
+            }
+            if (Character.isHighSurrogate(ch)) {
+                pendingHighSurrogate = ch
+            } else {
+                body.append(ch)
+                bytesRead += when {
+                    ch.code <= 0x7f -> 1
+                    ch.code <= 0x7ff -> 2
+                    else -> 3
+                }
+            }
+        }
+        pendingHighSurrogate?.let { body.append(it) }
+        return body.toString()
+    }
+
+    private fun readJsonBody(reader: BufferedReader, headers: Map<String, String>, maxLength: Int): JSONObject? {
+        val length = (headers["content-length"] ?: "0").toIntOrNull() ?: return null
+        if (length !in 2..maxLength) return null
+        val body = readHttpBody(reader, length, maxLength) ?: return null
+        return try { JSONObject(body) } catch (_: Exception) { null }
+    }
+
+    /** Package inventory and launch operations exposed to the paired Safari client. */
+    private fun listInstalledApps(): JSONObject {
+        val entries = org.json.JSONArray()
+        return try {
+            val packages = packageManager.getInstalledApplications(android.content.pm.PackageManager.GET_META_DATA)
+            packages.sortedBy {
+                try { it.loadLabel(packageManager).toString().lowercase() } catch (_: Exception) { it.packageName }
+            }.forEach { app ->
+                val label = try { app.loadLabel(packageManager).toString() } catch (_: Exception) { app.packageName }
+                val system = (app.flags and (android.content.pm.ApplicationInfo.FLAG_SYSTEM or
+                    android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0
+                val launchIntent = packageManager.getLeanbackLaunchIntentForPackage(app.packageName)
+                    ?: packageManager.getLaunchIntentForPackage(app.packageName)
+                entries.put(JSONObject().put("label", label).put("package", app.packageName)
+                    .put("system", system).put("enabled", app.enabled).put("launchable", launchIntent != null))
+            }
+            JSONObject().put("ok", true).put("apps", entries)
+        } catch (error: Exception) {
+            JSONObject().put("ok", false).put("message", error.message ?: "Не удалось получить список приложений")
+                .put("apps", entries)
+        }
+    }
+
+    private fun launchInstalledApp(packageName: String): Boolean {
+        if (!packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))) return false
+        return try {
+            val intent = packageManager.getLeanbackLaunchIntentForPackage(packageName)
+                ?: packageManager.getLaunchIntentForPackage(packageName) ?: return false
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+            true
+        } catch (_: Exception) { false }
+    }
+
+    /**
+     * Root-backed read-only directory listing. The browser never supplies shell fragments:
+     * paths are absolute, bounded, and reject traversal/control characters before quoting.
+     * Names are base64-encoded by the shell so spaces and Unicode survive the wire format.
+     */
+
+    private fun readRootFile(rawPath: String): Pair<String, ByteArray>? {
+        if (rawPath.length !in 2..512 || !rawPath.startsWith("/") ||
+            rawPath.any { it == '\u0000' || it == '\n' || it == '\r' || it == '\t' } ||
+            rawPath.split("/").any { it == ".." }) return null
+        val safePath = rawPath.replace("'", "'\\''")
+        val script = "p='$safePath'; [ -f \"\$p\" ] || exit 3; " +
+            "size=\$(stat -c '%s' \"\$p\" 2>/dev/null) || exit 4; " +
+            "[ \"\$size\" -le 5242880 ] || exit 5; " +
+            "base64 \"\$p\" | tr -d '\\n'"
+        val encoded = runRootShellCapture(script, 7_000_000) ?: return null
+        return try {
+            val name = rawPath.substringAfterLast('/').ifBlank { "download.bin" }
+            name to Base64.decode(encoded, Base64.DEFAULT)
+        } catch (_: Exception) { null }
+    }
+
+    private fun respondDownload(socket: Socket, filename: String, bytes: ByteArray) {
+        val safeName = java.net.URLEncoder.encode(filename, "UTF-8").replace("+", "%20")
+        val header = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n" +
+            "Content-Length: \${bytes.size}\r\nContent-Disposition: attachment; filename*=UTF-8''$safeName\r\n" +
+            "Connection: close\r\nCache-Control: no-store\r\n\r\n"
+        socket.getOutputStream().apply {
+            write(header.toByteArray(Charsets.UTF_8))
+            write(bytes)
+            flush()
+        }
+    }
+
+    private fun listRootDirectory(rawPath: String): JSONObject {
+        if (rawPath.length !in 1..512 || !rawPath.startsWith("/") ||
+            rawPath.any { it == '\u0000' || it == '\n' || it == '\r' || it == '\t' } ||
+            rawPath.split("/").any { it == ".." }) {
+            return JSONObject().put("ok", false).put("message", "Недопустимый путь")
+        }
+        val safePath = rawPath.replace("'", "'\\''")
+        val script = "p='$safePath'; [ -d \"\$p\" ] || exit 3; cd \"\$p\" || exit 4; " +
+            "printf 'DIR\\t%s\\n' \"\$PWD\"; " +
+            "for e in ./* ./.[!.]* ./..?*; do [ -e \"\$e\" ] || [ -L \"\$e\" ] || continue; " +
+            "n=\"\${e#./}\"; [ -d \"\$e\" ] && t=d || t=f; " +
+            "s=\$(stat -c '%s' \"\$e\" 2>/dev/null); " +
+            "b=\$(printf '%s' \"\$n\" | base64 | tr -d '\\n'); " +
+            "printf 'ENTRY\\t%s\\t%s\\t%s\\n' \"\$b\" \"\$t\" \"\${s:-0}\"; done"
+        val output = runRootShellCapture(script, 1_500_000)
+            ?: return JSONObject().put("ok", false).put("message", "Не удалось прочитать каталог (root/путь недоступен)")
+        val entries = org.json.JSONArray()
+        var canonicalPath = rawPath
+        output.lineSequence().forEach { line ->
+            val fields = line.split("\t")
+            if (fields.firstOrNull() == "DIR" && fields.size >= 2) canonicalPath = fields[1]
+            if (fields.firstOrNull() == "ENTRY" && fields.size >= 4) {
+                try {
+                    val name = String(Base64.decode(fields[1], Base64.DEFAULT), Charsets.UTF_8)
+                    if (name.isNotBlank() && name.none { it.isISOControl() }) {
+                        entries.put(JSONObject().put("name", name).put("directory", fields[2] == "d")
+                            .put("size", fields[3].toLongOrNull() ?: 0L))
+                    }
+                } catch (_: Exception) { }
+            }
+        }
+        val parent = if (canonicalPath == "/") "/" else canonicalPath.substringBeforeLast('/', "").ifEmpty { "/" }
+        return JSONObject().put("ok", true).put("path", canonicalPath).put("parent", parent).put("entries", entries)
+    }
+
+    private fun runRootShellCapture(command: String, maxBytes: Int): String? {
+        return try {
+            val process = ProcessBuilder("su", "0", "sh", "-c", command).redirectErrorStream(true).start()
+            val output = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            val input = process.inputStream
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                if (output.size() + count > maxBytes) {
+                    process.destroyForcibly()
+                    return null
+                }
+                output.write(buffer, 0, count)
+            }
+            if (!process.waitFor(6, TimeUnit.SECONDS)) {
+                process.destroyForcibly()
+                null
+            } else if (process.exitValue() == 0) output.toString("UTF-8") else null
+        } catch (_: Exception) { null }
+    }
+
+
+    /**
+     * Persistent ADB Remote input helper. One app_process VM handles key, text and
+     * touchscreen events instead of starting a fresh "input" process for every event.
+     * The real SOURCE_MOUSE cursor remains handled by RootMouseInjector.
+     */
+    private fun sendAdbInputCommand(command: String): Boolean = synchronized(adbInputLock) {
+        if (!ensureAdbInputServerLocked()) return@synchronized false
+        val writer = adbInputWriter ?: return@synchronized false
+        return@synchronized try {
+            writer.write(command)
+            writer.newLine()
+            writer.flush()
+            val response = adbInputResponses?.poll(40, TimeUnit.MILLISECONDS)
+            if (response != null && response.startsWith("ERR")) {
+                lastAdbInputError = response.take(200)
+                false
+            } else if (lastAdbInputError.isNotBlank()) {
+                lastAdbInputError = ""
+                false
+            } else adbInputProcess?.isAlive == true
+        } catch (_: Exception) {
+            stopAdbInputServerLocked()
+            false
+        }
+    }
+
+    private fun ensureAdbInputServerLocked(): Boolean {
+        val existing = adbInputProcess
+        if (existing?.isAlive == true && adbInputWriter != null) return true
+        stopAdbInputServerLocked()
+        return try {
+            val apkPath = applicationInfo.sourceDir
+            val safeApkPath = apkPath.replace("'", "'\\''")
+            val command = "CLASSPATH='$safeApkPath' /system/bin/app_process /system/bin local.adbremote.helper.Main input"
+            val process = ProcessBuilder("su", "0", "sh", "-c", command)
+                .redirectErrorStream(true).start()
+            val reader = BufferedReader(InputStreamReader(process.inputStream, Charsets.UTF_8))
+            val responses = LinkedBlockingQueue<String>()
+            val readerThread = Thread({
+                try {
+                    while (true) {
+                        val line = reader.readLine() ?: break
+                        responses.offer(line)
+                    }
+                } catch (_: Exception) { }
+            }, "radik-adb-input-reader").apply { isDaemon = true; start() }
+            val ready = responses.poll(3, TimeUnit.SECONDS)
+            if (ready != "READY") {
+                lastAdbInputError = ready ?: "ADB_INPUT_READY_TIMEOUT"
+                process.destroyForcibly()
+                return false
+            }
+            adbInputProcess = process
+            adbInputWriter = BufferedWriter(java.io.OutputStreamWriter(process.outputStream, Charsets.UTF_8))
+            adbInputResponses = responses
+            true
+        } catch (error: Exception) {
+            lastAdbInputError = "ADB_INPUT_START:" + (error.message ?: error.javaClass.simpleName).take(120)
+            stopAdbInputServerLocked()
+            false
+        }
+    }
+
+    private fun stopAdbInputServerLocked() {
+        try {
+            adbInputWriter?.apply { write("Q"); newLine(); flush(); close() }
+        } catch (_: Exception) { }
+        try { adbInputProcess?.waitFor(250, TimeUnit.MILLISECONDS) } catch (_: Exception) { }
+        try { adbInputProcess?.destroy() } catch (_: Exception) { }
+        adbInputWriter = null
+        adbInputResponses = null
+        adbInputProcess = null
+    }
+
     private fun executeText(value: String): Boolean {
         val normalized = value.replace("\r\n", "\n").replace('\r', '\n')
         if (normalized.isEmpty() || normalized.length > 512 ||
@@ -701,7 +990,7 @@ class RadiqRemoteService : Service() {
         // not opened an InputConnection. Base64 keeps user text out of shell syntax.
         val encoded = Base64.encodeToString(normalized.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
         val shell = "input text \"$(printf '%s' '$encoded' | base64 -d)\""
-        return runRootShellCommand(shell)
+        return sendAdbInputCommand("T $encoded") || runRootShellCommand(shell)
     }
 
     private fun runRootShellCommand(command: String): Boolean {
@@ -761,10 +1050,10 @@ class RadiqRemoteService : Service() {
 .screen-panel{margin:10px 0 16px;padding:10px;background:#172633;border:1px solid #40596b;border-radius:7px}
 button{border:0;border-radius:5px;background:#0078d7;color:#fff;font-size:15px;min-height:52px;padding:10px 12px;touch-action:manipulation}
 button:active{filter:brightness(1.2);transform:scale(.98)}
-.tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 14px}
-.tabs .tab{background:#263b4b;min-height:44px;font-weight:600}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0 14px}
+.tabs .tab{background:#263b4b;min-height:44px;padding:6px 3px;font-size:12px;font-weight:600}
 .tabs .tab.active{background:#087f70}
-#apk-panel{display:none}
+#apk-panel,#apps-panel,#files-panel{display:none}\n.manage-card{background:#172633;border:1px solid #40596b;border-radius:7px;padding:12px;margin:10px 0}\n.manage-card input{width:100%;min-height:46px;border:1px solid #526a7a;border-radius:5px;background:#0c151d;color:#fff;padding:10px;font-size:14px}\n.manage-list{display:grid;gap:7px;margin-top:10px}\n.manage-row{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#0c151d;border:1px solid #304858;border-radius:5px;padding:9px;min-height:52px}\n.manage-row .meta{min-width:0;overflow-wrap:anywhere;font-size:13px}\n.manage-row small{display:block;color:#9fb4c4;font-size:10px;margin-top:3px}\n.manage-row button{min-height:40px;padding:7px 10px;font-size:12px;flex-shrink:0}\n.manage-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}\n.manage-actions button{min-height:44px}
 .apk-card{background:#172633;border:1px solid #40596b;border-radius:7px;padding:14px}
 .apk-card h3{margin:2px 0 8px;font-size:18px}
 .apk-card p{color:#b7c7d2;font-size:13px;line-height:1.45}
@@ -819,7 +1108,7 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <div class="status" id="s">●</div>
 <input class="haptic-switch" id="haptic-switch" type="checkbox" switch aria-hidden="true" tabindex="-1">
 <label class="haptic-label" id="haptic-label" for="haptic-switch" aria-hidden="true"></label>
-<div class="tabs"><button type="button" class="tab active" id="tab-remote">Пульт</button><button type="button" class="tab" id="tab-apk">Передача APK</button></div>
+<div class="tabs"><button type="button" class="tab active" id="tab-remote">Пульт</button><button type="button" class="tab" id="tab-apps">Приложения</button><button type="button" class="tab" id="tab-files">Файлы</button><button type="button" class="tab" id="tab-apk">APK</button></div>
 <section id="remote-panel">
 <section class="screen-panel">
 <button id="screen-toggle" class="off" type="button">Показать экран ТВ</button>
@@ -842,7 +1131,8 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <button type="button" id="mode-cinema">КИНО · ЖЕСТЫ</button>
 </div>
 <div class="mode-status" id="mode-status">● Мышь · вычисления на iPhone</div>
-<div class="mode-status" id="compute-status" style="color:#65b9ff">iPhone Compute · касания, жесты и курсор рассчитываются на iPhone</div>
+<div class="mode-status" id="compute-status" style="color:#65b9ff">Safari Compute · касания и жесты рассчитываются на iPhone</div>
+<div class="mode-status" id="protocol-status">Android TV Remote Protocol · проверка…</div>
 <div class="cinema-pad" id="cinema-pad" role="application" aria-label="Жесты управления фильмом">
 <div><strong>УПРАВЛЕНИЕ ФИЛЬМОМ</strong><small>Свайп влево / вправо — перемотка</small><small>Двойное касание — пауза / ±10 секунд</small><small>Вертикальный свайп по краям — громкость</small></div>
 </div>
@@ -867,6 +1157,22 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <button id="remote-text-send" type="button">Отправить</button>
 </section>
 </section>
+<section id="apps-panel">
+<div class="manage-card">
+<strong>Приложения телевизора</strong>
+<p class="apk-note">Список установленных приложений. Запуск выполняется на телевизоре.</p>
+<input id="apps-search" type="search" placeholder="Поиск приложения">
+<div class="manage-actions"><button id="apps-refresh" type="button">Обновить список</button></div>
+<div class="manage-list" id="apps-list"><div class="apk-note">Загружаю приложения…</div></div>
+</div></section>
+<section id="files-panel">
+<div class="manage-card">
+<strong>Файлы телевизора · только просмотр</strong>
+<p class="apk-note">Можно просматривать доступные каталоги, включая системные. Изменение и удаление файлов пока отключены.</p>
+<input id="files-path" type="text" value="/storage/emulated/0" autocapitalize="off" spellcheck="false">
+<div class="manage-actions"><button id="files-go" type="button">Открыть путь</button><button id="files-up" type="button">↑ На уровень выше</button></div>
+<div class="manage-list" id="files-list"><div class="apk-note">Открой каталог для просмотра.</div></div>
+</div></section>
 <section id="apk-panel">
 <div class="apk-card">
 <h3>Передача APK на телевизор</h3>
@@ -1268,18 +1574,90 @@ function sourcePoint(clientX,clientY){
  if(x<0||y<0||x>=nw||y>=nh)return null;
  return {x,y};
 }
-document.getElementById('tab-remote').addEventListener('click',()=>{
- document.getElementById('remote-panel').style.display='block';
- document.getElementById('apk-panel').style.display='none';
- document.getElementById('tab-remote').classList.add('active');
- document.getElementById('tab-apk').classList.remove('active');
-});
-document.getElementById('tab-apk').addEventListener('click',()=>{
- if(screenTimer!==null)stopScreen();
- document.getElementById('remote-panel').style.display='none';
- document.getElementById('apk-panel').style.display='block';
- document.getElementById('tab-apk').classList.add('active');
- document.getElementById('tab-remote').classList.remove('active');
+const tabNames=['remote','apps','files','apk'];
+function selectTab(name){
+ if(name!=='remote'&&screenTimer!==null)stopScreen();
+ tabNames.forEach(tab=>{
+  document.getElementById(tab+'-panel').style.display=tab===name?'block':'none';
+  document.getElementById('tab-'+tab).classList.toggle('active',tab===name);
+ });
+ if(name==='apps')loadApps();
+ if(name==='files')loadFiles(document.getElementById('files-path').value||'/storage/emulated/0');
+}
+tabNames.forEach(name=>document.getElementById('tab-'+name).addEventListener('click',()=>selectTab(name)));
+
+async function loadApps(){
+ const list=document.getElementById('apps-list');
+ list.textContent='Загружаю список…';
+ try{
+  const response=await fetch('/apps?k='+encodeURIComponent(token),{cache:'no-store'});
+  const data=await response.json();
+  if(!data.ok)throw new Error(data.message||'Ошибка списка');
+  renderApps(data.apps||[]);
+ }catch(error){list.textContent='Не удалось получить список приложений.';}
+}
+function renderApps(apps){
+ const list=document.getElementById('apps-list'),filter=document.getElementById('apps-search').value.trim().toLowerCase();
+ list.replaceChildren();
+ const filtered=apps.filter(app=>(app.label+' '+app.package).toLowerCase().includes(filter));
+ if(!filtered.length){list.textContent='Ничего не найдено.';return;}
+ filtered.forEach(app=>{
+  const row=document.createElement('div');row.className='manage-row';
+  const meta=document.createElement('div');meta.className='meta';
+  const title=document.createElement('strong');title.textContent=app.label||app.package;
+  const detail=document.createElement('small');detail.textContent=app.package+' · '+(app.system?'системное':'пользовательское')+(app.enabled?'':' · выключено');
+  meta.append(title,detail);row.append(meta);
+  const launch=document.createElement('button');launch.textContent='Открыть';launch.disabled=!app.launchable||!app.enabled;
+  launch.addEventListener('click',()=>launchApp(app.package));row.append(launch);list.append(row);
+ });
+}
+async function launchApp(packageName){
+ try{
+  const response=await fetch('/apps/launch?k='+encodeURIComponent(token),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({package:packageName})});
+  const result=await response.json();status.textContent=result.message||'Запрос отправлен';
+ }catch(error){status.textContent='Не удалось запустить приложение';}
+}
+document.getElementById('apps-refresh').addEventListener('click',loadApps);
+document.getElementById('apps-search').addEventListener('input',loadApps);
+
+async function loadFiles(path){
+ const list=document.getElementById('files-list'),field=document.getElementById('files-path');
+ list.textContent='Читаю каталог…';
+ try{
+  const response=await fetch('/files?k='+encodeURIComponent(token)+'&path='+encodeURIComponent(path),{cache:'no-store'});
+  const data=await response.json();
+  if(!data.ok)throw new Error(data.message||'Каталог недоступен');
+  field.value=data.path;
+  list.replaceChildren();
+  const entries=data.entries||[];
+  entries.sort((a,b)=>(a.directory===b.directory?0:a.directory?-1:1)||a.name.localeCompare(b.name,'ru'));
+  if(data.path!=='/'){
+   const parent=document.createElement('button');parent.textContent='↑ ..';parent.addEventListener('click',()=>loadFiles(data.parent));list.append(parent);
+  }
+  if(!entries.length){list.textContent='Каталог пуст.';return;}
+  entries.forEach(entry=>{
+   const row=document.createElement('div');row.className='manage-row';
+   const meta=document.createElement('div');meta.className='meta';
+   const title=document.createElement('strong');title.textContent=(entry.directory?'📁 ':'📄 ')+entry.name;
+   const detail=document.createElement('small');detail.textContent=entry.directory?'Папка':(Number(entry.size||0).toLocaleString('ru-RU')+' байт');
+   meta.append(title,detail);row.append(meta);
+   if(entry.directory){
+    const open=document.createElement('button');open.textContent='Открыть';
+    open.addEventListener('click',()=>loadFiles((data.path==='/'?'':data.path)+'/'+entry.name));row.append(open);
+   }else{
+    const download=document.createElement('button');download.textContent='Скачать';download.disabled=Number(entry.size||0)>5242880;
+    download.addEventListener('click',()=>{location.href='/file?k='+encodeURIComponent(token)+'&path='+encodeURIComponent((data.path==='/'?'':data.path)+'/'+entry.name);});
+    row.append(download);
+   }
+   list.append(row);
+  });
+ }catch(error){list.textContent='Каталог недоступен. Проверь root и путь.';}
+}
+document.getElementById('files-go').addEventListener('click',()=>loadFiles(document.getElementById('files-path').value.trim()));
+document.getElementById('files-path').addEventListener('keydown',event=>{if(event.key==='Enter')loadFiles(event.currentTarget.value.trim());});
+document.getElementById('files-up').addEventListener('click',()=>{
+ const path=document.getElementById('files-path').value||'/';
+ loadFiles(path==='/'?'/':path.substring(0,path.lastIndexOf('/'))||'/');
 });
 const apkUrl=document.getElementById('apk-url');
 const apkSha=document.getElementById('apk-sha');
@@ -1340,6 +1718,16 @@ async function checkConnection(){
  }
 }
 checkConnection();
+async function checkProtocol(){
+ const el=document.getElementById('protocol-status');
+ try{
+  const response=await fetch('/protocol/status?k='+encodeURIComponent(token),{cache:'no-store'});
+  const data=await response.json();
+  el.textContent='myRemote / Android TV Remote: '+data.message;
+  el.style.color=data.sessionPort?'#55d8c8':'#9fb4c4';
+ }catch(error){el.textContent='myRemote / Android TV Remote: проверка недоступна';}
+}
+checkProtocol();
 healthTimer=setInterval(checkConnection,15000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkConnection();});
 window.addEventListener('pageshow',checkConnection);
@@ -1360,6 +1748,7 @@ window.addEventListener('pagehide',()=>{
         try { serverSocket?.close() } catch (_: Exception) { }
         worker?.interrupt()
         synchronized(mouseInjectorLock) { stopMouseInjectorLocked() }
+        synchronized(adbInputLock) { stopAdbInputServerLocked() }
         mainHandler.removeCallbacks(releaseWakeLocksTask)
         mainHandler.removeCallbacks(serviceWatchdog)
         releaseRemoteWakeLocks()
@@ -1373,7 +1762,7 @@ window.addEventListener('pagehide',()=>{
             private set
         @Volatile var serverUrl: String = ""
             private set
-        private const val CHANNEL_ID = "radik_remote_service"
+        private const val CHANNEL_ID = "radik_control_service"
         private const val NOTIFICATION_ID = 2402
         private const val SERVER_PORT = 8765
         private const val WATCHDOG_INTERVAL_MS = 15_000L

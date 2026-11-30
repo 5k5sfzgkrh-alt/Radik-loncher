@@ -17,16 +17,16 @@ import android.widget.TextView
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 
-/** QR pairing screen. The foreground server is owned by RadiqRemoteService, not this Activity. */
-class RemoteControlActivity : Activity() {
+/** QR pairing screen. The foreground server is owned by RadikControlService, not this Activity. */
+class RadikControlPairingActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var qr: ImageView
     private lateinit var address: TextView
     private val handler = Handler(Looper.getMainLooper())
     private val refresh = object : Runnable {
         override fun run() {
-            val url = RadiqRemoteService.serverUrl
-            if (RadiqRemoteService.serverReady && url.isNotBlank()) {
+            val url = RadikControlService.serverUrl
+            if (RadikControlService.serverReady && url.isNotBlank()) {
                 if (address.text.toString() != url) {
                     address.text = url
                     qr.setImageBitmap(makeQr(url))
@@ -54,7 +54,7 @@ class RemoteControlActivity : Activity() {
             setBackgroundColor(Color.rgb(16, 24, 32))
         }
         root.addView(TextView(this).apply {
-            text = "ПУЛЬТ RADIQ"
+            text = "RADIK CONTROL"
             textSize = 28f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
@@ -90,7 +90,7 @@ class RemoteControlActivity : Activity() {
         })
         setContentView(root)
 
-        val serviceIntent = Intent(this, RadiqRemoteService::class.java)
+        val serviceIntent = Intent(this, RadikControlService::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
         else startService(serviceIntent)
         handler.post(refresh)
