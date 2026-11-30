@@ -1,0 +1,7 @@
+[submodule "third_party/upstream-myRemote"]
+	path = third_party/upstream-myRemote
+	url = https://github.com/IlyasKhallouki/myRemote.git
+
+[submodule "third_party/upstream-adb-remote"]
+	path = third_party/upstream-adb-remote
+	url = https://github.com/joonshakya/adb-remote.git
