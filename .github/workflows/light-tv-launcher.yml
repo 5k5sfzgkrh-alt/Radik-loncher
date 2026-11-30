@@ -2,7 +2,7 @@ name: Build Radik Launcher
 
 on:
   push:
-    branches: [main]
+    branches: [main, remote-web-replacement]
     paths:
       - "light-tv-launcher/**"
       - ".github/workflows/light-tv-launcher.yml"
@@ -42,7 +42,7 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Build Radik 0.1.0
+      - name: Build Radik 0.2.0
         working-directory: light-tv-launcher
         run: gradle --no-daemon lintDebug assembleDebug
 
@@ -51,7 +51,7 @@ jobs:
           set -euo pipefail
           APK="light-tv-launcher/app/build/outputs/apk/debug/app-debug.apk"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee /tmp/radik-badging.txt
-          grep -q "package: name='com.radik.launcher.tv' versionCode='1' versionName='Radik 0.1.0'" /tmp/radik-badging.txt
+          grep -q "package: name='com.radik.launcher.tv' versionCode='2' versionName='Radik 0.2.0'" /tmp/radik-badging.txt
           grep -q "sdkVersion:'26'" /tmp/radik-badging.txt
           grep -q "targetSdkVersion:'34'" /tmp/radik-badging.txt
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
@@ -60,7 +60,7 @@ jobs:
       - name: Prepare release files
         run: |
           mkdir -p dist
-          cp light-tv-launcher/app/build/outputs/apk/debug/app-debug.apk dist/Radik-0.1.0.apk
+          cp light-tv-launcher/app/build/outputs/apk/debug/app-debug.apk dist/Radik-0.2.0.apk
           cp /tmp/radik-badging.txt dist/RADIK-APK-METADATA.txt
           cp /tmp/radik-certificate.txt dist/RADIK-SIGNING-CERTIFICATE.txt
           sha256sum dist/Radik-0.1.0.apk > dist/SHA256SUMS.txt
