@@ -171,7 +171,7 @@ class MainActivity : Activity() {
      * The service owns its foreground notification and survives this Activity.
      */
     private fun ensureRemoteServiceRunning() {
-        val serviceIntent = Intent(this, RadiqRemoteService::class.java)
+        val serviceIntent = Intent(this, RadikControlService::class.java)
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
             else startService(serviceIntent)
@@ -378,7 +378,7 @@ class MainActivity : Activity() {
                 }
             }
             TAB_REMOTE -> {
-                content.addView(pageTitle("ПУЛЬТ RADIQ", "ПОДКЛЮЧЕНИЕ IPHONE И УПРАВЛЕНИЕ ТВ"))
+                content.addView(pageTitle("RADIK CONTROL", "ПОДКЛЮЧЕНИЕ IPHONE И УПРАВЛЕНИЕ ТВ"))
                 content.addView(sectionTitle("Выбери подключение, чтобы открыть QR-код на экране телевизора. iPhone и ТВ должны быть в одной сети Wi-Fi."))
                 content.addView(metroButton("▣  ОТКРЫТЬ QR-КОД\nПОДКЛЮЧИТЬ IPHONE  →", tileBlue) {
                     startActivity(Intent(this, RemoteControlActivity::class.java))
