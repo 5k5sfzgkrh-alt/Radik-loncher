@@ -737,28 +737,36 @@ class RadikControlService : Service() {
         if (length !in 0..maxLength) return null
         val body = StringBuilder()
         var bytesRead = 0
+        var pendingHighSurrogate: Char? = null
         while (bytesRead < length) {
-            val first = reader.read()
-            if (first < 0) return null
-            val ch = first.toChar()
-            body.append(ch)
-            when {
-                Character.isHighSurrogate(ch) -> {
-                    val next = reader.read()
-                    if (next >= 0 && Character.isLowSurrogate(next.toChar())) {
-                        body.append(next.toChar())
-                        bytesRead += 4
-                    } else {
-                        bytesRead += 3
-                        if (next >= 0) body.append(next.toChar())
-                    }
+            val value = reader.read()
+            if (value < 0) return null
+            val ch = value.toChar()
+            val pending = pendingHighSurrogate
+            if (pending != null) {
+                if (Character.isLowSurrogate(ch)) {
+                    body.append(pending).append(ch)
+                    bytesRead += 4
+                    pendingHighSurrogate = null
+                    continue
+                } else {
+                    body.append(pending)
+                    bytesRead += 3
+                    pendingHighSurrogate = null
                 }
-                ch.code <= 0x7f -> bytesRead += 1
-                ch.code <= 0x7ff -> bytesRead += 2
-                Character.isLowSurrogate(ch) -> bytesRead += 3
-                else -> bytesRead += 3
+            }
+            if (Character.isHighSurrogate(ch)) {
+                pendingHighSurrogate = ch
+            } else {
+                body.append(ch)
+                bytesRead += when {
+                    ch.code <= 0x7f -> 1
+                    ch.code <= 0x7ff -> 2
+                    else -> 3
+                }
             }
         }
+        pendingHighSurrogate?.let { body.append(it) }
         return body.toString()
     }
 
