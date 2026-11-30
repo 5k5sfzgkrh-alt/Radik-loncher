@@ -887,10 +887,10 @@ class RadikControlService : Service() {
 .screen-panel{margin:10px 0 16px;padding:10px;background:#172633;border:1px solid #40596b;border-radius:7px}
 button{border:0;border-radius:5px;background:#0078d7;color:#fff;font-size:15px;min-height:52px;padding:10px 12px;touch-action:manipulation}
 button:active{filter:brightness(1.2);transform:scale(.98)}
-.tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 14px}
-.tabs .tab{background:#263b4b;min-height:44px;font-weight:600}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0 14px}
+.tabs .tab{background:#263b4b;min-height:44px;padding:6px 3px;font-size:12px;font-weight:600}
 .tabs .tab.active{background:#087f70}
-#apk-panel{display:none}
+#apk-panel,#apps-panel,#files-panel{display:none}\n.manage-card{background:#172633;border:1px solid #40596b;border-radius:7px;padding:12px;margin:10px 0}\n.manage-card input{width:100%;min-height:46px;border:1px solid #526a7a;border-radius:5px;background:#0c151d;color:#fff;padding:10px;font-size:14px}\n.manage-list{display:grid;gap:7px;margin-top:10px}\n.manage-row{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#0c151d;border:1px solid #304858;border-radius:5px;padding:9px;min-height:52px}\n.manage-row .meta{min-width:0;overflow-wrap:anywhere;font-size:13px}\n.manage-row small{display:block;color:#9fb4c4;font-size:10px;margin-top:3px}\n.manage-row button{min-height:40px;padding:7px 10px;font-size:12px;flex-shrink:0}\n.manage-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}\n.manage-actions button{min-height:44px}
 .apk-card{background:#172633;border:1px solid #40596b;border-radius:7px;padding:14px}
 .apk-card h3{margin:2px 0 8px;font-size:18px}
 .apk-card p{color:#b7c7d2;font-size:13px;line-height:1.45}
@@ -945,7 +945,7 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <div class="status" id="s">●</div>
 <input class="haptic-switch" id="haptic-switch" type="checkbox" switch aria-hidden="true" tabindex="-1">
 <label class="haptic-label" id="haptic-label" for="haptic-switch" aria-hidden="true"></label>
-<div class="tabs"><button type="button" class="tab active" id="tab-remote">Пульт</button><button type="button" class="tab" id="tab-apk">Передача APK</button></div>
+<div class="tabs"><button type="button" class="tab active" id="tab-remote">Пульт</button><button type="button" class="tab" id="tab-apps">Приложения</button><button type="button" class="tab" id="tab-files">Файлы</button><button type="button" class="tab" id="tab-apk">APK</button></div>
 <section id="remote-panel">
 <section class="screen-panel">
 <button id="screen-toggle" class="off" type="button">Показать экран ТВ</button>
@@ -993,6 +993,22 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <button id="remote-text-send" type="button">Отправить</button>
 </section>
 </section>
+<section id="apps-panel">
+<div class="manage-card">
+<strong>Приложения телевизора</strong>
+<p class="apk-note">Список установленных приложений. Запуск выполняется на телевизоре.</p>
+<input id="apps-search" type="search" placeholder="Поиск приложения">
+<div class="manage-actions"><button id="apps-refresh" type="button">Обновить список</button></div>
+<div class="manage-list" id="apps-list"><div class="apk-note">Загружаю приложения…</div></div>
+</div></section>
+<section id="files-panel">
+<div class="manage-card">
+<strong>Файлы телевизора · только просмотр</strong>
+<p class="apk-note">Можно просматривать доступные каталоги, включая системные. Изменение и удаление файлов пока отключены.</p>
+<input id="files-path" type="text" value="/storage/emulated/0" autocapitalize="off" spellcheck="false">
+<div class="manage-actions"><button id="files-go" type="button">Открыть путь</button><button id="files-up" type="button">↑ На уровень выше</button></div>
+<div class="manage-list" id="files-list"><div class="apk-note">Открой каталог для просмотра.</div></div>
+</div></section>
 <section id="apk-panel">
 <div class="apk-card">
 <h3>Передача APK на телевизор</h3>
@@ -1394,18 +1410,86 @@ function sourcePoint(clientX,clientY){
  if(x<0||y<0||x>=nw||y>=nh)return null;
  return {x,y};
 }
-document.getElementById('tab-remote').addEventListener('click',()=>{
- document.getElementById('remote-panel').style.display='block';
- document.getElementById('apk-panel').style.display='none';
- document.getElementById('tab-remote').classList.add('active');
- document.getElementById('tab-apk').classList.remove('active');
-});
-document.getElementById('tab-apk').addEventListener('click',()=>{
- if(screenTimer!==null)stopScreen();
- document.getElementById('remote-panel').style.display='none';
- document.getElementById('apk-panel').style.display='block';
- document.getElementById('tab-apk').classList.add('active');
- document.getElementById('tab-remote').classList.remove('active');
+const tabNames=['remote','apps','files','apk'];
+function selectTab(name){
+ if(name!=='remote'&&screenTimer!==null)stopScreen();
+ tabNames.forEach(tab=>{
+  document.getElementById(tab+'-panel').style.display=tab===name?'block':'none';
+  document.getElementById('tab-'+tab).classList.toggle('active',tab===name);
+ });
+ if(name==='apps')loadApps();
+ if(name==='files')loadFiles(document.getElementById('files-path').value||'/storage/emulated/0');
+}
+tabNames.forEach(name=>document.getElementById('tab-'+name).addEventListener('click',()=>selectTab(name)));
+
+async function loadApps(){
+ const list=document.getElementById('apps-list');
+ list.textContent='Загружаю список…';
+ try{
+  const response=await fetch('/apps?k='+encodeURIComponent(token),{cache:'no-store'});
+  const data=await response.json();
+  if(!data.ok)throw new Error(data.message||'Ошибка списка');
+  renderApps(data.apps||[]);
+ }catch(error){list.textContent='Не удалось получить список приложений.';}
+}
+function renderApps(apps){
+ const list=document.getElementById('apps-list'),filter=document.getElementById('apps-search').value.trim().toLowerCase();
+ list.replaceChildren();
+ const filtered=apps.filter(app=>(app.label+' '+app.package).toLowerCase().includes(filter));
+ if(!filtered.length){list.textContent='Ничего не найдено.';return;}
+ filtered.forEach(app=>{
+  const row=document.createElement('div');row.className='manage-row';
+  const meta=document.createElement('div');meta.className='meta';
+  const title=document.createElement('strong');title.textContent=app.label||app.package;
+  const detail=document.createElement('small');detail.textContent=app.package+' · '+(app.system?'системное':'пользовательское')+(app.enabled?'':' · выключено');
+  meta.append(title,detail);row.append(meta);
+  const launch=document.createElement('button');launch.textContent='Открыть';launch.disabled=!app.launchable||!app.enabled;
+  launch.addEventListener('click',()=>launchApp(app.package));row.append(launch);list.append(row);
+ });
+}
+async function launchApp(packageName){
+ try{
+  const response=await fetch('/apps/launch?k='+encodeURIComponent(token),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({package:packageName})});
+  const result=await response.json();status.textContent=result.message||'Запрос отправлен';
+ }catch(error){status.textContent='Не удалось запустить приложение';}
+}
+document.getElementById('apps-refresh').addEventListener('click',loadApps);
+document.getElementById('apps-search').addEventListener('input',loadApps);
+
+async function loadFiles(path){
+ const list=document.getElementById('files-list'),field=document.getElementById('files-path');
+ list.textContent='Читаю каталог…';
+ try{
+  const response=await fetch('/files?k='+encodeURIComponent(token)+'&path='+encodeURIComponent(path),{cache:'no-store'});
+  const data=await response.json();
+  if(!data.ok)throw new Error(data.message||'Каталог недоступен');
+  field.value=data.path;
+  list.replaceChildren();
+  const entries=data.entries||[];
+  entries.sort((a,b)=>(a.directory===b.directory?0:a.directory?-1:1)||a.name.localeCompare(b.name,'ru'));
+  if(data.path!=='/'){
+   const parent=document.createElement('button');parent.textContent='↑ ..';parent.addEventListener('click',()=>loadFiles(data.parent));list.append(parent);
+  }
+  if(!entries.length){list.textContent='Каталог пуст.';return;}
+  entries.forEach(entry=>{
+   const row=document.createElement('div');row.className='manage-row';
+   const meta=document.createElement('div');meta.className='meta';
+   const title=document.createElement('strong');title.textContent=(entry.directory?'📁 ':'📄 ')+entry.name;
+   const detail=document.createElement('small');detail.textContent=entry.directory?'Папка':(Number(entry.size||0).toLocaleString('ru-RU')+' байт');
+   meta.append(title,detail);row.append(meta);
+   if(entry.directory){
+    const open=document.createElement('button');open.textContent='Открыть';
+    open.addEventListener('click',()=>loadFiles((data.path==='/'?'':data.path)+'/'+entry.name));row.append(open);
+   }
+   list.append(row);
+  });
+ }catch(error){list.textContent='Каталог недоступен. Проверь root и путь.';}
+}
+document.getElementById('files-go').addEventListener('click',()=>loadFiles(document.getElementById('files-path').value.trim()));
+document.getElementById('files-path').addEventListener('keydown',event=>{if(event.key==='Enter')loadFiles(event.currentTarget.value.trim());});
+document.getElementById('files-up').addEventListener('click',()=>{
+ const path=document.getElementById('files-path').value||'/';
+ loadFiles(path==='/'?'/':path.substring(0,path.lastIndexOf('/'))||'/');
 });
 const apkUrl=document.getElementById('apk-url');
 const apkSha=document.getElementById('apk-sha');
