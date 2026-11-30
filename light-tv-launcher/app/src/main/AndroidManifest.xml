@@ -40,7 +40,7 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <receiver
-            android:name=".RadikRemoteBootReceiver"
+            android:name=".RadiqRemoteBootReceiver"
             android:enabled="true"
             android:exported="true"
             android:permission="android.permission.RECEIVE_BOOT_COMPLETED">
@@ -71,7 +71,7 @@
         <activity android:name=".OptimizationActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".RemoteControlActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".TerminalActivity" android:exported="false" android:screenOrientation="landscape" />
-        <service android:name=".RadikRemoteService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="connectedDevice" />
+        <service android:name=".RadiqRemoteService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="connectedDevice" />
         <activity
             android:name=".FileManagerActivity"
             android:label="@string/file_manager_name"
@@ -85,7 +85,7 @@
             </intent-filter>
         </activity>
         <service
-            android:name=".RadikKeyboardService"
+            android:name=".RadiqKeyboardService"
             android:label="@string/ime_name"
             android:permission="android.permission.BIND_INPUT_METHOD"
             android:exported="true">
