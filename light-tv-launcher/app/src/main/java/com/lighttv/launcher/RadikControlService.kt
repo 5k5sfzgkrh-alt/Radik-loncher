@@ -216,6 +216,10 @@ class RadikControlService : Service() {
                 respond(client, 200, "text/html; charset=utf-8", remoteHtml())
                 return
             }
+            if (method == "GET" && path == "/protocol/status") {
+                respond(client, 200, "application/json; charset=utf-8", probeAndroidTvRemoteProtocol().toString())
+                return
+            }
             if (method == "GET" && path == "/apps") {
                 respond(client, 200, "application/json; charset=utf-8", listInstalledApps().toString())
                 return
@@ -713,6 +717,30 @@ class RadikControlService : Service() {
         wifiWakeLock = null
     }
 
+
+
+    /**
+     * myRemote speaks Android TV Remote Protocol over mutually-authenticated TLS.
+     * Probe the TV's own protocol listener before attempting pairing; an open port
+     * is only a compatibility signal, not proof that a client certificate is paired.
+     */
+    private fun probeAndroidTvRemoteProtocol(): JSONObject {
+        fun reachable(port: Int): Boolean = try {
+            java.net.Socket().use { socket ->
+                socket.connect(java.net.InetSocketAddress("127.0.0.1", port), 350)
+                true
+            }
+        } catch (_: Exception) { false }
+        val session = reachable(6466)
+        val pairing = reachable(6467)
+        return JSONObject().put("ok", true).put("sessionPort", session).put("pairingPort", pairing)
+            .put("paired", false)
+            .put("message", when {
+                session -> "Порт Android TV Remote доступен; TLS-пара и сертификат ещё не настроены"
+                pairing -> "Доступен только порт pairing; нужна проверка TLS-подключения"
+                else -> "Android TV Remote Protocol не обнаружен; управление работает через root/ADB"
+            })
+    }
 
     private fun readJsonBody(reader: BufferedReader, headers: Map<String, String>, maxLength: Int): JSONObject? {
         val length = (headers["content-length"] ?: "0").toIntOrNull() ?: return null
