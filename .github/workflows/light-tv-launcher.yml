@@ -1,0 +1,90 @@
+name: Build Radik Launcher 2.0
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "light-tv-launcher/**"
+      - ".github/workflows/light-tv-launcher.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: radik-launcher-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-launcher:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+
+      - name: Install Android SDK build tools
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build Radik Launcher 2.0
+        working-directory: light-tv-launcher
+        run: gradle --no-daemon lintDebug assembleDebug
+
+      - name: Verify APK identity and signature
+        run: |
+          set -euo pipefail
+          APK="light-tv-launcher/app/build/outputs/apk/debug/app-debug.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee /tmp/radik-badging.txt
+          grep -q "package: name='com.radik.launcher.tv.standalone' versionCode='7' versionName='Radik Launcher 2.0'" /tmp/radik-badging.txt
+          grep -q "sdkVersion:'26'" /tmp/radik-badging.txt
+          grep -q "targetSdkVersion:'34'" /tmp/radik-badging.txt
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | tee /tmp/radik-certificate.txt
+
+      - name: Prepare release files
+        run: |
+          mkdir -p dist
+          cp light-tv-launcher/app/build/outputs/apk/debug/app-debug.apk dist/Radik-Launcher-2.0.apk
+          cp /tmp/radik-badging.txt dist/RADIQ-APK-METADATA.txt
+          cp /tmp/radik-certificate.txt dist/RADIQ-SIGNING-CERTIFICATE.txt
+          sha256sum dist/Radik-Launcher-2.0.apk > dist/SHA256SUMS.txt
+          cat > dist/INSTALL.txt <<'EOF'
+          Radik Launcher 2.0
+          Package: com.radik.launcher.tv.standalone
+          Version code: 7
+          Minimum Android: API 26. Target SDK: API 34.
+          Keep the existing AirPlay receiver installed. The receiver is not included in this APK.
+          Test on the target TV before setting this app as the default HOME launcher.
+          EOF
+
+      # GitHub Actions artifact storage quota is shared by the account.
+      # Publish the APK as a GitHub Release asset instead of an Actions artifact.
+      - name: Publish APK as GitHub Release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: radik-2.0-build-${{ github.run_number }}
+          name: Radik Launcher 2.0 build ${{ github.run_number }}
+          body: |
+            Automated Radik Launcher 2.0 build.
+            APK package: com.radik.launcher.tv.standalone
+            Android 8.0+; target Android 14.
+            This is a debug-signed build. Verify signing compatibility before updating an installed copy.
+          files: dist/*
+          fail_on_unmatched_files: true
+          make_latest: false
