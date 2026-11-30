@@ -259,14 +259,8 @@ class RadikControlService : Service() {
                     respond(client, 400, "application/json; charset=utf-8", """{"ok":false}""")
                     return
                 }
-                val body = CharArray(length)
-                var offset = 0
-                while (offset < length) {
-                    val count = reader.read(body, offset, length - offset)
-                    if (count <= 0) break
-                    offset += count
-                }
-                val payload = try { JSONObject(String(body, 0, offset)) } catch (_: Exception) { JSONObject() }
+                val body = readHttpBody(reader, length, 8192)
+                val payload = try { JSONObject(body ?: "") } catch (_: Exception) { JSONObject() }
                 val x = payload.optInt("x", -1)
                 val y = payload.optInt("y", -1)
                 val ok = executeScreenTap(x, y)
@@ -279,14 +273,8 @@ class RadikControlService : Service() {
                     respond(client, 400, "application/json; charset=utf-8", """{"ok":false}""")
                     return
                 }
-                val body = CharArray(length)
-                var offset = 0
-                while (offset < length) {
-                    val count = reader.read(body, offset, length - offset)
-                    if (count <= 0) break
-                    offset += count
-                }
-                val payload = try { JSONObject(String(body, 0, offset)) } catch (_: Exception) { JSONObject() }
+                val body = readHttpBody(reader, length, 8192)
+                val payload = try { JSONObject(body ?: "") } catch (_: Exception) { JSONObject() }
                 val action = payload.optString("action")
                 val x = payload.optInt("x", -1)
                 val y = payload.optInt("y", -1)
@@ -303,14 +291,8 @@ class RadikControlService : Service() {
                     respond(client, 400, "application/json; charset=utf-8", """{"ok":false,"message":"Некорректный запрос"}""")
                     return
                 }
-                val body = CharArray(length)
-                var offset = 0
-                while (offset < length) {
-                    val count = reader.read(body, offset, length - offset)
-                    if (count <= 0) break
-                    offset += count
-                }
-                val payload = try { JSONObject(String(body, 0, offset)) } catch (_: Exception) { JSONObject() }
+                val body = readHttpBody(reader, length, 8192)
+                val payload = try { JSONObject(body ?: "") } catch (_: Exception) { JSONObject() }
                 val result = ApkTransferManager.download(this, payload.optString("url"), payload.optString("sha256"))
                 respond(client, if (result.optBoolean("ok")) 200 else 400, "application/json; charset=utf-8", result.toString())
                 return
@@ -322,14 +304,8 @@ class RadikControlService : Service() {
             }
             if (method == "POST" && path == "/cmd") {
                 val length = (headers["content-length"] ?: "0").toIntOrNull()?.coerceIn(0, 4096) ?: 0
-                val body = CharArray(length)
-                var offset = 0
-                while (offset < length) {
-                    val count = reader.read(body, offset, length - offset)
-                    if (count <= 0) break
-                    offset += count
-                }
-                val payload = try { JSONObject(String(body, 0, offset)) } catch (_: Exception) { JSONObject() }
+                val body = readHttpBody(reader, length, 8192)
+                val payload = try { JSONObject(body ?: "") } catch (_: Exception) { JSONObject() }
                 val command = payload.optString("command")
                 val sequence = payload.optLong("sequence", -1L)
                 // Serialize sequence validation and execution so concurrent Safari
@@ -751,17 +727,46 @@ class RadikControlService : Service() {
             })
     }
 
+
+    /**
+     * HTTP Content-Length counts UTF-8 bytes, while BufferedReader counts UTF-16 chars.
+     * Count encoded bytes per Unicode code point so Cyrillic/emoji text does not block
+     * the request waiting for bytes that have already been decoded into fewer chars.
+     */
+    private fun readHttpBody(reader: BufferedReader, length: Int, maxLength: Int): String? {
+        if (length !in 0..maxLength) return null
+        val body = StringBuilder()
+        var bytesRead = 0
+        while (bytesRead < length) {
+            val first = reader.read()
+            if (first < 0) return null
+            val ch = first.toChar()
+            body.append(ch)
+            when {
+                Character.isHighSurrogate(ch) -> {
+                    val next = reader.read()
+                    if (next >= 0 && Character.isLowSurrogate(next.toChar())) {
+                        body.append(next.toChar())
+                        bytesRead += 4
+                    } else {
+                        bytesRead += 3
+                        if (next >= 0) body.append(next.toChar())
+                    }
+                }
+                ch.code <= 0x7f -> bytesRead += 1
+                ch.code <= 0x7ff -> bytesRead += 2
+                Character.isLowSurrogate(ch) -> bytesRead += 3
+                else -> bytesRead += 3
+            }
+        }
+        return body.toString()
+    }
+
     private fun readJsonBody(reader: BufferedReader, headers: Map<String, String>, maxLength: Int): JSONObject? {
         val length = (headers["content-length"] ?: "0").toIntOrNull() ?: return null
         if (length !in 2..maxLength) return null
-        val body = CharArray(length)
-        var offset = 0
-        while (offset < length) {
-            val count = reader.read(body, offset, length - offset)
-            if (count <= 0) return null
-            offset += count
-        }
-        return try { JSONObject(String(body, 0, offset)) } catch (_: Exception) { null }
+        val body = readHttpBody(reader, length, maxLength) ?: return null
+        return try { JSONObject(body) } catch (_: Exception) { null }
     }
 
     /** Package inventory and launch operations exposed to the paired Safari client. */
