@@ -43,6 +43,7 @@ class RadikControlService : Service() {
     @Volatile private var lastMouseInjectorError: String = ""
     @Volatile private var adbInputProcess: Process? = null
     @Volatile private var adbInputWriter: BufferedWriter? = null
+    @Volatile private var adbInputResponses: LinkedBlockingQueue<String>? = null
     @Volatile private var lastAdbInputError: String = ""
     private val adbInputLock = Any()
     private val mouseInjectorLock = Any()
@@ -862,7 +863,11 @@ class RadikControlService : Service() {
             writer.write(command)
             writer.newLine()
             writer.flush()
-            if (lastAdbInputError.isNotBlank()) {
+            val response = adbInputResponses?.poll(40, TimeUnit.MILLISECONDS)
+            if (response != null && response.startsWith("ERR")) {
+                lastAdbInputError = response.take(200)
+                false
+            } else if (lastAdbInputError.isNotBlank()) {
                 lastAdbInputError = ""
                 false
             } else adbInputProcess?.isAlive == true
@@ -883,22 +888,24 @@ class RadikControlService : Service() {
             val process = ProcessBuilder("su", "0", "sh", "-c", command)
                 .redirectErrorStream(true).start()
             val reader = BufferedReader(InputStreamReader(process.inputStream, Charsets.UTF_8))
-            val ready = reader.readLine()
+            val responses = LinkedBlockingQueue<String>()
+            val readerThread = Thread({
+                try {
+                    while (true) {
+                        val line = reader.readLine() ?: break
+                        responses.offer(line)
+                    }
+                } catch (_: Exception) { }
+            }, "radik-adb-input-reader").apply { isDaemon = true; start() }
+            val ready = responses.poll(3, TimeUnit.SECONDS)
             if (ready != "READY") {
-                lastAdbInputError = ready ?: "ADB_INPUT_NO_READY"
+                lastAdbInputError = ready ?: "ADB_INPUT_READY_TIMEOUT"
                 process.destroyForcibly()
                 return false
             }
             adbInputProcess = process
             adbInputWriter = BufferedWriter(java.io.OutputStreamWriter(process.outputStream, Charsets.UTF_8))
-            Thread({
-                try {
-                    while (true) {
-                        val line = reader.readLine() ?: break
-                        if (line.startsWith("ERR")) lastAdbInputError = line.take(200)
-                    }
-                } catch (_: Exception) { }
-            }, "radik-adb-input-reader").apply { isDaemon = true; start() }
+            adbInputResponses = responses
             true
         } catch (error: Exception) {
             lastAdbInputError = "ADB_INPUT_START:" + (error.message ?: error.javaClass.simpleName).take(120)
@@ -914,6 +921,7 @@ class RadikControlService : Service() {
         try { adbInputProcess?.waitFor(250, TimeUnit.MILLISECONDS) } catch (_: Exception) { }
         try { adbInputProcess?.destroy() } catch (_: Exception) { }
         adbInputWriter = null
+        adbInputResponses = null
         adbInputProcess = null
     }
 
