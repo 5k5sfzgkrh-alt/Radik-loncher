@@ -381,7 +381,7 @@ class MainActivity : Activity() {
                 content.addView(pageTitle("RADIK CONTROL", "ПОДКЛЮЧЕНИЕ IPHONE И УПРАВЛЕНИЕ ТВ"))
                 content.addView(sectionTitle("Выбери подключение, чтобы открыть QR-код на экране телевизора. iPhone и ТВ должны быть в одной сети Wi-Fi."))
                 content.addView(metroButton("▣  ОТКРЫТЬ QR-КОД\nПОДКЛЮЧИТЬ IPHONE  →", tileBlue) {
-                    startActivity(Intent(this, RemoteControlActivity::class.java))
+                    startActivity(Intent(this, RadikControlPairingActivity::class.java))
                 }, LinearLayout.LayoutParams(-1, 116).apply { setMargins(4, 18, 4, 12) })
                 content.addView(sectionTitle("После сканирования QR-кода открой ссылку в Safari. На пульте будут доступны стрелки навигации, OK, Назад, Домой, громкость, отключение звука, воспроизведение и Питание. Повтор экрана включается вручную."))
             }
