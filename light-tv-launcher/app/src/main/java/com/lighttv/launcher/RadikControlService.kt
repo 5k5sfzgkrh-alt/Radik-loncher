@@ -1071,7 +1071,8 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <button type="button" id="mode-cinema">КИНО · ЖЕСТЫ</button>
 </div>
 <div class="mode-status" id="mode-status">● Мышь · вычисления на iPhone</div>
-<div class="mode-status" id="compute-status" style="color:#65b9ff">iPhone Compute · касания, жесты и курсор рассчитываются на iPhone</div>
+<div class="mode-status" id="compute-status" style="color:#65b9ff">Safari Compute · касания и жесты рассчитываются на iPhone</div>
+<div class="mode-status" id="protocol-status">Android TV Remote Protocol · проверка…</div>
 <div class="cinema-pad" id="cinema-pad" role="application" aria-label="Жесты управления фильмом">
 <div><strong>УПРАВЛЕНИЕ ФИЛЬМОМ</strong><small>Свайп влево / вправо — перемотка</small><small>Двойное касание — пауза / ±10 секунд</small><small>Вертикальный свайп по краям — громкость</small></div>
 </div>
@@ -1653,6 +1654,16 @@ async function checkConnection(){
  }
 }
 checkConnection();
+async function checkProtocol(){
+ const el=document.getElementById('protocol-status');
+ try{
+  const response=await fetch('/protocol/status?k='+encodeURIComponent(token),{cache:'no-store'});
+  const data=await response.json();
+  el.textContent='myRemote / Android TV Remote: '+data.message;
+  el.style.color=data.sessionPort?'#55d8c8':'#9fb4c4';
+ }catch(error){el.textContent='myRemote / Android TV Remote: проверка недоступна';}
+}
+checkProtocol();
 healthTimer=setInterval(checkConnection,15000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkConnection();});
 window.addEventListener('pageshow',checkConnection);
