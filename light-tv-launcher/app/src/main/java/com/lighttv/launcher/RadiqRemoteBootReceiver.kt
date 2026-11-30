@@ -15,16 +15,16 @@ class RadiqRemoteBootReceiver : BroadcastReceiver() {
         val action = intent?.action ?: return
         if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) return
 
-        val serviceIntent = Intent(context, RadiqRemoteService::class.java)
+        val serviceIntent = Intent(context, RadikControlService::class.java)
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(serviceIntent)
             } else {
                 context.startService(serviceIntent)
             }
-            Log.i("РадикRemote", "Remote foreground service start requested after $action")
+            Log.i("RadikControl", "Control service start requested after $action")
         } catch (e: Exception) {
-            Log.e("РадикRemote", "Remote service could not start after $action", e)
+            Log.e("RadikControl", "Remote service could not start after $action", e)
         }
     }
 }
