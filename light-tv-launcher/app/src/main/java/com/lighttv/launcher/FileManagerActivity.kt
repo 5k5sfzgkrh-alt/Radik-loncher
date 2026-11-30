@@ -137,13 +137,14 @@ class FileManagerActivity : Activity() {
         content.removeAllViews()
         content.addView(message("Загрузка каталога…"))
         val path = currentPath
-        val local = try { File(path).listFiles()?.toList() } catch (_: Exception) { null }
-        if (local != null) {
-            showEntries(local.take(maxEntries).sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() }).map { Entry(it.name, it.isDirectory, it.absolutePath, it.length()) })
-            return
-        }
         if (!rootAvailable) {
-            showError("Нет доступа к каталогу. Для защищённых путей нужен ROOT.")
+            val local = try { File(path).listFiles()?.take(maxEntries) } catch (_: Exception) { null }
+            if (local != null) {
+                showEntries(local.sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() })
+                    .map { Entry(it.name, it.isDirectory, it.absolutePath, it.length()) })
+            } else {
+                showError("Нет доступа к каталогу. Для защищённых путей нужен ROOT.")
+            }
             return
         }
         runCommand("ls -1Ap -- ${shellQuote(path)}", useRoot = true) { code, output ->
