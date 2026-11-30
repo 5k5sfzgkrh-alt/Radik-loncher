@@ -41,6 +41,10 @@ class RadikControlService : Service() {
     @Volatile private var mouseInjectorWriter: BufferedWriter? = null
     @Volatile private var mouseInjectorResponses: LinkedBlockingQueue<String>? = null
     @Volatile private var lastMouseInjectorError: String = ""
+    @Volatile private var adbInputProcess: Process? = null
+    @Volatile private var adbInputWriter: BufferedWriter? = null
+    @Volatile private var lastAdbInputError: String = ""
+    private val adbInputLock = Any()
     private val mouseInjectorLock = Any()
     @Volatile private var remoteSleeping = false
     @Volatile private var cachedDisplaySize: Pair<Int, Int>? = null
@@ -580,12 +584,15 @@ class RadikControlService : Service() {
     @Synchronized
     private fun executeScreenTap(x: Int, y: Int): Boolean {
         if (x !in 0..16384 || y !in 0..16384 || !refreshRemotePowerState()) return false
-        return runInputCommand(listOf("tap", x.toString(), y.toString()))
+        val command = "P 0 $x $y"
+        val down = sendAdbInputCommand(command)
+        val up = sendAdbInputCommand("P 1 $x $y")
+        return (down && up) || runInputCommand(listOf("tap", x.toString(), y.toString()))
     }
 
     private fun executeKey(key: String): Boolean {
         if (key == "POWER") return executePowerToggle()
-        return runInputCommand(listOf("keyevent", key))
+        return sendAdbInputCommand("K $key 0 0") || runInputCommand(listOf("keyevent", key))
     }
 
     /**
@@ -814,6 +821,74 @@ class RadikControlService : Service() {
         } catch (_: Exception) { null }
     }
 
+
+    /**
+     * Persistent ADB Remote input helper. One app_process VM handles key, text and
+     * touchscreen events instead of starting a fresh "input" process for every event.
+     * The real SOURCE_MOUSE cursor remains handled by RootMouseInjector.
+     */
+    private fun sendAdbInputCommand(command: String): Boolean = synchronized(adbInputLock) {
+        if (!ensureAdbInputServerLocked()) return@synchronized false
+        val writer = adbInputWriter ?: return@synchronized false
+        return@synchronized try {
+            writer.write(command)
+            writer.newLine()
+            writer.flush()
+            if (lastAdbInputError.isNotBlank()) {
+                lastAdbInputError = ""
+                false
+            } else adbInputProcess?.isAlive == true
+        } catch (_: Exception) {
+            stopAdbInputServerLocked()
+            false
+        }
+    }
+
+    private fun ensureAdbInputServerLocked(): Boolean {
+        val existing = adbInputProcess
+        if (existing?.isAlive == true && adbInputWriter != null) return true
+        stopAdbInputServerLocked()
+        return try {
+            val apkPath = applicationInfo.sourceDir
+            val safeApkPath = apkPath.replace("'", "'\\''")
+            val command = "CLASSPATH='$safeApkPath' /system/bin/app_process /system/bin local.adbremote.helper.Main input"
+            val process = ProcessBuilder("su", "0", "sh", "-c", command)
+                .redirectErrorStream(true).start()
+            val reader = BufferedReader(InputStreamReader(process.inputStream, Charsets.UTF_8))
+            val ready = reader.readLine()
+            if (ready != "READY") {
+                lastAdbInputError = ready ?: "ADB_INPUT_NO_READY"
+                process.destroyForcibly()
+                return false
+            }
+            adbInputProcess = process
+            adbInputWriter = BufferedWriter(java.io.OutputStreamWriter(process.outputStream, Charsets.UTF_8))
+            Thread({
+                try {
+                    while (true) {
+                        val line = reader.readLine() ?: break
+                        if (line.startsWith("ERR")) lastAdbInputError = line.take(200)
+                    }
+                } catch (_: Exception) { }
+            }, "radik-adb-input-reader").apply { isDaemon = true; start() }
+            true
+        } catch (error: Exception) {
+            lastAdbInputError = "ADB_INPUT_START:" + (error.message ?: error.javaClass.simpleName).take(120)
+            stopAdbInputServerLocked()
+            false
+        }
+    }
+
+    private fun stopAdbInputServerLocked() {
+        try {
+            adbInputWriter?.apply { write("Q"); newLine(); flush(); close() }
+        } catch (_: Exception) { }
+        try { adbInputProcess?.waitFor(250, TimeUnit.MILLISECONDS) } catch (_: Exception) { }
+        try { adbInputProcess?.destroy() } catch (_: Exception) { }
+        adbInputWriter = null
+        adbInputProcess = null
+    }
+
     private fun executeText(value: String): Boolean {
         val normalized = value.replace("\r\n", "\n").replace('\r', '\n')
         if (normalized.isEmpty() || normalized.length > 512 ||
@@ -827,7 +902,7 @@ class RadikControlService : Service() {
         // not opened an InputConnection. Base64 keeps user text out of shell syntax.
         val encoded = Base64.encodeToString(normalized.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
         val shell = "input text \"$(printf '%s' '$encoded' | base64 -d)\""
-        return runRootShellCommand(shell)
+        return sendAdbInputCommand("T $encoded") || runRootShellCommand(shell)
     }
 
     private fun runRootShellCommand(command: String): Boolean {
@@ -1570,6 +1645,7 @@ window.addEventListener('pagehide',()=>{
         try { serverSocket?.close() } catch (_: Exception) { }
         worker?.interrupt()
         synchronized(mouseInjectorLock) { stopMouseInjectorLocked() }
+        synchronized(adbInputLock) { stopAdbInputServerLocked() }
         mainHandler.removeCallbacks(releaseWakeLocksTask)
         mainHandler.removeCallbacks(serviceWatchdog)
         releaseRemoteWakeLocks()
