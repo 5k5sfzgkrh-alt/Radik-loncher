@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.PowerManager
 import android.net.wifi.WifiManager
 import java.io.BufferedReader
+import java.io.BufferedWriter
 import java.io.InputStreamReader
 import java.net.Inet4Address
 import java.net.NetworkInterface
@@ -22,6 +23,8 @@ import java.net.URLDecoder
 import java.security.SecureRandom
 import java.util.Collections
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.LinkedBlockingQueue
+import android.util.Base64
 import org.json.JSONObject
 
 /**
@@ -34,6 +37,11 @@ class RadiqRemoteService : Service() {
     @Volatile private var token: String = ""
     private var cpuWakeLock: PowerManager.WakeLock? = null
     private var wifiWakeLock: WifiManager.WifiLock? = null
+    @Volatile private var mouseInjectorProcess: Process? = null
+    @Volatile private var mouseInjectorWriter: BufferedWriter? = null
+    @Volatile private var mouseInjectorResponses: LinkedBlockingQueue<String>? = null
+    @Volatile private var lastMouseInjectorError: String = ""
+    private val mouseInjectorLock = Any()
     @Volatile private var remoteSleeping = false
     @Volatile private var cachedDisplaySize: Pair<Int, Int>? = null
     @Volatile private var cinemaPackage: String = ""
@@ -56,7 +64,7 @@ class RadiqRemoteService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        lastCommandSequence = getSharedPreferences("radiq_remote_pairing", MODE_PRIVATE)
+        lastCommandSequence = getSharedPreferences("radik_remote_pairing", MODE_PRIVATE)
             .getLong("last_command_sequence", 0L)
         createNotificationChannel()
         val notification = buildNotification()
@@ -88,7 +96,7 @@ class RadiqRemoteService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Radiq Remote", NotificationManager.IMPORTANCE_LOW).apply {
+                NotificationChannel(CHANNEL_ID, "Радик Remote", NotificationManager.IMPORTANCE_LOW).apply {
                     description = "Локальный пульт управления телевизором"
                     setShowBadge(false)
                 }
@@ -105,7 +113,7 @@ class RadiqRemoteService : Service() {
         }
         return builder
             .setSmallIcon(android.R.drawable.ic_menu_directions)
-            .setContentTitle("Radiq: пульт активен")
+            .setContentTitle("Радик: пульт активен")
             .setContentText("iPhone может управлять телевизором в локальной сети")
             .setOngoing(true)
             .build()
@@ -125,13 +133,13 @@ class RadiqRemoteService : Service() {
                 serverReady = true
                 while (!socket.isClosed) {
                     val client = socket.accept()
-                    Thread({ handleClient(client) }, "radiq-remote-client").apply { isDaemon = true; start() }
+                    Thread({ handleClient(client) }, "radik-remote-client").apply { isDaemon = true; start() }
                 }
             } catch (_: Exception) {
                 serverReady = false
                 serverUrl = ""
             }
-        }, "radiq-remote-server").apply { isDaemon = true; start() }
+        }, "radik-remote-server").apply { isDaemon = true; start() }
     }
 
     /**
@@ -139,7 +147,7 @@ class RadiqRemoteService : Service() {
      * shortcut remains usable. The random token is private to this TV installation.
      */
     private fun getOrCreateStableToken(): String {
-        val prefs = getSharedPreferences("radiq_remote_pairing", MODE_PRIVATE)
+        val prefs = getSharedPreferences("radik_remote_pairing", MODE_PRIVATE)
         val saved = prefs.getString("access_token", null)
         if (!saved.isNullOrBlank()) return saved
         val generated = ByteArray(24).also { SecureRandom().nextBytes(it) }
@@ -248,7 +256,9 @@ class RadiqRemoteService : Service() {
                 val x = payload.optInt("x", -1)
                 val y = payload.optInt("y", -1)
                 val ok = executeMouseEvent(action, x, y)
-                respond(client, if (ok) 200 else 400, "application/json; charset=utf-8", """{"ok":$ok}""")
+                val result = JSONObject().put("ok", ok)
+                if (!ok) result.put("error", lastMouseInjectorError.ifBlank { "INJECTION_FAILED" })
+                respond(client, if (ok) 200 else 400, "application/json; charset=utf-8", result.toString())
                 return
             }
             if (method == "POST" && path == "/apk/download") {
@@ -276,7 +286,7 @@ class RadiqRemoteService : Service() {
                 return
             }
             if (method == "POST" && path == "/cmd") {
-                val length = (headers["content-length"] ?: "0").toIntOrNull()?.coerceIn(0, 2048) ?: 0
+                val length = (headers["content-length"] ?: "0").toIntOrNull()?.coerceIn(0, 4096) ?: 0
                 val body = CharArray(length)
                 var offset = 0
                 while (offset < length) {
@@ -316,7 +326,7 @@ class RadiqRemoteService : Service() {
     private fun acceptCommandSequence(sequence: Long): Boolean {
         if (sequence <= lastCommandSequence || sequence <= 0L) return false
         lastCommandSequence = sequence
-        getSharedPreferences("radiq_remote_pairing", MODE_PRIVATE)
+        getSharedPreferences("radik_remote_pairing", MODE_PRIVATE)
             .edit().putLong("last_command_sequence", sequence).commit()
         return true
     }
@@ -417,24 +427,135 @@ class RadiqRemoteService : Service() {
         } catch (_: Exception) { null }
     }
 
-    /** Inject Android SOURCE_MOUSE events so the TV receives a real pointer, not a touch tap. */
-    @Synchronized
+    /**
+     * Send events through Radiq's private root-side SOURCE_MOUSE injector.
+     * This does not alter or disable the television's stock remote pointer.
+     */
     private fun executeMouseEvent(action: String, x: Int, y: Int): Boolean {
         if (x !in 0..16384 || y !in 0..16384 || !refreshRemotePowerState()) return false
-        val event = when (action) {
-            "move" -> listOf("mouse", "motionevent", "MOVE", x.toString(), y.toString())
-            "down" -> listOf("mouse", "motionevent", "DOWN", x.toString(), y.toString())
-            "up" -> listOf("mouse", "motionevent", "UP", x.toString(), y.toString())
-            "click" -> listOf("mouse", "tap", x.toString(), y.toString())
-            // SOURCE_MOUSE scroll events are required for browser/list scrolling;
-            // DPAD key events only move focus and do not behave like a mouse wheel.
-            "scrollUp" -> listOf("mouse", "scroll", x.toString(), y.toString(), "--axis", "VSCROLL,1")
-            "scrollDown" -> listOf("mouse", "scroll", x.toString(), y.toString(), "--axis", "VSCROLL,-1")
-            "scrollLeft" -> listOf("mouse", "scroll", x.toString(), y.toString(), "--axis", "HSCROLL,-1")
-            "scrollRight" -> listOf("mouse", "scroll", x.toString(), y.toString(), "--axis", "HSCROLL,1")
+        val command = when (action) {
+            "move" -> "MOVE $x $y"
+            "down" -> "DOWN $x $y"
+            "up" -> "UP $x $y"
+            "click" -> "CLICK $x $y"
+            "scrollUp" -> "SCROLL $x $y V 1"
+            "scrollDown" -> "SCROLL $x $y V -1"
+            "scrollLeft" -> "SCROLL $x $y H -1"
+            "scrollRight" -> "SCROLL $x $y H 1"
             else -> return false
         }
-        return runInputCommand(event)
+        return sendMouseInjectorCommand(command)
+    }
+
+    private fun sendMouseInjectorCommand(command: String): Boolean = synchronized(mouseInjectorLock) {
+        if (!ensureMouseInjectorLocked()) {
+            if (lastMouseInjectorError.isBlank()) lastMouseInjectorError = "INJECTOR_START_FAILED"
+            return@synchronized false
+        }
+        val writer = mouseInjectorWriter ?: return@synchronized false
+        val responses = mouseInjectorResponses ?: return@synchronized false
+        try {
+            writer.write(command)
+            writer.newLine()
+            writer.flush()
+            val deadline = System.currentTimeMillis() + 1800L
+            while (System.currentTimeMillis() < deadline) {
+                val line = responses.poll(250, TimeUnit.MILLISECONDS) ?: continue
+                if (line == "RADIQ_OK") {
+                    lastMouseInjectorError = ""
+                    return@synchronized true
+                }
+                if (line.startsWith("RADIQ_ERR:")) {
+                    lastMouseInjectorError = line.removePrefix("RADIQ_ERR:").take(180)
+                    stopMouseInjectorLocked()
+                    return@synchronized false
+                }
+                // Ignore harmless app_process diagnostics; wait for the protocol reply.
+            }
+            lastMouseInjectorError = "INJECTOR_TIMEOUT"
+            stopMouseInjectorLocked()
+            false
+        } catch (error: Exception) {
+            lastMouseInjectorError = "INJECTOR_IO:" + (error.message ?: error.javaClass.simpleName).take(140)
+            stopMouseInjectorLocked()
+            false
+        }
+    }
+
+    private fun ensureMouseInjectorLocked(): Boolean {
+        val existing = mouseInjectorProcess
+        if (existing?.isAlive == true && mouseInjectorWriter != null && mouseInjectorResponses != null) {
+            return true
+        }
+        stopMouseInjectorLocked()
+        return try {
+            val apkPath = applicationInfo.sourceDir
+            val safeApkPath = apkPath.replace("'", "'\\''")
+            val command = "CLASSPATH='$safeApkPath' /system/bin/app_process /system/bin com.lighttv.launcher.RootMouseInjector"
+            val process = ProcessBuilder("su", "0", "sh", "-c", command)
+                .redirectErrorStream(true)
+                .start()
+            val responses = LinkedBlockingQueue<String>()
+            val reader = BufferedReader(InputStreamReader(process.inputStream, Charsets.UTF_8))
+            Thread({
+                try {
+                    while (true) {
+                        val line = reader.readLine() ?: break
+                        responses.offer(line)
+                    }
+                } catch (_: Exception) { }
+            }, "radik-mouse-injector-reader").apply {
+                isDaemon = true
+                start()
+            }
+            mouseInjectorProcess = process
+            mouseInjectorWriter = BufferedWriter(java.io.OutputStreamWriter(process.outputStream, Charsets.UTF_8))
+            mouseInjectorResponses = responses
+            val deadline = System.currentTimeMillis() + 3500L
+            while (System.currentTimeMillis() < deadline) {
+                val line = responses.poll(250, TimeUnit.MILLISECONDS) ?: continue
+                if (line == "RADIQ_READY") {
+                    lastMouseInjectorError = ""
+                    return true
+                }
+                if (line.startsWith("RADIQ_ERR:")) {
+                    // Preserve the actual root-side startup failure instead of hiding it
+                    // behind the generic INJECTOR_NOT_READY status.
+                    lastMouseInjectorError = line.removePrefix("RADIQ_ERR:").take(180)
+                    stopMouseInjectorLocked()
+                    return false
+                }
+            }
+            val exitCode = if (!process.isAlive) {
+                try { process.exitValue().toString() } catch (_: Exception) { "unknown" }
+            } else null
+            lastMouseInjectorError = if (exitCode != null) {
+                "INJECTOR_PROCESS_EXIT:$exitCode"
+            } else {
+                "INJECTOR_NO_READY_TIMEOUT"
+            }
+            stopMouseInjectorLocked()
+            false
+        } catch (error: Exception) {
+            lastMouseInjectorError = "INJECTOR_START:" + (error.message ?: error.javaClass.simpleName).take(140)
+            stopMouseInjectorLocked()
+            false
+        }
+    }
+
+    private fun stopMouseInjectorLocked() {
+        try {
+            mouseInjectorWriter?.apply {
+                write("QUIT")
+                newLine()
+                flush()
+            }
+        } catch (_: Exception) { }
+        try { mouseInjectorProcess?.waitFor(300, TimeUnit.MILLISECONDS) } catch (_: Exception) { }
+        try { mouseInjectorProcess?.destroy() } catch (_: Exception) { }
+        mouseInjectorWriter = null
+        mouseInjectorResponses = null
+        mouseInjectorProcess = null
     }
 
     /** Inject a real touch at the source screenshot coordinates, using the TV's root shell. */
@@ -534,7 +655,7 @@ class RadiqRemoteService : Service() {
             if (cpuWakeLock?.isHeld != true) {
                 cpuWakeLock = powerManager.newWakeLock(
                     PowerManager.PARTIAL_WAKE_LOCK,
-                    "RadiqRemote:Cpu"
+                    "РадикRemote:Cpu"
                 ).apply {
                     setReferenceCounted(false)
                     acquire()
@@ -547,7 +668,7 @@ class RadiqRemoteService : Service() {
                 @Suppress("DEPRECATION")
                 wifiWakeLock = wifiManager.createWifiLock(
                     WifiManager.WIFI_MODE_FULL_HIGH_PERF,
-                    "RadiqRemote:Wifi"
+                    "РадикRemote:Wifi"
                 ).apply {
                     setReferenceCounted(false)
                     acquire()
@@ -568,8 +689,31 @@ class RadiqRemoteService : Service() {
     }
 
     private fun executeText(value: String): Boolean {
-        if (value.length !in 1..80 || !value.matches(Regex("[\\p{L}\\p{N} _.,!?@:+-]+"))) return false
-        return RadiqKeyboardService.submitRemoteText(value)
+        val normalized = value.replace("\r\n", "\n").replace('\r', '\n')
+        if (normalized.isEmpty() || normalized.length > 512 ||
+            normalized.any { it == '\u0000' || (it.isISOControl() && it != '\n' && it != '\t') }) {
+            return false
+        }
+        // Prefer the active Radiq InputConnection (full Unicode, including Cyrillic).
+        if (RadiqKeyboardService.submitRemoteText(normalized)) return true
+
+        // Fallback for TVs where Radiq IME is not selected or the focused app has
+        // not opened an InputConnection. Base64 keeps user text out of shell syntax.
+        val encoded = Base64.encodeToString(normalized.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        val shell = "input text \"$(printf '%s' '$encoded' | base64 -d)\""
+        return runRootShellCommand(shell)
+    }
+
+    private fun runRootShellCommand(command: String): Boolean {
+        return try {
+            val process = ProcessBuilder("su", "0", "sh", "-c", command)
+                .redirectErrorStream(true)
+                .start()
+            if (!process.waitFor(4, TimeUnit.SECONDS)) {
+                process.destroyForcibly()
+                false
+            } else process.exitValue() == 0
+        } catch (_: Exception) { false }
     }
 
     private fun runInputCommand(args: List<String>): Boolean {
@@ -606,7 +750,7 @@ class RadiqRemoteService : Service() {
 <!doctype html><html lang="ru"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#101820">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Radiq">
+<meta name="apple-mobile-web-app-title" content="Радик">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/manifest.webmanifest?k=$token">
@@ -638,6 +782,8 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 .screen-toolbar button{min-height:42px;padding:7px 4px;font-size:13px;background:#176b9b}
 .screen-frame{display:none;position:relative;width:100%;aspect-ratio:16/9;max-height:48vh;overflow:hidden;background:#000;margin-top:9px;border-radius:5px;touch-action:none;user-select:none;-webkit-user-select:none}
 #screen{display:block;width:100%;height:100%;object-fit:contain;margin:0;transform-origin:center center;pointer-events:none;will-change:transform}
+.screen-pointer-layer{position:absolute;inset:0;pointer-events:none;transform-origin:center center;will-change:transform;z-index:4}
+.screen-pointer{position:absolute;width:18px;height:18px;border:2px solid #fff;background:#1689c7;border-radius:50%;box-shadow:0 0 0 5px #1689c744,0 1px 5px #000;transform:translate(-50%,-50%);display:none}
 .screen-frame.expanded{display:block;position:fixed;inset:8px;width:auto;height:auto;max-height:none;aspect-ratio:auto;z-index:1000;border:1px solid #526a7a;box-shadow:0 0 0 9999px rgba(0,0,0,.92)}
 .screen-collapse{display:none;position:fixed;top:calc(env(safe-area-inset-top) + 12px);right:calc(env(safe-area-inset-right) + 12px);z-index:1100;min-height:50px;padding:10px 16px;background:#a53b3b;font-weight:700;box-shadow:0 2px 14px rgba(0,0,0,.45)}
 .screen-frame.expanded .screen-collapse{display:flex;align-items:center;justify-content:center}
@@ -649,10 +795,8 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 .modebar button{font-weight:700;background:#263b4b}
 .modebar button.active{background:#087f70;outline:2px solid #35c8b0}
 .mode-status{text-align:center;color:#b7c7d2;font-size:12px;margin:4px 0 8px}
-.touchpad,.cinema-pad{height:190px;border:2px solid #1689c7;border-radius:10px;background:linear-gradient(145deg,#172d3e,#0c1721);touch-action:none;user-select:none;-webkit-user-select:none;position:relative;display:flex;align-items:center;justify-content:center;text-align:center;color:#b7c7d2;margin:8px 0 14px}
-.touchpad:after{content:"";position:absolute;inset:10px;border:1px dashed #41647a;border-radius:7px;pointer-events:none}
-.touchpad small,.cinema-pad small{display:block;font-size:12px}
-.pointer-dot{position:absolute;width:14px;height:14px;border:2px solid #fff;background:#1689c7;border-radius:50%;box-shadow:0 0 0 5px #1689c744;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;display:none}
+.cinema-pad{height:190px;border:2px solid #087f8c;border-radius:10px;background:linear-gradient(145deg,#12383b,#0c1721);touch-action:none;user-select:none;-webkit-user-select:none;position:relative;display:flex;align-items:center;justify-content:center;text-align:center;color:#b7c7d2;margin:8px 0 14px}
+.cinema-pad small{display:block;font-size:12px}
 .cinema-pad{border-color:#087f8c;background:linear-gradient(145deg,#12383b,#0c1721)}
 .cinema-pad:after{content:"НАЗАД  ←     ПАУЗА     →  ВПЕРЁД";position:absolute;bottom:12px;font-size:10px;color:#8fbfc1;pointer-events:none}
 #cinema-hint{font-size:11px;color:#9fb4c4;text-align:center;margin:0 0 12px}
@@ -688,7 +832,7 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 </div>
 <div class="screen-frame" id="screen-frame">
 <button id="screen-collapse" class="screen-collapse" type="button" aria-label="Выйти из полноэкранного режима">✕ Выйти</button>
-<img id="screen" alt="Экран телевизора">
+<img id="screen" alt="Экран телевизора"><div class="screen-pointer-layer" id="screen-pointer-layer"><div class="screen-pointer" id="screen-pointer"></div></div>
 </div>
 
 </section>
@@ -697,11 +841,8 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <button type="button" id="mode-mouse" class="active">МЫШЬ</button>
 <button type="button" id="mode-cinema">КИНО · ЖЕСТЫ</button>
 </div>
-<div class="mode-status" id="mode-status">● Мышь активна · управление курсором ТВ</div>
-<div class="touchpad" id="touchpad" role="application" aria-label="Сенсорная панель мыши">
-<div><strong>СЕНСОРНАЯ ПАНЕЛЬ</strong><small>Проводи пальцем — курсор на телевизоре</small><small>Касание — клик · удержание и движение — перетаскивание</small></div>
-<div class="pointer-dot" id="pointer-dot"></div>
-</div>
+<div class="mode-status" id="mode-status">● Мышь · вычисления на iPhone</div>
+<div class="mode-status" id="compute-status" style="color:#65b9ff">iPhone Compute · касания, жесты и курсор рассчитываются на iPhone</div>
 <div class="cinema-pad" id="cinema-pad" role="application" aria-label="Жесты управления фильмом">
 <div><strong>УПРАВЛЕНИЕ ФИЛЬМОМ</strong><small>Свайп влево / вправо — перемотка</small><small>Двойное касание — пауза / ±10 секунд</small><small>Вертикальный свайп по краям — громкость</small></div>
 </div>
@@ -722,7 +863,7 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <button class="power" id="power" type="button" onclick="send('POWER')">⏻</button>
 </div>
 <section class="text-panel">
-<input id="remote-text" type="text" maxlength="80" autocomplete="off" autocapitalize="sentences" enterkeyhint="send" placeholder="Текст на телевизор">
+<input id="remote-text" type="text" maxlength="512" autocomplete="off" autocapitalize="sentences" enterkeyhint="send" placeholder="Текст на телевизор">
 <button id="remote-text-send" type="button">Отправить</button>
 </section>
 </section>
@@ -755,8 +896,6 @@ const screenCollapse=document.getElementById('screen-collapse');
 const screenSnapshot=document.getElementById('screen-snapshot');
 let screenTimer=null,screenBusy=false,screenActive=false,tvSleeping=false,powerBusy=false;
 let zoom=1,panX=0,panY=0;
-const activePointers=new Map();
-let gesture=null;
 let commandSequence=Math.max(Date.now()*1000,Number(localStorage.getItem('radiq-command-sequence')||0)+1);
 function nextSequence(){
  commandSequence=Math.max(Date.now()*1000,commandSequence+1);
@@ -796,30 +935,33 @@ async function send(command){
 const mouseModeButton=document.getElementById('mode-mouse');
 const cinemaModeButton=document.getElementById('mode-cinema');
 const modeStatus=document.getElementById('mode-status');
-const touchpad=document.getElementById('touchpad');
 const cinemaPad=document.getElementById('cinema-pad');
-const pointerDot=document.getElementById('pointer-dot');
+const screenPointerLayer=document.getElementById('screen-pointer-layer');
+const screenPointer=document.getElementById('screen-pointer');
 let controlMode='mouse',manualMode=false,autoPlayingCount=0;
 let pointerX=960,pointerY=540,displayWidth=1920,displayHeight=1080;
-let touchStart=null,lastTapAt=0,lastTapX=0,lastTapY=0,pendingClickTimer=null;
-let touchpadPointers=new Map(),scrolling=false,scrollAxis=null,lastScrollX=0,lastScrollY=0,lastScrollAt=0;
+let touchStart=null,dragging=false,holdTimer=null;
+let pendingClickTimer=null,pendingClickAt=0,pendingClickX=0,pendingClickY=0,doubleTapCandidate=false;
+let lastTapAt=0,lastTapX=0,lastTapY=0; // cinema-mode double-tap gesture state
+let screenPointers=new Map(),screenScrolling=false,screenScrollAxis=null,lastScreenScrollX=0,lastScreenScrollY=0,lastScreenScrollAt=0;
+let screenMoveTimer=null,pendingScreenMove=null;
 let stateTimer=null,stateBusy=false;
+const STATE_POLL_INTERVAL_MS=8000; // TV MediaSession inspection is deliberately infrequent; input logic stays on iPhone.
 function setControlMode(mode,manual){
  controlMode=mode;
- if(manual)manualMode=true;
+ if(manual){manualMode=true;stopStatePolling();}
  mouseModeButton.classList.toggle('active',mode==='mouse');
  cinemaModeButton.classList.toggle('active',mode==='cinema');
- touchpad.style.display=mode==='mouse'?'flex':'none';
  cinemaPad.style.display=mode==='cinema'?'flex':'none';
- modeStatus.textContent=mode==='mouse'?'● Мышь активна · управление курсором ТВ':'● Киноактивен · мышь отключена, жесты включены';
+ modeStatus.textContent=mode==='mouse'?'● Курсор на изображении ТВ · касайся экрана':'● Кино · жесты обрабатывает iPhone';
  modeStatus.style.color=mode==='mouse'?'#65b9ff':'#55d8c8';
 }
 mouseModeButton.addEventListener('click',()=>{
- if(controlMode==='mouse'&&manualMode){manualMode=false;modeStatus.textContent='● Автоматическое переключение включено';pollRemoteState();}
+ if(controlMode==='mouse'&&manualMode){manualMode=false;modeStatus.textContent='● Автоматическое переключение включено';startStatePolling();}
  else setControlMode('mouse',true);
 });
 cinemaModeButton.addEventListener('click',()=>{
- if(controlMode==='cinema'&&manualMode){manualMode=false;modeStatus.textContent='● Автоматическое переключение включено';pollRemoteState();}
+ if(controlMode==='cinema'&&manualMode){manualMode=false;modeStatus.textContent='● Автоматическое переключение включено';startStatePolling();}
  else setControlMode('cinema',true);
 });
 async function sendPointer(action,x,y){
@@ -829,7 +971,7 @@ async function sendPointer(action,x,y){
    body:JSON.stringify({action,x:Math.round(x),y:Math.round(y)})
   });
   const result=await response.json();
-  if(!result.ok)status.textContent='Указатель ТВ не принял событие';
+  if(!result.ok)status.textContent='Указатель ТВ: '+(result.error||'событие отклонено');
   return !!result.ok;
  }catch(e){status.textContent='Нет связи с телевизором';return false;}
 }
@@ -841,95 +983,144 @@ function queuePointerMove(){
   pointerMoveTimer=null;
   const point=pendingPointerMove;pendingPointerMove=null;
   if(point&&controlMode==='mouse')await sendPointer('move',point.x,point.y);
- },32);
+ },40);
 }
-function updatePointerDot(){
- const rect=touchpad.getBoundingClientRect();
- pointerDot.style.left=(Math.max(0,Math.min(1,pointerX/displayWidth))*rect.width)+'px';
- pointerDot.style.top=(Math.max(0,Math.min(1,pointerY/displayHeight))*rect.height)+'px';
- pointerDot.style.display='block';
+async function flushPointerMove(){
+ if(pointerMoveTimer!==null){clearTimeout(pointerMoveTimer);pointerMoveTimer=null;}
+ const point=pendingPointerMove;pendingPointerMove=null;
+ if(point&&controlMode==='mouse')await sendPointer('move',point.x,point.y);
 }
-function averageTouchPosition(){
- const points=Array.from(touchpadPointers.values());
- return {
-  x:points.reduce((sum,p)=>sum+p.x,0)/points.length,
-  y:points.reduce((sum,p)=>sum+p.y,0)/points.length
- };
+function updateScreenPointer(){
+ const nw=screen.naturalWidth,nh=screen.naturalHeight,fw=screenFrame.clientWidth,fh=screenFrame.clientHeight;
+ if(!nw||!nh||!fw||!fh)return;
+ const fit=Math.min(fw/nw,fh/nh),imageW=nw*fit,imageH=nh*fit;
+ const left=(fw-imageW)/2+pointerX*fit,top=(fh-imageH)/2+pointerY*fit;
+ screenPointer.style.left=left+'px';
+ screenPointer.style.top=top+'px';
+ screenPointer.style.display='block';
+ screenPointerLayer.style.transform='translate3d('+panX+'px,'+panY+'px,0) scale('+zoom+')';
 }
-function registerTouchpadTap(x,y){
- const now=Date.now();
- if(pendingClickTimer!==null&&now-lastTapAt<=280&&Math.hypot(x-lastTapX,y-lastTapY)<36){
-  clearTimeout(pendingClickTimer);pendingClickTimer=null;
-  lastTapAt=0;
-  // Two distinct mouse taps are required for a native double-click.
-  sendPointer('click',pointerX,pointerY).then(()=>setTimeout(()=>sendPointer('click',pointerX,pointerY),70));
-  return;
- }
- if(pendingClickTimer!==null){clearTimeout(pendingClickTimer);pendingClickTimer=null;sendPointer('click',pointerX,pointerY);}
- lastTapAt=now;lastTapX=x;lastTapY=y;
- pendingClickTimer=setTimeout(()=>{
-  pendingClickTimer=null;
-  sendPointer('click',pointerX,pointerY);
- },280);
+function averageScreenPosition(){
+ const points=Array.from(screenPointers.values());
+ return {x:points.reduce((sum,p)=>sum+p.x,0)/points.length,y:points.reduce((sum,p)=>sum+p.y,0)/points.length};
 }
-touchpad.addEventListener('pointerdown',event=>{
- if(controlMode!=='mouse')return;
+function cancelPendingSingleClick(){
+ if(pendingClickTimer!==null){clearTimeout(pendingClickTimer);pendingClickTimer=null;}
+}
+function screenPointToDisplay(point){
+ if(!point||!screen.naturalWidth||!screen.naturalHeight)return null;
+ return {x:Math.round(point.x*displayWidth/screen.naturalWidth),y:Math.round(point.y*displayHeight/screen.naturalHeight)};
+}
+function moveScreenPointer(clientX,clientY){
+ const point=sourcePoint(clientX,clientY),mapped=screenPointToDisplay(point);
+ if(!mapped)return false;
+ pointerX=Math.max(0,Math.min(displayWidth-1,mapped.x));
+ pointerY=Math.max(0,Math.min(displayHeight-1,mapped.y));
+ updateScreenPointer();
+ return true;
+}
+function queueScreenPointerMove(){
+ pendingScreenMove={x:pointerX,y:pointerY};
+ if(screenMoveTimer!==null)return;
+ screenMoveTimer=setTimeout(()=>{
+  screenMoveTimer=null;
+  const point=pendingScreenMove;pendingScreenMove=null;
+  if(point)sendPointer('move',point.x,point.y);
+ },35);
+}
+async function flushScreenPointerMove(){
+ if(screenMoveTimer!==null){clearTimeout(screenMoveTimer);screenMoveTimer=null;}
+ const point=pendingScreenMove;pendingScreenMove=null;
+ if(point)await sendPointer('move',point.x,point.y);
+}
+function queueScreenSingleClick(){
+ cancelPendingSingleClick();
+ pendingClickAt=Date.now();pendingClickX=touchStart?.x??pendingClickX;pendingClickY=touchStart?.y??pendingClickY;
+ pendingClickTimer=setTimeout(()=>{pendingClickTimer=null;sendPointer('click',pointerX,pointerY);},260);
+}
+async function sendScreenDoubleClick(){
+ cancelPendingSingleClick();
+ await sendPointer('click',pointerX,pointerY);
+ await sendPointer('click',pointerX,pointerY);
+}
+screenFrame.addEventListener('pointerdown',event=>{
+ if(controlMode!=='mouse'||!screenActive||event.target===screenCollapse)return;
  event.preventDefault();
- touchpad.setPointerCapture(event.pointerId);
- touchpadPointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
- if(touchpadPointers.size>=2){
-  touchStart=null;scrolling=true;scrollAxis=null;
-  const average=averageTouchPosition();
-  lastScrollX=average.x;lastScrollY=average.y;lastScrollAt=0;
+ screenFrame.setPointerCapture(event.pointerId);
+ screenPointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
+ if(screenPointers.size>=2){
+  if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
+  if(dragging)sendPointer('up',pointerX,pointerY);
+  touchStart=null;dragging=false;screenScrolling=true;screenScrollAxis=null;
+  const average=averageScreenPosition();
+  lastScreenScrollX=average.x;lastScreenScrollY=average.y;lastScreenScrollAt=0;
+  doubleTapCandidate=false;
   return;
  }
+ const canDoubleTap=pendingClickTimer!==null&&Date.now()-pendingClickAt<=280&&Math.hypot(event.clientX-pendingClickX,event.clientY-pendingClickY)<=44;
+ doubleTapCandidate=canDoubleTap;
+ if(canDoubleTap)cancelPendingSingleClick();
+ moveScreenPointer(event.clientX,event.clientY);
  touchStart={x:event.clientX,y:event.clientY,lastX:event.clientX,lastY:event.clientY,moved:false};
-});
-touchpad.addEventListener('pointermove',event=>{
- if(controlMode!=='mouse')return;
- if(touchpadPointers.has(event.pointerId))touchpadPointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
- if(scrolling&&touchpadPointers.size>=2){
-  const average=averageTouchPosition();
-  const dx=average.x-lastScrollX,dy=average.y-lastScrollY;
-  if(!scrollAxis&&Math.max(Math.abs(dx),Math.abs(dy))>=12){
-   scrollAxis=Math.abs(dy)>=Math.abs(dx)?'vertical':'horizontal';
+ dragging=false;
+ holdTimer=setTimeout(()=>{
+  if(touchStart&&!touchStart.moved){
+   if(doubleTapCandidate){doubleTapCandidate=false;sendPointer('click',pointerX,pointerY);}
+   dragging=true;sendPointer('down',pointerX,pointerY);
   }
-  const delta=scrollAxis==='vertical'?dy:dx;
-  if(scrollAxis&&Math.abs(delta)>=16&&Date.now()-lastScrollAt>=75){
-   const action=scrollAxis==='vertical'?(delta<0?'scrollUp':'scrollDown'):(delta<0?'scrollLeft':'scrollRight');
-   sendPointer(action,pointerX,pointerY);
-   lastScrollX=average.x;lastScrollY=average.y;lastScrollAt=Date.now();
+ },420);
+});
+screenFrame.addEventListener('pointermove',event=>{
+ if(!screenPointers.has(event.pointerId)||controlMode!=='mouse')return;
+ screenPointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
+ if(screenScrolling&&screenPointers.size>=2){
+  const average=averageScreenPosition(),dx=average.x-lastScreenScrollX,dy=average.y-lastScreenScrollY;
+  if(screenScrollAxis===null&&Math.max(Math.abs(dx),Math.abs(dy))>12)screenScrollAxis=Math.abs(dx)>Math.abs(dy)?'horizontal':'vertical';
+  if(Date.now()-lastScreenScrollAt>=85){
+   if(screenScrollAxis==='vertical'&&Math.abs(dy)>=18){
+    sendPointer(dy<0?'scrollDown':'scrollUp',pointerX,pointerY);lastScreenScrollY=average.y;lastScreenScrollAt=Date.now();
+   }else if(screenScrollAxis==='horizontal'&&Math.abs(dx)>=18){
+    sendPointer(dx<0?'scrollLeft':'scrollRight',pointerX,pointerY);lastScreenScrollX=average.x;lastScreenScrollAt=Date.now();
+   }
   }
   return;
  }
- if(!touchStart||!touchpadPointers.has(event.pointerId))return;
+ if(!touchStart)return;
  const dx=event.clientX-touchStart.lastX,dy=event.clientY-touchStart.lastY;
- if(Math.abs(event.clientX-touchStart.x)+Math.abs(event.clientY-touchStart.y)>5)touchStart.moved=true;
+ if(Math.abs(event.clientX-touchStart.x)+Math.abs(event.clientY-touchStart.y)>5){
+  touchStart.moved=true;
+  if(doubleTapCandidate){doubleTapCandidate=false;sendPointer('click',pointerX,pointerY);}
+  if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
+ }
  if(touchStart.moved){
-  // Relative trackpad motion: a short finger movement moves the pointer smoothly,
-  // without stretching every swipe across the full TV display.
-  const sensitivity=1.7;
-  pointerX=Math.max(0,Math.min(displayWidth-1,pointerX+dx*sensitivity));
-  pointerY=Math.max(0,Math.min(displayHeight-1,pointerY+dy*sensitivity));
-  updatePointerDot();queuePointerMove();
+  moveScreenPointer(event.clientX,event.clientY);
+  queueScreenPointerMove();
  }
  touchStart.lastX=event.clientX;touchStart.lastY=event.clientY;
 });
-function finishTouchpad(event){
- const wasTwoFinger=scrolling;
- touchpadPointers.delete(event.pointerId);
- if(wasTwoFinger){
-  if(touchpadPointers.size<2){scrolling=false;scrollAxis=null;touchpadPointers.clear();}
+async function finishScreenPointer(event){
+ screenPointers.delete(event.pointerId);
+ if(screenScrolling){
+  if(screenPointers.size<2){screenScrolling=false;screenScrollAxis=null;screenPointers.clear();}
   touchStart=null;return;
  }
  if(!touchStart)return;
- if(!touchStart.moved)registerTouchpadTap(event.clientX,event.clientY);
- touchStart=null;
+ if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
+ await flushScreenPointerMove();
+ if(dragging)await sendPointer('up',pointerX,pointerY);
+ else if(!touchStart.moved){
+  if(doubleTapCandidate){doubleTapCandidate=false;await sendScreenDoubleClick();}
+  else queueScreenSingleClick();
+ }
+ touchStart=null;dragging=false;
 }
-touchpad.addEventListener('pointerup',finishTouchpad);
-touchpad.addEventListener('pointercancel',event=>{
- touchpadPointers.delete(event.pointerId);
- touchStart=null;scrolling=false;scrollAxis=null;touchpadPointers.clear();
+screenFrame.addEventListener('pointerup',finishScreenPointer);
+screenFrame.addEventListener('pointercancel',event=>{
+ screenPointers.delete(event.pointerId);
+ if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
+ if(dragging)sendPointer('up',pointerX,pointerY);
+ if(doubleTapCandidate){doubleTapCandidate=false;sendPointer('click',pointerX,pointerY);}
+ touchStart=null;dragging=false;screenScrolling=false;screenScrollAxis=null;screenPointers.clear();
 });
 async function sendCinemaGesture(command){
  if(controlMode!=='cinema')return;
@@ -963,8 +1154,10 @@ cinemaPad.addEventListener('pointerup',event=>{
  touchStart=null;
 });
 cinemaPad.addEventListener('pointercancel',()=>{touchStart=null;});
+function stopStatePolling(){if(stateTimer!==null){clearInterval(stateTimer);stateTimer=null;}}
+function startStatePolling(){stopStatePolling();if(manualMode)return;pollRemoteState();stateTimer=setInterval(pollRemoteState,STATE_POLL_INTERVAL_MS);}
 async function pollRemoteState(){
- if(stateBusy||document.visibilityState==='hidden')return;
+ if(manualMode||stateBusy||document.visibilityState==='hidden')return;
  stateBusy=true;
  try{
   const response=await fetch('/state?k='+encodeURIComponent(token)+'&t='+Date.now(),{cache:'no-store'});
@@ -982,8 +1175,8 @@ async function pollRemoteState(){
   document.getElementById('cinema-hint').textContent='Автоопределение недоступно · режимы можно переключать вручную';
  }finally{stateBusy=false;}
 }
-pollRemoteState();stateTimer=setInterval(pollRemoteState,2500);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')pollRemoteState();});
+startStatePolling();
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')startStatePolling();else stopStatePolling();});
 function applyZoom(){
  zoom=Math.max(1,Math.min(4,zoom));
  if(zoom===1){panX=0;panY=0;}
@@ -992,6 +1185,7 @@ function applyZoom(){
  panX=Math.max(-maxX,Math.min(maxX,panX));
  panY=Math.max(-maxY,Math.min(maxY,panY));
  screen.style.transform='translate3d('+panX+'px,'+panY+'px,0) scale('+zoom+')';
+ screenPointerLayer.style.transform='translate3d('+panX+'px,'+panY+'px,0) scale('+zoom+')';
  zoomReset.textContent=Math.round(zoom*100)+'%';
 }
 function setZoom(next){zoom=next;applyZoom();}
@@ -1004,7 +1198,7 @@ async function takeSnapshot(){
  screenToggle.textContent='Запустить LIVE';
  screenToggle.classList.add('off');
  screenBusy=true;
- screen.onload=()=>{screenBusy=false;status.textContent='Снимок экрана ТВ получен';};
+ screen.onload=()=>{screenBusy=false;status.textContent='Снимок экрана ТВ получен';updateScreenPointer();};
  screen.onerror=()=>{screenBusy=false;status.textContent='Не удалось получить снимок экрана';};
  screen.src='/screen?k='+encodeURIComponent(token)+'&t='+Date.now();
 }
@@ -1021,11 +1215,12 @@ screenCollapse.addEventListener('pointerdown',event=>event.stopPropagation());
 screenCollapse.addEventListener('click',event=>{event.stopPropagation();collapseScreen();});
 async function sendRemoteText(){
  const field=document.getElementById('remote-text');
- const value=field.value.trim();
- if(!value)return;
+ const value=field.value;
+ if(!value.length)return;
+ if(value.length>512){status.textContent='Максимум 512 символов';return;}
  const delivered=await send('TEXT:'+value);
- if(delivered){field.value='';status.textContent='Текст передан в активное поле ТВ';}
- else{status.textContent='Не удалось передать текст. Выбери «Клавиатура Radiq» в настройках ввода ТВ.';}
+ if(delivered){field.value='';status.textContent='Текст отправлен в активное поле телевизора';}
+ else{status.textContent='Текст не принят. Проверь, что на телевизоре выделено поле ввода.';}
 }
 document.getElementById('remote-text-send').addEventListener('click',sendRemoteText);
 document.getElementById('remote-text').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();sendRemoteText();}});
@@ -1036,6 +1231,7 @@ function requestScreen(){
  // downloaded every frame twice and increased both latency and Wi-Fi traffic.
  screen.onload=()=>{
   screenBusy=false;
+  updateScreenPointer();
   if(screenActive)screenTimer=setTimeout(requestScreen,100);
  };
  screen.onerror=()=>{
@@ -1047,7 +1243,7 @@ function requestScreen(){
 function stopScreen(){
  screenActive=false;
  if(screenTimer!==null){clearTimeout(screenTimer);screenTimer=null;}
- screenBusy=false;screen.onload=null;screen.onerror=null;screen.removeAttribute('src');screenFrame.style.display='none';
+ screenBusy=false;screen.onload=null;screen.onerror=null;screen.removeAttribute('src');screenFrame.style.display='none';screenPointer.style.display='none';screenPointers.clear();screenScrolling=false;screenScrollAxis=null;touchStart=null;dragging=false;cancelPendingSingleClick();if(screenMoveTimer!==null){clearTimeout(screenMoveTimer);screenMoveTimer=null;}pendingScreenMove=null;
  collapseScreen();
  screenToggle.textContent='Показать экран ТВ';screenToggle.classList.add('off');
  setZoom(1);
@@ -1058,7 +1254,6 @@ function startScreen(){
  requestScreen();
 }
 screenToggle.addEventListener('click',()=>{if(screenTimer===null)startScreen();else stopScreen();});
-function distance(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
 function sourcePoint(clientX,clientY){
  const rect=screenFrame.getBoundingClientRect();
  const fw=screenFrame.clientWidth,fh=screenFrame.clientHeight;
@@ -1073,56 +1268,6 @@ function sourcePoint(clientX,clientY){
  if(x<0||y<0||x>=nw||y>=nh)return null;
  return {x,y};
 }
-async function sendScreenTap(clientX,clientY){
- const point=sourcePoint(clientX,clientY);
- if(!point)return;
- try{
-  const response=await fetch('/tap?k='+encodeURIComponent(token),{
-   method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(point)
-  });
-  const result=await response.json();
-  status.textContent=result.ok?'Нажатие на ТВ отправлено':'Не удалось нажать на экран ТВ';
- }catch(e){status.textContent='Нет связи с телевизором';}
-}
-screenFrame.addEventListener('pointerdown',event=>{
- event.preventDefault();
- screenFrame.setPointerCapture(event.pointerId);
- activePointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
- if(activePointers.size===2){
-  const pair=Array.from(activePointers.values());
-  gesture={type:'pinch',distance:distance(pair[0],pair[1]),zoom};
- }else if(activePointers.size===1){
-  gesture={type:'single',startX:event.clientX,startY:event.clientY,lastX:event.clientX,lastY:event.clientY,startPanX:panX,startPanY:panY,moved:false};
- }
-});
-screenFrame.addEventListener('pointermove',event=>{
- if(!activePointers.has(event.pointerId))return;
- activePointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
- if(activePointers.size===2){
-  const pair=Array.from(activePointers.values());
-  if(gesture&&gesture.type==='pinch'){
-   const next=gesture.zoom*distance(pair[0],pair[1])/Math.max(1,gesture.distance);
-   setZoom(next);
-  }
- }else if(activePointers.size===1&&gesture&&gesture.type==='single'){
-  const dx=event.clientX-gesture.startX,dy=event.clientY-gesture.startY;
-  if(Math.abs(dx)+Math.abs(dy)>7)gesture.moved=true;
-  if(zoom>1){panX=gesture.startPanX+dx;panY=gesture.startPanY+dy;applyZoom();}
-  gesture.lastX=event.clientX;gesture.lastY=event.clientY;
- }
-});
-function finishPointer(event){
- const wasSingle=activePointers.size===1&&gesture&&gesture.type==='single';
- const shouldTap=wasSingle&&!gesture.moved&&zoom>=1;
- activePointers.delete(event.pointerId);
- if(shouldTap)sendScreenTap(event.clientX,event.clientY);
- if(activePointers.size===1){
-  const remaining=Array.from(activePointers.entries())[0];
-  gesture={type:'single',startX:remaining[1].x,startY:remaining[1].y,lastX:remaining[1].x,lastY:remaining[1].y,startPanX:panX,startPanY:panY,moved:true};
- }else if(activePointers.size===0){gesture=null;}
-}
-screenFrame.addEventListener('pointerup',finishPointer);
-screenFrame.addEventListener('pointercancel',event=>{activePointers.delete(event.pointerId);gesture=null;});
 document.getElementById('tab-remote').addEventListener('click',()=>{
  document.getElementById('remote-panel').style.display='block';
  document.getElementById('apk-panel').style.display='none';
@@ -1204,8 +1349,7 @@ window.addEventListener('pagehide',()=>{
  screenTimer=null;
  if(healthTimer!==null)clearInterval(healthTimer);
  healthTimer=null;
- if(stateTimer!==null)clearInterval(stateTimer);
- stateTimer=null;
+ stopStatePolling();
 });
 </script></body></html>
 """.trimIndent()
@@ -1215,6 +1359,7 @@ window.addEventListener('pagehide',()=>{
         serverUrl = ""
         try { serverSocket?.close() } catch (_: Exception) { }
         worker?.interrupt()
+        synchronized(mouseInjectorLock) { stopMouseInjectorLocked() }
         mainHandler.removeCallbacks(releaseWakeLocksTask)
         mainHandler.removeCallbacks(serviceWatchdog)
         releaseRemoteWakeLocks()
@@ -1228,7 +1373,7 @@ window.addEventListener('pagehide',()=>{
             private set
         @Volatile var serverUrl: String = ""
             private set
-        private const val CHANNEL_ID = "radiq_remote_service"
+        private const val CHANNEL_ID = "radik_remote_service"
         private const val NOTIFICATION_ID = 2402
         private const val SERVER_PORT = 8765
         private const val WATCHDOG_INTERVAL_MS = 15_000L
