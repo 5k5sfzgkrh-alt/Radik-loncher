@@ -209,7 +209,7 @@ class RadikControlService : Service() {
                 return
             }
             if (method == "GET" && path == "/manifest.webmanifest") {
-                val manifest = """{"id":"/?k=$token","name":"Radiq Remote","short_name":"Radiq","start_url":"/?k=$token","scope":"/","display":"standalone","background_color":"#101820","theme_color":"#101820"}"""
+                val manifest = """{"id":"/?k=$token","name":"Radik Control","short_name":"Radik","start_url":"/?k=$token","scope":"/","display":"standalone","background_color":"#101820","theme_color":"#101820"}"""
                 respond(client, 200, "application/manifest+json; charset=utf-8", manifest)
                 return
             }
@@ -769,7 +769,9 @@ class RadikControlService : Service() {
         val entries = org.json.JSONArray()
         return try {
             val packages = packageManager.getInstalledApplications(android.content.pm.PackageManager.GET_META_DATA)
-            packages.sortedBy { it.loadLabel(packageManager).toString().lowercase() }.forEach { app ->
+            packages.sortedBy {
+                try { it.loadLabel(packageManager).toString().lowercase() } catch (_: Exception) { it.packageName }
+            }.forEach { app ->
                 val label = try { app.loadLabel(packageManager).toString() } catch (_: Exception) { app.packageName }
                 val system = (app.flags and (android.content.pm.ApplicationInfo.FLAG_SYSTEM or
                     android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0
