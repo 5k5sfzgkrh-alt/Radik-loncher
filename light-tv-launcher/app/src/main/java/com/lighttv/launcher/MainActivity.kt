@@ -90,7 +90,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Log.i("РадикStartup", "onCreate")
+        Log.i("RadikStartup", "onCreate")
         window.statusBarColor = bg
         window.navigationBarColor = bg
         @Suppress("DEPRECATION")
@@ -137,15 +137,15 @@ class MainActivity : Activity() {
     private fun startAppIndexing() {
         if (appsLoaded || appsLoading || isFinishing || isDestroyed) return
         appsLoading = true
-        Log.i("РадикStartup", "app-index-start +${SystemClock.elapsedRealtime() - startupStartedAt}ms")
+        Log.i("RadikStartup", "app-index-start +${SystemClock.elapsedRealtime() - startupStartedAt}ms")
         Thread({
             // PackageManager and icon decoding must never compete with input/render work.
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
             val loaded = try { loadLaunchableApps() } catch (e: Exception) {
-                Log.w("РадикStartup", "app-index-failed", e)
+                Log.w("RadikStartup", "app-index-failed", e)
                 emptyList()
             }
-            Log.i("РадикStartup", "app-index-finished count=${loaded.size} +${SystemClock.elapsedRealtime() - startupStartedAt}ms")
+            Log.i("RadikStartup", "app-index-finished count=${loaded.size} +${SystemClock.elapsedRealtime() - startupStartedAt}ms")
             runOnUiThread {
                 if (isFinishing || isDestroyed) {
                     appsLoading = false
@@ -318,7 +318,7 @@ class MainActivity : Activity() {
         root.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
                 root.viewTreeObserver.removeOnPreDrawListener(this)
-                Log.i("РадикStartup", "first-frame +${SystemClock.elapsedRealtime() - startupStartedAt}ms")
+                Log.i("RadikStartup", "first-frame +${SystemClock.elapsedRealtime() - startupStartedAt}ms")
                 root.postOnAnimation { uiHandler.postDelayed({ startAppIndexing() }, 250L) }
                 return true
             }
