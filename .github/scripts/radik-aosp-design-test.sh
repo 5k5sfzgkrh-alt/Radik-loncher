@@ -72,7 +72,7 @@ wait_for_text() {
   done
   echo "Missing UI text: $description ($expected)" | tee -a "$OUT/ui-test-failures.txt"
   cp "$OUT/current-window.xml" "$OUT/ui-failure-window.xml" 2>/dev/null || true
-  adb_cmd logcat -d -v time | grep -E "RadikStartup|AndroidRuntime|FATAL EXCEPTION|ANR in|com\.radik\.launcher\.tv\.standalone" | tail -n 300 > "$OUT/ui-failure-logcat.txt" || true
+  adb_cmd logcat -d -v time | grep -E "RadikStartup|AndroidRuntime|FATAL EXCEPTION|ANR in|com\.radik\.launcher\.tv" | tail -n 300 > "$OUT/ui-failure-logcat.txt" || true
   cat "$OUT/ui-failure-logcat.txt" 2>/dev/null || true
   return 1
 }
