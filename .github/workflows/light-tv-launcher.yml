@@ -60,12 +60,12 @@ jobs:
       - name: Prepare release files
         run: |
           mkdir -p dist
-          cp light-tv-launcher/app/build/outputs/apk/debug/app-debug.apk dist/Radik-Launcher-2.0.apk
+          cp light-tv-launcher/app/build/outputs/apk/debug/app-debug.apk dist/Radik-0.1.0.apk
           cp /tmp/radik-badging.txt dist/RADIK-APK-METADATA.txt
           cp /tmp/radik-certificate.txt dist/RADIK-SIGNING-CERTIFICATE.txt
-          sha256sum dist/Radik-Launcher-2.0.apk > dist/SHA256SUMS.txt
+          sha256sum dist/Radik-0.1.0.apk > dist/SHA256SUMS.txt
           cat > dist/INSTALL.txt <<'EOF'
-          Radik Launcher 2.0
+          Radik 0.1.0
           Package: com.radik.launcher.tv
           Version code: 1
           Minimum Android: API 26. Target SDK: API 34.
