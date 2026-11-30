@@ -66,8 +66,8 @@ jobs:
           sha256sum dist/Radik-Launcher-2.0.apk > dist/SHA256SUMS.txt
           cat > dist/INSTALL.txt <<'EOF'
           Radik Launcher 2.0
-          Package: com.radik.launcher.tv.standalone
-          Version code: 7
+          Package: com.radik.launcher.tv
+          Version code: 1
           Minimum Android: API 26. Target SDK: API 34.
           Keep the existing AirPlay receiver installed. The receiver is not included in this APK.
           Test on the target TV before setting this app as the default HOME launcher.
@@ -82,7 +82,7 @@ jobs:
           name: Radik Launcher 2.0 build ${{ github.run_number }}
           body: |
             Automated Radik Launcher 2.0 build.
-            APK package: com.radik.launcher.tv.standalone
+            APK package: com.radik.launcher.tv
             Android 8.0+; target Android 14.
             This is a debug-signed build. Verify signing compatibility before updating an installed copy.
           files: dist/*
