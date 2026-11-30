@@ -40,7 +40,7 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <receiver
-            android:name=".RadiqRemoteBootReceiver"
+            android:name=".RadikControlBootReceiver"
             android:enabled="true"
             android:exported="true"
             android:permission="android.permission.RECEIVE_BOOT_COMPLETED">
@@ -69,9 +69,9 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
         </provider>
         <activity android:name=".OptimizationActivity" android:exported="false" android:screenOrientation="landscape" />
-        <activity android:name=".RemoteControlActivity" android:exported="false" android:screenOrientation="landscape" />
+        <activity android:name=".RadikControlPairingActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".TerminalActivity" android:exported="false" android:screenOrientation="landscape" />
-        <service android:name=".RadiqRemoteService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="connectedDevice" />
+        <service android:name=".RadikControlService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="connectedDevice" />
         <activity
             android:name=".FileManagerActivity"
             android:label="@string/file_manager_name"
