@@ -2,10 +2,14 @@ package com.lighttv.launcher
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.drawable.Drawable
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -13,6 +17,9 @@ import android.os.SystemClock
 import android.util.Log
 import android.provider.Settings
 import android.text.InputType
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.RelativeSizeSpan
 import android.widget.EditText
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -32,19 +39,20 @@ import android.widget.Toast
 
 class MainActivity : Activity() {
     // Lumia / Windows Phone Metro: saturated flat tiles, generous typography, no rounded cards.
-    private val bg = Color.rgb(16, 24, 32)
-    private val surface = Color.rgb(35, 45, 55)
-    private val focus = Color.rgb(0, 120, 215)
-    private val accent = Color.rgb(0, 120, 215)
+    // Windows Phone 8 / Lumia palette: true black canvas and saturated live-tile colours.
+    private val bg = Color.rgb(0, 0, 0)
+    private val surface = Color.rgb(32, 32, 32)
+    private val focus = Color.rgb(0, 80, 239)
+    private val accent = Color.rgb(0, 80, 239)
     private val white = Color.rgb(255, 255, 255)
-    private val secondary = Color.rgb(190, 205, 218)
-    private val tileBlue = Color.rgb(0, 120, 215)
-    private val tileCyan = Color.rgb(0, 150, 190)
-    private val tileGreen = Color.rgb(0, 160, 90)
-    private val tileOrange = Color.rgb(220, 95, 25)
-    private val tilePurple = Color.rgb(125, 70, 165)
-    private val tileTeal = Color.rgb(0, 145, 135)
-    private val tileRed = Color.rgb(190, 45, 55)
+    private val secondary = Color.rgb(190, 190, 190)
+    private val tileBlue = Color.rgb(0, 80, 239)
+    private val tileCyan = Color.rgb(27, 161, 226)
+    private val tileGreen = Color.rgb(96, 169, 23)
+    private val tileOrange = Color.rgb(250, 104, 0)
+    private val tilePurple = Color.rgb(170, 0, 255)
+    private val tileTeal = Color.rgb(0, 171, 169)
+    private val tileRed = Color.rgb(229, 20, 0)
     private val prefs by lazy { getSharedPreferences("radik_launcher", MODE_PRIVATE) }
     private val tabButtons = mutableListOf<Button>()
     private var currentTab = TAB_HOME
@@ -60,10 +68,14 @@ class MainActivity : Activity() {
     private var listMode = false
     private var appsPageLimit = 24
     private var weatherTile: TextView? = null
+    private var weatherCityAction: View? = null
     private var weatherScreenCity: TextView? = null
     private var weatherScreenTemp: TextView? = null
     private var weatherScreenDesc: TextView? = null
+    private var weatherSourceLabel: TextView? = null
     private var clockTile: TextView? = null
+    private var clockDateTile: TextView? = null
+    private var homeGreeting: TextView? = null
     private val uiHandler = Handler(Looper.getMainLooper())
     private val startupStartedAt = SystemClock.elapsedRealtime()
     private var weatherBusy = false
@@ -87,12 +99,46 @@ class MainActivity : Activity() {
             configureAirPlayBootAutostart(showFeedback = false)
         }
     }
+    // Android TV often enters standby instead of shutting down. Return to the launcher
+    // home page when the display wakes, without resetting the page when returning from Settings.
+    private var screenOnReceiverRegistered = false
+    private var packageChangeReceiverRegistered = false
+    private val packageRefreshRunnable = object : Runnable {
+        override fun run() {
+            if (isFinishing || isDestroyed) return
+            if (appsLoading) {
+                uiHandler.postDelayed(this, 500L)
+                return
+            }
+            appsLoaded = false
+            startAppIndexing()
+        }
+    }
+    private val packageChangeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            uiHandler.removeCallbacks(packageRefreshRunnable)
+            uiHandler.postDelayed(packageRefreshRunnable, 800L)
+        }
+    }
+    private val screenOnReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_SCREEN_ON &&
+                currentTab != TAB_HOME && !isFinishing && !isDestroyed
+            ) {
+                currentTab = TAB_HOME
+                render()
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Log.i("RadikStartup", "onCreate")
         window.statusBarColor = bg
         window.navigationBarColor = bg
+        registerScreenOnReceiver()
+        registerPackageChangeReceiver()
+        ensureRemoteServiceRunning()
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
             View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
@@ -107,16 +153,84 @@ class MainActivity : Activity() {
         // Do not rebuild the complete view hierarchy on every resume. The screen is
         // already created in onCreate; rebuilding here caused duplicate startup work.
         updateClock()
+        uiHandler.post { tabButtons.firstOrNull { it.tag == currentTab }?.requestFocus() }
         uiHandler.removeCallbacks(clockTick)
         uiHandler.postDelayed(clockTick, 60_000L)
         uiHandler.removeCallbacks(weatherTick)
         uiHandler.postDelayed(weatherTick, 30L * 60L * 1000L)
         uiHandler.removeCallbacks(initialWeatherLoad)
-        uiHandler.postDelayed(initialWeatherLoad, 60_000L)
+        uiHandler.postDelayed(initialWeatherLoad, 1_500L)
         if (!prefs.getBoolean("airplay_boot_autostart_configured", false)) {
             uiHandler.removeCallbacks(delayedAirPlaySetup)
             uiHandler.postDelayed(delayedAirPlaySetup, 30_000L)
         }
+    }
+
+    /**
+     * Start the always-on local remote as soon as the launcher becomes active.
+     * The service owns its foreground notification and survives this Activity.
+     */
+    private fun ensureRemoteServiceRunning() {
+        val serviceIntent = Intent(this, RadiqRemoteService::class.java)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
+            else startService(serviceIntent)
+        } catch (e: Exception) {
+            Log.e("РадикRemote", "Unable to start remote foreground service", e)
+        }
+    }
+
+    private fun registerScreenOnReceiver() {
+        if (screenOnReceiverRegistered) return
+        val filter = IntentFilter(Intent.ACTION_SCREEN_ON)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(screenOnReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(screenOnReceiver, filter)
+        }
+        screenOnReceiverRegistered = true
+    }
+
+    private fun registerPackageChangeReceiver() {
+        if (packageChangeReceiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_CHANGED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addDataScheme("package")
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(packageChangeReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(packageChangeReceiver, filter)
+        }
+        packageChangeReceiverRegistered = true
+    }
+
+    override fun onDestroy() {
+        if (screenOnReceiverRegistered) {
+            try { unregisterReceiver(screenOnReceiver) } catch (_: IllegalArgumentException) { }
+            screenOnReceiverRegistered = false
+        }
+        if (packageChangeReceiverRegistered) {
+            try { unregisterReceiver(packageChangeReceiver) } catch (_: IllegalArgumentException) { }
+            packageChangeReceiverRegistered = false
+        }
+        uiHandler.removeCallbacks(packageRefreshRunnable)
+        super.onDestroy()
+    }
+
+    @Deprecated("Use the system back dispatcher on newer Android versions")
+    override fun onBackPressed() {
+        if (currentTab != TAB_HOME) {
+            currentTab = TAB_HOME
+            render()
+            return
+        }
+        super.onBackPressed()
     }
 
     override fun onPause() {
@@ -165,7 +279,6 @@ class MainActivity : Activity() {
         homeAppsContainer?.let { container ->
             container.removeAllViews()
             val quick = apps.filter { isFavorite(it.packageName) && !isHidden(it.packageName) }.take(4)
-                .ifEmpty { apps.filterNot { isHidden(it.packageName) }.take(4) }
             renderApps(container, quick)
         }
         appsPageContainer?.let { container ->
@@ -173,7 +286,7 @@ class MainActivity : Activity() {
             val visibleApps = apps.filterNot { isHidden(it.packageName) }
             renderApps(container, visibleApps.take(appsPageLimit))
             if (visibleApps.size > appsPageLimit && currentTab == TAB_APPS) {
-                container.addView(metroButton("ПОКАЗАТЬ ЕЩЁ 24  ↓", tilePurple) {
+                container.addView(metroButton("ЕЩЁ 24 ПРИЛОЖЕНИЯ  →", tilePurple) {
                     appsPageLimit += 24
                     render()
                 }, LinearLayout.LayoutParams(-1, 54).apply { setMargins(4, 8, 4, 8) })
@@ -194,6 +307,12 @@ class MainActivity : Activity() {
         weatherScreenCity = null
         weatherScreenTemp = null
         weatherScreenDesc = null
+        weatherSourceLabel = null
+        weatherTile = null
+        weatherCityAction = null
+        clockTile = null
+        clockDateTile = null
+        homeGreeting = null
         settingsSectionViews.clear()
         tabButtons.clear()
 
@@ -209,13 +328,6 @@ class MainActivity : Activity() {
             setPadding(2, 0, 2, 8)
         }
         masthead.addView(TextView(this).apply {
-            text = "radik"
-            textSize = 34f
-            letterSpacing = -0.055f
-            setTextColor(white)
-            typeface = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL)
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        masthead.addView(TextView(this).apply {
             text = SimpleDateFormat("EEEE, d MMMM", Locale("ru")).format(Date()).uppercase(Locale("ru"))
             textSize = 12f
             letterSpacing = 0.08f
@@ -229,9 +341,8 @@ class MainActivity : Activity() {
         }
         addTab(tabs, "Главная", TAB_HOME)
         addTab(tabs, "Приложения", TAB_APPS)
+        addTab(tabs, "Пульт", TAB_REMOTE)
         addTab(tabs, "Настройки", TAB_SETTINGS)
-        addTab(tabs, "Погода", TAB_WEATHER)
-        addTab(tabs, "О Радик", TAB_ABOUT)
         root.addView(tabs)
 
         val scroll = ScrollView(this).apply { isFillViewport = true; overScrollMode = View.OVER_SCROLL_NEVER }
@@ -266,12 +377,20 @@ class MainActivity : Activity() {
                     }, LinearLayout.LayoutParams(-1, 54).apply { setMargins(4, 8, 4, 8) })
                 }
             }
+            TAB_REMOTE -> {
+                content.addView(pageTitle("ПУЛЬТ RADIQ", "ПОДКЛЮЧЕНИЕ IPHONE И УПРАВЛЕНИЕ ТВ"))
+                content.addView(sectionTitle("Выбери подключение, чтобы открыть QR-код на экране телевизора. iPhone и ТВ должны быть в одной сети Wi-Fi."))
+                content.addView(metroButton("▣  ОТКРЫТЬ QR-КОД\nПОДКЛЮЧИТЬ IPHONE  →", tileBlue) {
+                    startActivity(Intent(this, RemoteControlActivity::class.java))
+                }, LinearLayout.LayoutParams(-1, 116).apply { setMargins(4, 18, 4, 12) })
+                content.addView(sectionTitle("После сканирования QR-кода открой ссылку в Safari. На пульте будут доступны стрелки навигации, OK, Назад, Домой, громкость, отключение звука, воспроизведение и Питание. Повтор экрана включается вручную."))
+            }
             TAB_SETTINGS -> {
                 content.addView(pageTitle("НАСТРОЙКИ", "ТЕЛЕВИЗОР И RADIQ LAUNCHER"))
                 val settingsLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.TOP }
                 val rail = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 12, 0) }
-                listOf("ОБЩИЕ", "ПОГОДА", "ПРИЛОЖЕНИЯ", "ANDROID", "AIRPLAY", "DOLPHIN").forEachIndexed { index, label ->
-                    val colors = intArrayOf(tileBlue, tileTeal, tileOrange, tilePurple, tileGreen, tileRed)
+                listOf("ОБЩИЕ", "ПОГОДА", "ПРИЛОЖЕНИЯ", "ANDROID", "AIRPLAY", "DOLPHIN", "ОПТИМИЗАЦИЯ").forEachIndexed { index, label ->
+                    val colors = intArrayOf(tileBlue, tileTeal, tileOrange, tilePurple, tileGreen, tileRed, tileCyan)
                     val item = TextView(this).apply {
                         text = label
                         textSize = 11f
@@ -283,7 +402,7 @@ class MainActivity : Activity() {
                         isFocusable = true
                         isClickable = true
                         setOnFocusChangeListener { v, focused -> v.background = if (focused) focusedTile(colors[index]) else flat(colors[index]) }
-                        setOnClickListener { settingsLayout.getChildAt(1)?.requestFocus() }
+                        contentDescription = label
                     }
                     rail.addView(item, LinearLayout.LayoutParams(142, 48).apply { setMargins(0, 0, 0, 7) })
                 }
@@ -292,19 +411,23 @@ class MainActivity : Activity() {
                 settingsLayout.addView(settingsBody, LinearLayout.LayoutParams(0, -2, 1f))
                 content.addView(settingsLayout)
                 renderSettings(settingsBody)
-                val sectionKeys = listOf("ОБЩИЕ", "ПОГОДА", "ПРИЛОЖЕНИЯ", "ANDROID", "AIRPLAY", "DOLPHIN")
+                val sectionKeys = listOf("ОБЩИЕ", "ПОГОДА", "ПРИЛОЖЕНИЯ", "ANDROID", "AIRPLAY", "DOLPHIN", "ОПТИМИЗАЦИЯ")
                 for (index in 0 until rail.childCount) {
                     rail.getChildAt(index).setOnClickListener {
                         val target = settingsSectionViews[sectionKeys[index]] ?: return@setOnClickListener
                         scroll.post {
-                            val targetY = settingsLayout.top + settingsBody.top + target.top
+                            val targetLocation = IntArray(2)
+                            val scrollLocation = IntArray(2)
+                            target.getLocationOnScreen(targetLocation)
+                            scroll.getLocationOnScreen(scrollLocation)
+                            val targetY = (scroll.scrollY + targetLocation[1] - scrollLocation[1] - 18).coerceAtLeast(0)
                             scroll.smoothScrollTo(0, targetY)
+                            target.requestFocus()
                         }
                     }
                 }
             }
             TAB_WEATHER -> renderWeatherScreen(content)
-            TAB_ABOUT -> renderAboutScreen(content)
         }
 
         root.addView(TextView(this).apply {
@@ -323,7 +446,11 @@ class MainActivity : Activity() {
                 return true
             }
         })
-        if (tabButtons.isNotEmpty()) tabButtons.getOrNull(currentTab)?.requestFocus() else root.requestFocus()
+        if (currentTab == TAB_WEATHER) {
+            root.post { weatherCityAction?.requestFocus() ?: root.requestFocus() }
+        } else {
+            tabButtons.getOrNull(currentTab)?.requestFocus() ?: root.requestFocus()
+        }
     }
 
         private fun pageTitle(title: String, subtitle: String) = LinearLayout(this).apply {
@@ -352,11 +479,15 @@ class MainActivity : Activity() {
         includeFontPadding = false
         minHeight = 0
         setTextColor(white)
+        backgroundTintList = null
+        isFocusable = true
+        isFocusableInTouchMode = false
         background = flat(color)
         stateListAnimator = null
         setPadding(14, 10, 14, 10)
         setOnFocusChangeListener { view, focused ->
             view.background = if (focused) focusedTile(color) else flat(color)
+            view.backgroundTintList = null
             val scale = focusScale()
             view.scaleX = if (focused) scale else 1f
             view.scaleY = if (focused) scale else 1f
@@ -366,42 +497,88 @@ class MainActivity : Activity() {
     }
 
         private fun renderHomeScreen(parent: LinearLayout) {
-        parent.addView(pageTitle("ХОРОШЕГО ВЕЧЕРА", "ВСЁ ВАЖНОЕ — НА ОДНОМ ЭКРАНЕ"))
+        val greeting = TextView(this).apply {
+            textSize = 25f
+            letterSpacing = 0.02f
+            setTextColor(white)
+            typeface = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL)
+            setPadding(6, 2, 4, 2)
+        }
+        homeGreeting = greeting
+        parent.addView(greeting)
+        parent.addView(TextView(this).apply {
+            text = "ВСЁ ВАЖНОЕ — НА ОДНОМ ЭКРАНЕ"
+            textSize = 11f
+            letterSpacing = 0.12f
+            setTextColor(secondary)
+            setPadding(6, 0, 4, 8)
+        })
         val dashboard = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val clock = metroButton("", tileBlue) { openSystemSettings("Дата и время", listOf(Settings.ACTION_DATE_SETTINGS, Settings.ACTION_SETTINGS)) }
-        clock.gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.START
-        clock.textSize = 34f
-        clock.setPadding(22, 16, 12, 14)
-        clock.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()) + "\n" +
-            SimpleDateFormat("EEEE, d MMMM", Locale("ru")).format(Date()).uppercase(Locale("ru")) + "\nЧАСЫ"
-        clockTile = clock
-        left.addView(clock, LinearLayout.LayoutParams(0, 168, 1f).apply { setMargins(4, 4, 6, 6) })
+        val clockPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.START
+            setPadding(22, 12, 12, 10)
+            background = flat(tileBlue)
+            isFocusable = true
+            isClickable = true
+            setOnFocusChangeListener { view, focused ->
+                view.background = if (focused) focusedTile(tileBlue) else flat(tileBlue)
+                view.scaleX = if (focused) focusScale() else 1f
+                view.scaleY = if (focused) focusScale() else 1f
+            }
+            setOnClickListener {
+                openSystemSettings("Дата и время", listOf(Settings.ACTION_DATE_SETTINGS, Settings.ACTION_SETTINGS))
+            }
+        }
+        val timeText = TextView(this).apply {
+            textSize = 87f
+            setTextColor(white)
+            typeface = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL)
+            includeFontPadding = false
+        }
+        clockTile = timeText
+        val dateText = TextView(this).apply {
+            textSize = 15f
+            letterSpacing = 0.04f
+            setTextColor(white)
+            includeFontPadding = false
+        }
+        clockDateTile = dateText
+        clockPanel.addView(timeText)
+        clockPanel.addView(dateText)
+        left.addView(clockPanel, LinearLayout.LayoutParams(-1, 168).apply { setMargins(4, 4, 6, 6) })
         left.addView(metroButton("▦  ПРИЛОЖЕНИЯ", tileOrange) { currentTab = TAB_APPS; render() },
             LinearLayout.LayoutParams(-1, 82).apply { setMargins(4, 4, 6, 4) })
         dashboard.addView(left, LinearLayout.LayoutParams(0, -2, 1.15f))
 
         val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val weather = metroButton("", tileTeal) { currentTab = TAB_WEATHER; render() }
-        weather.gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.START
-        weather.textSize = 19f
-        weather.setPadding(20, 14, 12, 12)
-        weather.text = "☼  ПОГОДА\n${prefs.getString("weather_temp", "—")}  ${prefs.getString("weather_desc", "Загрузка…")}\n${prefs.getString("weather_city", "Краснодар")}"
+        val weather = metroButton("", tileCyan) { currentTab = TAB_WEATHER; render() }.apply {
+            contentDescription = "Погода"
+            gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.START
+            textSize = 30f
+            setPadding(18, 12, 12, 10)
+        }
         weatherTile = weather
-        right.addView(weather, LinearLayout.LayoutParams(-1, 112).apply { setMargins(6, 4, 4, 6) })
+        right.addView(weather, LinearLayout.LayoutParams(-1, 168).apply { setMargins(6, 4, 4, 6) })
         right.addView(metroButton("⚙  НАСТРОЙКИ", tilePurple) { currentTab = TAB_SETTINGS; render() },
             LinearLayout.LayoutParams(-1, 64).apply { setMargins(6, 4, 4, 6) })
-        right.addView(metroButton("ℹ  О RADIQ", tileGreen) { currentTab = TAB_ABOUT; render() },
+        right.addView(metroButton("▣  ПУЛЬТ", tileGreen) { currentTab = TAB_REMOTE; render() },
             LinearLayout.LayoutParams(-1, 64).apply { setMargins(6, 4, 4, 4) })
         dashboard.addView(right, LinearLayout.LayoutParams(0, -2, 1f))
         parent.addView(dashboard)
+        updateClock()
+        updateWeatherTile()
 
         parent.addView(sectionTitle("ИЗБРАННОЕ  /  БЫСТРЫЙ ДОСТУП"))
         homeAppsContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         parent.addView(homeAppsContainer)
         val quick = apps.filter { isFavorite(it.packageName) && !isHidden(it.packageName) }.take(4)
-            .ifEmpty { apps.filterNot { isHidden(it.packageName) }.take(4) }
-        renderApps(homeAppsContainer!!, quick)
+        if (quick.isEmpty() && appsLoaded) {
+            homeAppsContainer!!.addView(info("Здесь будут только выбранные вами приложения. В разделе «Приложения» удерживайте OK на нужной плитке, чтобы добавить её в избранное."))
+        } else {
+            renderApps(homeAppsContainer!!, quick)
+        }
         if (!appsLoaded) {
             val loadingInfo = info(if (appsLoading) "Загружаем плитки приложений…" else "Подготавливаем приложения…")
             appsLoadingInfo = loadingInfo
@@ -410,7 +587,7 @@ class MainActivity : Activity() {
     }
 
         private fun renderWeatherScreen(parent: LinearLayout) {
-        parent.addView(pageTitle("ПОГОДА", "ПОДРОБНО О ПОГОДЕ В ВАШЕМ ГОРОДЕ"))
+        // Weather page intentionally has no duplicate top title; the large forecast panel is its heading.
         val city = prefs.getString("weather_city", "Краснодар") ?: "Краснодар"
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -442,47 +619,23 @@ class MainActivity : Activity() {
         panel.addView(TextView(this).apply { text = "☼"; textSize = 76f; setTextColor(white) })
         parent.addView(panel, LinearLayout.LayoutParams(-1, 190).apply { setMargins(4, 4, 4, 12) })
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actions.addView(metroButton("ГОРОД", tileTeal) { chooseWeatherCity() },
+        val cityAction = metroButton("ГОРОД", tileTeal) { chooseWeatherCity() }
+        weatherCityAction = cityAction
+        actions.addView(cityAction,
             LinearLayout.LayoutParams(0, 58, 1f).apply { setMargins(4, 4, 6, 4) })
         actions.addView(metroButton("ОБНОВИТЬ", tileOrange) {
             prefs.edit().remove("weather_updated").apply(); loadWeather(force = true)
         }, LinearLayout.LayoutParams(0, 58, 1f).apply { setMargins(6, 4, 4, 4) })
         parent.addView(actions)
-        parent.addView(info("Источник: ${prefs.getString("weather_source", "ProjectEOL") ?: "ProjectEOL"} · автоматическое обновление каждые 30 минут"))
-    }
-
-        private fun renderAboutScreen(parent: LinearLayout) {
-        parent.addView(pageTitle("О RADIQ", "ВАШ ТЕЛЕВИЗОР — ВАШИ ПРАВИЛА"))
-        val hero = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
-            setPadding(26, 18, 26, 18)
-            background = flat(tileBlue)
-        }
-        hero.addView(TextView(this).apply {
-            text = "R"
-            textSize = 86f
-            setTextColor(white)
-            typeface = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL)
-        })
-        hero.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(20, 0, 0, 0)
-            addView(TextView(this@MainActivity).apply { text = "RADIQ LAUNCHER 2.0"; textSize = 23f; setTextColor(white) })
-            addView(TextView(this@MainActivity).apply { text = "WINDOWS PHONE / LUMIA METRO"; textSize = 11f; letterSpacing = 0.12f; setTextColor(white) })
-        })
-        parent.addView(hero, LinearLayout.LayoutParams(-1, 190).apply { setMargins(4, 4, 4, 12) })
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("ПЛИТКИ" to tileTeal, "ПОГОДА" to tileOrange, "AIRPLAY" to tilePurple, "ПРОВОДНИК" to tileGreen).forEach { (label, color) ->
-            row.addView(TextView(this).apply { text = label; gravity = android.view.Gravity.CENTER; textSize = 12f; setTextColor(white); background = flat(color) },
-                LinearLayout.LayoutParams(0, 58, 1f).apply { setMargins(3, 3, 3, 3) })
-        }
-        parent.addView(row)
-        parent.addView(info("Пять экранов: главная, приложения, настройки, подробная погода и информация о Радик. Управление — только пультом: стрелки, OK и Назад."))
+        val sourceLabel = info("Источник: ${prefs.getString("weather_source", "ProjectEOL") ?: "ProjectEOL"} · ожидание прогноза")
+        weatherSourceLabel = sourceLabel
+        parent.addView(sourceLabel)
+        loadWeather()
     }
 
         private fun addTab(parent: LinearLayout, label: String, tab: Int) {
         val b = Button(this).apply {
+            tag = tab
             text = label.uppercase(Locale("ru"))
             isAllCaps = false
             textSize = 11f
@@ -515,56 +668,118 @@ class MainActivity : Activity() {
             parent.addView(empty)
             return
         }
-        if (listMode) {
-            val listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            list.forEach { app ->
-                val b = metroButton((if (isFavorite(app.packageName)) "★  " else "   ") + app.label, tileColor(app.packageName, app.label)) { launch(app) }
-                b.gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.START
-                b.textSize = 16f
-                val density = resources.displayMetrics.density
-                val iconSize = (38 * density).toInt()
-                app.icon.setBounds(0, 0, iconSize, iconSize)
-                b.setCompoundDrawables(app.icon, null, null, null)
-                b.compoundDrawablePadding = (14 * density).toInt()
-                b.setOnLongClickListener {
-                    prefs.edit().putBoolean("fav_" + app.packageName, !isFavorite(app.packageName)).apply()
-                    Toast.makeText(this@MainActivity, if (isFavorite(app.packageName)) "Добавлено в избранное" else "Удалено из избранного", Toast.LENGTH_SHORT).show()
-                    render(); true
+        // Horizontal pages: DPAD_LEFT/RIGHT moves between pages instead of a long vertical list.
+        val pageSize = if (listMode) 10 else 12
+        val pages = list.chunked(pageSize)
+        val density = resources.displayMetrics.density
+        val pageWidth = (resources.displayMetrics.widthPixels - (68 * density)).toInt().coerceAtLeast(480)
+        val pager = android.widget.HorizontalScrollView(this).apply {
+            isFillViewport = true
+            isSmoothScrollingEnabled = true
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+        }
+        val pageStrip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        pages.forEachIndexed { pageIndex, pageApps ->
+            val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 2, 8, 2) }
+            val grid = android.widget.GridLayout(this).apply {
+                columnCount = if (listMode) 2 else 4
+                useDefaultMargins = false
+                alignmentMode = android.widget.GridLayout.ALIGN_BOUNDS
+            }
+            pageApps.forEach { app ->
+                val color = tileColor(app.packageName, app.label)
+                val iconSize = (if (listMode) 38 else 48) * density
+                val frameSize = (if (listMode) 48 else 62) * density
+                val tile = LinearLayout(this).apply {
+                    orientation = if (listMode) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+                    gravity = android.view.Gravity.CENTER
+                    setPadding((8 * density).toInt(), (6 * density).toInt(), (8 * density).toInt(), (6 * density).toInt())
+                    background = flat(color)
+                    isFocusable = true
+                    isClickable = true
+                    stateListAnimator = null
+                    contentDescription = app.label
                 }
-                listBox.addView(b, LinearLayout.LayoutParams(-1, 64).apply { setMargins(4, 3, 4, 3) })
+                val iconFrame = android.widget.FrameLayout(this).apply {
+                    background = flat(color)
+                    clipToOutline = false
+                }
+                val iconView = android.widget.ImageView(this).apply {
+                    scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                    val drawable = try {
+                        app.icon.constantState?.newDrawable(resources)?.mutate() ?: app.icon.mutate()
+                    } catch (_: Exception) { packageManager.defaultActivityIcon }
+                    setImageDrawable(drawable)
+                }
+                iconFrame.addView(iconView, android.widget.FrameLayout.LayoutParams(
+                    iconSize.toInt(), iconSize.toInt(), android.view.Gravity.CENTER
+                ))
+                tile.addView(iconFrame, LinearLayout.LayoutParams(frameSize.toInt(), frameSize.toInt()).apply {
+                    if (listMode) marginEnd = (12 * density).toInt()
+                    else bottomMargin = (7 * density).toInt()
+                })
+                val label = TextView(this).apply {
+                    text = (if (isFavorite(app.packageName)) "★  " else "") + app.label
+                    textSize = if (listMode) 15f else 13f
+                    gravity = if (listMode) android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.START else android.view.Gravity.CENTER
+                    setTextColor(white)
+                    maxLines = if (listMode) 1 else 2
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                }
+                tile.addView(label, LinearLayout.LayoutParams(
+                    if (listMode) 0 else -1, -2, if (listMode) 1f else 0f
+                ))
+                // Focus is visible on both the complete tile and its icon, including on TV remotes.
+                tile.setOnFocusChangeListener { view, focused ->
+                    view.background = if (focused) focusedTile(color) else flat(color)
+                    iconFrame.background = if (focused) focusedTile(color) else flat(color)
+                    val scale = if (focused) focusScale() else 1f
+                    view.scaleX = scale
+                    view.scaleY = scale
+                    iconFrame.scaleX = if (focused) 1.04f else 1f
+                    iconFrame.scaleY = if (focused) 1.04f else 1f
+                    view.elevation = if (focused) 10f else 0f
+                }
+                tile.setOnClickListener { launch(app) }
+                tile.setOnLongClickListener {
+                    val favorite = !isFavorite(app.packageName)
+                    prefs.edit().putBoolean("fav_" + app.packageName, favorite).apply()
+                    Toast.makeText(this@MainActivity, if (favorite) "Добавлено в избранное" else "Удалено из избранного", Toast.LENGTH_SHORT).show()
+                    render()
+                    true
+                }
+                grid.addView(tile, android.widget.GridLayout.LayoutParams().apply {
+                    width = 0
+                    height = if (listMode) (74 * density).toInt() else (132 * density).toInt()
+                    columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1, 1f)
+                    setMargins(4, 4, 4, 4)
+                })
             }
-            parent.addView(listBox)
-            return
-        }
-
-        // Four-column Metro grid with deliberate 2x1 / 1x1 tile rhythm.
-        val grid = android.widget.GridLayout(this).apply { columnCount = 4; useDefaultMargins = false; alignmentMode = android.widget.GridLayout.ALIGN_BOUNDS }
-        list.forEachIndexed { index, app ->
-            val color = tileColor(app.packageName, app.label)
-            val wide = index % 5 == 0 || index % 5 == 3
-            val b = metroButton((if (isFavorite(app.packageName)) "★  " else "") + app.label, color) { launch(app) }
-            b.textSize = 13f
-            b.gravity = android.view.Gravity.CENTER
-            val density = resources.displayMetrics.density
-            val iconSize = (if (wide) 34 else 42) * density
-            app.icon.setBounds(0, 0, iconSize.toInt(), iconSize.toInt())
-            b.setCompoundDrawables(null, app.icon, null, null)
-            b.compoundDrawablePadding = (6 * density).toInt()
-            b.maxLines = 2
-            b.ellipsize = android.text.TextUtils.TruncateAt.END
-            b.setOnLongClickListener {
-                prefs.edit().putBoolean("fav_" + app.packageName, !isFavorite(app.packageName)).apply()
-                Toast.makeText(this@MainActivity, if (isFavorite(app.packageName)) "Добавлено в избранное" else "Удалено из избранного", Toast.LENGTH_SHORT).show()
-                render(); true
-            }
-            grid.addView(b, android.widget.GridLayout.LayoutParams().apply {
-                width = 0
-                height = if (wide) 146 else 132
-                columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, if (wide) 2 else 1, 1f)
-                setMargins(4, 4, 4, 4)
+            page.addView(grid, LinearLayout.LayoutParams(-1, -2))
+            page.addView(TextView(this).apply {
+                text = "СТРАНИЦА " + (pageIndex + 1) + " / " + pages.size + "     ◀  ▶"
+                textSize = 10f
+                letterSpacing = 0.08f
+                setTextColor(secondary)
+                setPadding(8, 8, 8, 4)
             })
+            pageStrip.addView(page, LinearLayout.LayoutParams(pageWidth, -2))
         }
-        parent.addView(grid)
+        pager.addView(pageStrip)
+        parent.addView(pager, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    private fun styleFocusable(view: View, color: Int) {
+        view.isFocusable = true
+        view.isFocusableInTouchMode = false
+        view.setOnFocusChangeListener { focusedView, focused ->
+            focusedView.background = if (focused) focusedTile(color) else flat(color)
+            focusedView.scaleX = if (focused) 1.025f else 1f
+            focusedView.scaleY = if (focused) 1.025f else 1f
+            focusedView.elevation = if (focused) 8f else 0f
+        }
     }
 
     private fun focusScale(): Float = when (prefs.getString("animation_mode", "metro")) {
@@ -574,19 +789,63 @@ class MainActivity : Activity() {
     }
 
     private fun updateClock() {
-        val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-        val date = SimpleDateFormat("EEEE, d MMMM", Locale("ru")).format(Date()).uppercase(Locale("ru"))
-        clockTile?.text = "$time\n$date\nЧАСЫ"
+        val now = Date()
+        val hour = SimpleDateFormat("H", Locale.getDefault()).format(now).toIntOrNull() ?: 12
+        val greeting = when (hour) {
+            in 5..10 -> "ДОБРОЕ УТРО"
+            in 11..15 -> "ДОБРЫЙ ДЕНЬ"
+            in 16..21 -> "ДОБРЫЙ ВЕЧЕР"
+            else -> "ДОБРОЙ НОЧИ"
+        }
+        homeGreeting?.text = greeting
+        clockTile?.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
+        clockDateTile?.text = SimpleDateFormat("EEEE, d MMMM", Locale("ru")).format(now)
+            .uppercase(Locale("ru"))
     }
 
     private fun updateWeatherTile() {
         val city = prefs.getString("weather_city", "").orEmpty().ifBlank { "Выберите город" }
         val temp = prefs.getString("weather_temp", "—") ?: "—"
-        val desc = prefs.getString("weather_desc", "Нет данных") ?: "Нет данных"
-        weatherTile?.text = "ПОГОДА  ·  ${prefs.getString("weather_source", "ProjectEOL") ?: "ProjectEOL"}\\n$temp  $desc\\n$city"
+        val desc = prefs.getString("weather_desc", "Загружаем прогноз…") ?: "Загружаем прогноз…"
+        val normalized = desc.lowercase(Locale("ru"))
+        val weatherIcon = when {
+            "ясн" in normalized -> "☀"
+            "переменная облачность" in normalized -> "⛅"
+            "облач" in normalized || "пасмур" in normalized -> "☁"
+            "дожд" in normalized || "осад" in normalized -> "🌧"
+            "снег" in normalized -> "❄"
+            "туман" in normalized -> "≋"
+            "гроз" in normalized -> "⛈"
+            else -> "◷"
+        }
+        val cityLine = "$weatherIcon  ${city.uppercase(Locale("ru"))}"
+        val forecastLine = "$temp"
+        val descriptionLine = desc
+        val tileText = SpannableString("$cityLine\n$forecastLine\n$descriptionLine")
+        val cityEnd = cityLine.length
+        val tempStart = cityEnd + 1
+        val tempEnd = tempStart + forecastLine.length
+        tileText.setSpan(RelativeSizeSpan(0.62f), 0, cityEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        tileText.setSpan(RelativeSizeSpan(3.075f), tempStart, tempEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        tileText.setSpan(RelativeSizeSpan(1.77f), tempEnd + 1, tileText.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        weatherTile?.apply {
+            text = tileText
+            gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.START
+            maxLines = 3
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            includeFontPadding = false
+        }
         weatherScreenCity?.text = city.uppercase(Locale("ru"))
         weatherScreenTemp?.text = temp
         weatherScreenDesc?.text = desc
+        val source = prefs.getString("weather_source", "Ожидание данных") ?: "Ожидание данных"
+        val updatedAt = prefs.getLong("weather_updated", 0L)
+        val status = when {
+            weatherBusy -> "загрузка…"
+            updatedAt > 0L -> "обновлено ${SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(updatedAt))}"
+            else -> "нет соединения"
+        }
+        weatherSourceLabel?.text = "Источник: $source · $status · автообновление 30 мин"
     }
 
     private fun loadWeather(force: Boolean = false) {
@@ -760,48 +1019,59 @@ class MainActivity : Activity() {
             val detail = content?.optJSONObject(0)?.optString("text").orEmpty()
             throw IllegalStateException("ProjectEOL: ${detail.ifBlank { "ошибка инструмента" }}")
         }
+        result.optJSONObject("structuredContent")?.let { return it }
         val content = result.optJSONArray("content")
         val text = content?.optJSONObject(0)?.optString("text")
         if (text.isNullOrBlank()) return result
-        return try {
-            JSONObject(text)
+        try {
+            return JSONObject(text)
         } catch (_: Exception) {
-            JSONObject().put("forecast_text", text)
+            val start = text.indexOf('{')
+            val end = text.lastIndexOf('}')
+            if (start >= 0 && end > start) {
+                try { return JSONObject(text.substring(start, end + 1)) } catch (_: Exception) { }
+            }
+            return JSONObject().put("forecast_text", text)
         }
     }
 
     private fun findNumber(root: JSONObject, keys: List<String>): Double? {
-        for (key in keys) {
-            val value = root.opt(key)
-            if (value is Number) return value.toDouble()
-        }
-        val values = root.optJSONObject("values")
-        if (values != null) {
-            for (key in keys) {
-                val value = values.opt(key)
-                if (value is Number) return value.toDouble()
-                if (value is JSONObject) {
-                    val nested = value.opt("value")
-                    if (nested is Number) return nested.toDouble()
-                }
-            }
-            val wanted = keys.map { it.substringAfterLast('.') }.toSet()
-            val iterator = values.keys()
-            while (iterator.hasNext()) {
-                val key = iterator.next()
-                if (key.substringAfterLast('.') in wanted) {
-                    val value = values.opt(key)
-                    if (value is Number) return value.toDouble()
-                    if (value is JSONObject) {
-                        val nested = value.opt("value")
-                        if (nested is Number) return nested.toDouble()
+        val wanted = keys.flatMap {
+            listOf(it.lowercase(Locale.ROOT), it.substringAfterLast('.').lowercase(Locale.ROOT))
+        }.toSet()
+        fun visit(value: Any?): Double? {
+            when (value) {
+                is JSONObject -> {
+                    val iterator = value.keys()
+                    while (iterator.hasNext()) {
+                        val key = iterator.next()
+                        val child = value.opt(key)
+                        if (key.lowercase(Locale.ROOT) in wanted) {
+                            when (child) {
+                                is Number -> return child.toDouble()
+                                is JSONObject -> {
+                                    val nested = child.opt("value")
+                                    if (nested is Number) return nested.toDouble()
+                                }
+                                is String -> child.toDoubleOrNull()?.let { return it }
+                            }
+                        }
+                        visit(child)?.let { return it }
                     }
                 }
+                is org.json.JSONArray -> {
+                    for (index in 0 until value.length()) {
+                        visit(value.opt(index))?.let { return it }
+                    }
+                }
+                is String -> {
+                    val match = Regex("(?:air_temperature_2m|temperature_2m|temperature|temp)[^0-9-]{0,32}(-?\\d+(?:\\.\\d+)?)", RegexOption.IGNORE_CASE).find(value)
+                    match?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.let { return it }
+                }
             }
+            return null
         }
-        val text = root.optString("forecast_text", "")
-        val match = Regex("(?:air_temperature_2m|temperature_2m|temperature|temp)[^0-9-]{0,20}(-?\\d+(?:\\.\\d+)?)", RegexOption.IGNORE_CASE).find(text)
-        return match?.groupValues?.getOrNull(1)?.toDoubleOrNull()
+        return visit(root)
     }
 
     private fun describeEolForecast(root: JSONObject): String {
@@ -885,6 +1155,7 @@ class MainActivity : Activity() {
                     }.setNegativeButton("Отмена", null).show()
             }
         }
+        styleFocusable(animation, accent)
         parent.addView(animation, LinearLayout.LayoutParams(-1, 48).apply { setMargins(0, 4, 0, 8) })
         val weather = Button(this).apply {
             text = "Выбрать город погоды"
@@ -893,40 +1164,19 @@ class MainActivity : Activity() {
             background = flat(Color.rgb(0, 120, 215))
             setOnClickListener { chooseWeatherCity() }
         }
+        styleFocusable(weather, tileBlue)
         parent.addView(weather, LinearLayout.LayoutParams(-1, 50).apply { setMargins(0, 4, 0, 8) })
         settingsSectionViews["ПОГОДА"] = weather
-        val weatherSourceButton = Button(this).apply {
-            text = "Обновить данные ProjectEOL"
-            isAllCaps = false
-            setTextColor(white)
-            background = flat(Color.rgb(220, 60, 35))
-            setOnClickListener { loadWeather(force = true) }
-        }
-        parent.addView(weatherSourceButton, LinearLayout.LayoutParams(-1, 50).apply { setMargins(0, 0, 0, 8) })
-        parent.addView(info("Основной источник: ProjectEOL. Резервный источник: Open-Meteo. Для прогноза нужен доступ телевизора к интернету; API-ключ вручную вводить не требуется."))
         val refresh = Button(this).apply {
-            text = "Обновить погоду сейчас"
+            text = "Обновить погоду"
             isAllCaps = false
             setTextColor(white)
             background = flat(surface)
             setOnClickListener { prefs.edit().remove("weather_updated").apply(); loadWeather(force = true) }
         }
+        styleFocusable(refresh, surface)
         parent.addView(refresh, LinearLayout.LayoutParams(-1, 48).apply { setMargins(0, 0, 0, 12) })
-        parent.addView(info("Радик Launcher 2.0 — главный экран, приложения и быстрый доступ к настройкам Android."))
-
-        parent.addView(sectionTitle("Инструменты Радик 2.0"))
-        parent.addView(info("Файловый проводник работает в режиме просмотра. Защищённые каталоги доступны только если Root разрешён прошивкой."))
-        val fileManager = Button(this).apply {
-            text = "Открыть файловый проводник"
-            isAllCaps = false
-            setTextColor(white)
-            background = flat(focus)
-            setOnClickListener { startActivity(Intent(this@MainActivity, FileManagerActivity::class.java)) }
-        }
-        parent.addView(fileManager, LinearLayout.LayoutParams(-1, 54).apply { setMargins(0, 4, 0, 12) })
-
         addSettingsSection(parent, "ANDROID", "Полные настройки Android")
-        parent.addView(info("Открываются только стандартные экраны, которые доступны в прошивке телевизора. Если производитель не предусмотрел отдельный экран, будет открыта общая страница настроек."))
         addSystemSetting(parent, "Все настройки Android", Settings.ACTION_SETTINGS)
         addSystemSetting(parent, "Сеть и Wi-Fi", Settings.ACTION_WIFI_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS)
         addSystemSetting(parent, "Bluetooth", Settings.ACTION_BLUETOOTH_SETTINGS, Settings.ACTION_SETTINGS)
@@ -935,10 +1185,10 @@ class MainActivity : Activity() {
         addSystemSetting(parent, "Звук", Settings.ACTION_SOUND_SETTINGS, Settings.ACTION_SETTINGS)
         addSystemSetting(parent, "Дата и время", Settings.ACTION_DATE_SETTINGS, Settings.ACTION_SETTINGS)
         addSystemSetting(parent, "Язык и ввод", Settings.ACTION_LOCALE_SETTINGS, Settings.ACTION_SETTINGS)
+        addSystemSetting(parent, "Клавиатура Радик — скрытый ввод с iPhone", Settings.ACTION_INPUT_METHOD_SETTINGS, Settings.ACTION_SETTINGS)
         addSystemSetting(parent, "О телевизоре", Settings.ACTION_DEVICE_INFO_SETTINGS, Settings.ACTION_SETTINGS)
 
         addSettingsSection(parent, "DOLPHIN", "Заводской Dolphin TV Launcher")
-        parent.addView(info("Можно отключить Dolphin или убрать его из списка приложений пользователя 0. Перед операцией проверяются ROOT, текущий HOME и путь системного APK. Файл в /system не удаляется; доступно восстановление."))
         val rootCheck = Button(this).apply {
             text = "Проверить ROOT и найти Dolphin"
             isAllCaps = false
@@ -946,6 +1196,7 @@ class MainActivity : Activity() {
             background = flat(surface)
             setOnClickListener { diagnoseRootAndDolphin() }
         }
+        styleFocusable(rootCheck, surface)
         parent.addView(rootCheck, LinearLayout.LayoutParams(-1, 50).apply { setMargins(0, 4, 0, 6) })
 
         val disableStock = Button(this).apply {
@@ -955,15 +1206,8 @@ class MainActivity : Activity() {
             background = flat(focus)
             setOnClickListener { confirmDisableDolphin() }
         }
+        styleFocusable(disableStock, focus)
         parent.addView(disableStock, LinearLayout.LayoutParams(-1, 54).apply { setMargins(0, 6, 0, 6) })
-        val removeStock = Button(this).apply {
-            text = "Удалить Dolphin для пользователя (ROOT)"
-            isAllCaps = false
-            setTextColor(white)
-            background = flat(Color.rgb(150, 55, 45))
-            setOnClickListener { confirmRemoveDolphinForUser() }
-        }
-        parent.addView(removeStock, LinearLayout.LayoutParams(-1, 54).apply { setMargins(0, 6, 0, 6) })
         val enableStock = Button(this).apply {
             text = "Восстановить Dolphin Launcher"
             isAllCaps = false
@@ -971,10 +1215,10 @@ class MainActivity : Activity() {
             background = flat(surface)
             setOnClickListener { restoreDolphin() }
         }
+        styleFocusable(enableStock, surface)
         parent.addView(enableStock, LinearLayout.LayoutParams(-1, 54).apply { setMargins(0, 0, 0, 10) })
 
         addSettingsSection(parent, "AIRPLAY", "AirPlay с iPhone")
-        parent.addView(info("Автозапуск при включении телевизора выполняет сам AirPlay Receiver через свой BootReceiver и фоновую службу. Радик проверяет наличие этих компонентов и включает штатный параметр boot_auto_start; экран приёмника не будет открываться поверх главного меню."))
         val airplayAutoStart = Button(this).apply {
             text = "Проверить и включить автозапуск AirPlay (ROOT)"
             isAllCaps = false
@@ -982,6 +1226,7 @@ class MainActivity : Activity() {
             background = flat(focus)
             setOnClickListener { configureAirPlayBootAutostart(showFeedback = true) }
         }
+        styleFocusable(airplayAutoStart, focus)
         parent.addView(airplayAutoStart, LinearLayout.LayoutParams(-1, 54).apply { setMargins(0, 4, 0, 6) })
         val airplay = Button(this).apply {
             text = "Запустить AirPlay Receiver"
@@ -990,6 +1235,7 @@ class MainActivity : Activity() {
             background = flat(focus)
             setOnClickListener { openAirPlayReceiver() }
         }
+        styleFocusable(airplay, focus)
         parent.addView(airplay, LinearLayout.LayoutParams(-1, 54).apply { setMargins(0, 4, 0, 10) })
 
         addSettingsSection(parent, "ПРИЛОЖЕНИЯ", "Видимость приложений")
@@ -1006,8 +1252,19 @@ class MainActivity : Activity() {
                 catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
             }
         }
+        styleFocusable(home, focus)
         parent.addView(home, LinearLayout.LayoutParams(-1, 58).apply { setMargins(0, 14, 0, 8) })
-        parent.addView(info("Штатный лаунчер телевизора пока сохранён для аварийного возврата. После проверки HOME и восстановления мы отдельно подготовим безопасное переключение.\n\nСистемные службы: по имеющемуся отчёту нет ни одной службы, чья ненужность и отсутствие зависимостей доказаны. Здесь ничего не отключается.\n\nПрофиль устройства будет отображаться после проверки аппаратных данных. Неподтверждённые характеристики не показываются."))
+
+        addSettingsSection(parent, "ОПТИМИЗАЦИЯ", "Оптимизация и замена приложений")
+        val optimize = Button(this).apply {
+            text = "ПРОВЕРИТЬ ПРИЛОЖЕНИЯ И ЗАВИСИМОСТИ"
+            isAllCaps = false
+            setTextColor(white)
+            background = flat(tileTeal)
+            setOnClickListener { startActivity(Intent(this@MainActivity, OptimizationActivity::class.java)) }
+        }
+        styleFocusable(optimize, tileTeal)
+        parent.addView(optimize, LinearLayout.LayoutParams(-1, 56).apply { setMargins(0, 4, 0, 8) })
     }
 
 
@@ -1024,7 +1281,15 @@ class MainActivity : Activity() {
     }
 
     private fun addSettingsSection(parent: LinearLayout, key: String, title: String): TextView {
-        val heading = sectionTitle(title)
+        val heading = sectionTitle(title).apply {
+            isFocusable = true
+            isFocusableInTouchMode = true
+            setPadding(8, 12, 8, 10)
+            setOnFocusChangeListener { view, focused ->
+                view.setBackgroundColor(if (focused) Color.rgb(48, 48, 48) else Color.TRANSPARENT)
+                setTextColor(if (focused) white else secondary)
+            }
+        }
         settingsSectionViews[key] = heading
         parent.addView(heading)
         return heading
@@ -1072,6 +1337,7 @@ class MainActivity : Activity() {
             background = flat(surface)
             setOnClickListener { openSystemSettings(label, actions.toList()) }
         }
+        styleFocusable(button, surface)
         parent.addView(button, LinearLayout.LayoutParams(-1, 50).apply { setMargins(0, 3, 0, 3) })
     }
 
@@ -1438,29 +1704,29 @@ class MainActivity : Activity() {
         android.graphics.drawable.GradientDrawable().apply {
             setColor(color)
             cornerRadius = 0f
-            setStroke(4, Color.WHITE)
+            setStroke((7 * resources.displayMetrics.density).toInt().coerceAtLeast(6), Color.WHITE)
         }
 
     private fun tileColor(packageName: String, label: String): Int {
         val name = (packageName + " " + label).lowercase()
         return when {
-            "youtube" in name -> Color.rgb(220, 35, 45)
-            "netflix" in name -> Color.rgb(180, 0, 25)
-            "prime" in name || "amazon" in name -> Color.rgb(0, 112, 190)
-            "spotify" in name -> Color.rgb(30, 150, 75)
-            "vlc" in name -> Color.rgb(230, 105, 25)
-            "kodi" in name -> Color.rgb(0, 105, 170)
-            "airplay" in name -> Color.rgb(105, 65, 170)
-            "browser" in name || "chrome" in name -> Color.rgb(0, 145, 190)
-            "setting" in name || "настрой" in name -> Color.rgb(90, 90, 90)
-            "file" in name || "провод" in name -> Color.rgb(185, 125, 0)
-            "game" in name || "игр" in name -> Color.rgb(115, 65, 165)
+            "youtube" in name -> Color.rgb(229, 20, 0)
+            "netflix" in name -> Color.rgb(190, 0, 25)
+            "prime" in name || "amazon" in name -> Color.rgb(0, 80, 239)
+            "spotify" in name -> Color.rgb(96, 169, 23)
+            "vlc" in name -> Color.rgb(250, 104, 0)
+            "kodi" in name -> Color.rgb(27, 161, 226)
+            "airplay" in name -> Color.rgb(170, 0, 255)
+            "browser" in name || "chrome" in name -> Color.rgb(0, 171, 169)
+            "setting" in name || "настрой" in name -> Color.rgb(80, 80, 80)
+            "file" in name || "провод" in name -> Color.rgb(240, 163, 10)
+            "game" in name || "игр" in name -> Color.rgb(170, 0, 255)
             else -> {
                 val palette = intArrayOf(
-                    Color.rgb(0, 120, 215), Color.rgb(0, 150, 136),
-                    Color.rgb(160, 70, 150), Color.rgb(190, 90, 25),
-                    Color.rgb(70, 120, 40), Color.rgb(0, 105, 160),
-                    Color.rgb(160, 55, 75), Color.rgb(100, 90, 155)
+                    Color.rgb(0, 80, 239), Color.rgb(0, 171, 169),
+                    Color.rgb(170, 0, 255), Color.rgb(250, 104, 0),
+                    Color.rgb(96, 169, 23), Color.rgb(27, 161, 226),
+                    Color.rgb(229, 20, 0), Color.rgb(240, 163, 10)
                 )
                 palette[(packageName.hashCode().toUInt().toLong() % palette.size).toInt()]
             }
@@ -1541,15 +1807,23 @@ class MainActivity : Activity() {
                 }
             }
         }
+        // Built-in file manager is a separate app tile in Radiq as well.
+        found["$packageName.FileManagerActivity"] = LaunchableApp(
+            packageName,
+            "Проводник Радик",
+            getDrawable(R.drawable.ic_file_manager)!!,
+            FileManagerActivity::class.java.name,
+            Intent.CATEGORY_LEANBACK_LAUNCHER
+        )
         return found.values.sortedBy { it.label.lowercase() }
     }
 
     companion object {
         private const val TAB_HOME = 0
         private const val TAB_APPS = 1
-        private const val TAB_SETTINGS = 2
-        private const val TAB_WEATHER = 3
-        private const val TAB_ABOUT = 4
+        private const val TAB_REMOTE = 2
+        private const val TAB_SETTINGS = 3
+        private const val TAB_WEATHER = 4
         private const val DOLPHIN_PACKAGE = "com.dolphinos.tv.launcher"
         private const val AIRPLAY_PACKAGE = "io.github.jqssun.airplay"
     }
