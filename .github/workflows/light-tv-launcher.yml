@@ -79,9 +79,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: radik-0.1.0-build-${{ github.run_number }}
-          name: Radik Launcher 2.0 build ${{ github.run_number }}
+          name: Radik 0.1.0 build ${{ github.run_number }}
           body: |
-            Automated Radik Launcher 2.0 build.
+            Automated Radik 0.1.0 build.
             APK package: com.radik.launcher.tv
             Android 8.0+; target Android 14.
             This is a debug-signed build. Verify signing compatibility before updating an installed copy.
