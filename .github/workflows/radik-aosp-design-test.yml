@@ -1,10 +1,10 @@
-name: Radik Launcher 2.0 — AOSP Android 14 TV design test (current source)
+name: Radik 0.1.0 — AOSP Android 14 TV design test (current source)
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - radik-launcher-2.0-dolphin-removal
+      - main
     paths:
       - "light-tv-launcher/**"
       - ".github/workflows/radik-aosp-design-test.yml"
