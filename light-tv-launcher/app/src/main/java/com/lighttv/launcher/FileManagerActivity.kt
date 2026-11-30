@@ -126,7 +126,7 @@ class FileManagerActivity : Activity() {
     }
 
     private fun navigate(path: String) {
-        currentPath = File(path).absoluteFile.normalize().path
+        currentPath = File(path).absoluteFile.toPath().normalize().toString()
         pathLabel.text = currentPath
         loadDirectory()
     }
@@ -139,8 +139,7 @@ class FileManagerActivity : Activity() {
         val path = currentPath
         val local = try { File(path).listFiles()?.toList() } catch (_: Exception) { null }
         if (local != null) {
-            showEntries(local.sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() })
-                .take(maxEntries).map { Entry(it.name, it.isDirectory, it.absolutePath, it.length()) })
+            showEntries(local.take(maxEntries).sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() }).map { Entry(it.name, it.isDirectory, it.absolutePath, it.length()) })
             return
         }
         if (!rootAvailable) {
