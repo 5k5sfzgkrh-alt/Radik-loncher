@@ -11,6 +11,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.Handler
 import android.os.PowerManager
+import android.media.AudioManager
 import android.net.wifi.WifiManager
 import java.io.BufferedReader
 import java.io.BufferedWriter
@@ -246,6 +247,14 @@ class RadikControlService : Service() {
                 val packageName = payload?.optString("package").orEmpty()
                 val ok = launchInstalledApp(packageName)
                 val result = JSONObject().put("ok", ok).put("message", if (ok) "Приложение запускается" else "Не удалось запустить приложение")
+                respond(client, if (ok) 200 else 400, "application/json; charset=utf-8", result.toString())
+                return
+            }
+            if (method == "POST" && path == "/volume/set") {
+                val payload = readJsonBody(reader, headers, 512)
+                val percent = payload?.optInt("percent", -1) ?: -1
+                val ok = setMediaVolumePercent(percent)
+                val result = JSONObject().put("ok", ok).put("percent", percent.coerceIn(0, 100))
                 respond(client, if (ok) 200 else 400, "application/json; charset=utf-8", result.toString())
                 return
             }
@@ -912,6 +921,20 @@ class RadikControlService : Service() {
         } catch (_: Exception) { false }
     }
 
+    private fun setMediaVolumePercent(percent: Int): Boolean {
+        if (percent !in 0..100) return false
+        return try {
+            val audio = getSystemService(AudioManager::class.java) ?: return false
+            val maximum = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            if (maximum <= 0) return false
+            val target = (maximum * percent / 100f).roundToInt().coerceIn(0, maximum)
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     /**
      * Root-backed read-only directory listing. The browser never supplies shell fragments:
      * paths are absolute, bounded, and reject traversal/control characters before quoting.
@@ -1214,6 +1237,14 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 #touchpad-dot{position:absolute;width:24px;height:24px;border:2px solid #fff;background:#1689c7;border-radius:50%;box-shadow:0 0 0 6px #1689c744,0 2px 8px #000;transform:translate(-50%,-50%);left:50%;top:50%;opacity:.0;pointer-events:none}
 #touchpad-surface.active #touchpad-dot{opacity:1}
 .touchpad-foot{display:flex;justify-content:space-between;color:#91aebe;font-size:11px}
+.voice-panel{margin:12px 0 16px;padding:12px;background:#172633;border:1px solid #40596b;border-radius:8px}
+.voice-panel strong{display:block;margin-bottom:6px}
+.voice-panel p{margin:4px 0 10px;color:#aebfca;font-size:12px;line-height:1.4}
+.voice-row{display:grid;grid-template-columns:1fr auto;gap:7px}
+.voice-panel input{min-width:0;width:100%;min-height:48px;border:1px solid #526a7a;border-radius:6px;background:#0c151d;color:#fff;padding:10px;font-size:15px}
+.voice-row button{min-height:48px;padding:8px 14px;background:#087f70}
+#voice-execute{width:100%;margin-top:8px;background:#176b9b}
+#voice-status{min-height:20px;margin-top:8px;color:#b7c7d2;font-size:12px;line-height:1.4}
 .text-panel{display:block;margin:12px 0 18px;padding:10px;background:#172633;border:1px solid #40596b;border-radius:7px}
 .text-panel input{min-width:0;width:100%;min-height:52px;border:1px solid #526a7a;border-radius:7px;background:#0c151d;color:#fff;padding:10px 12px;font-size:16px}
 #remote-text-status{font-size:11px;color:#9fb4c4;padding:7px 2px 0;min-height:24px}
@@ -1287,6 +1318,16 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 </div>
 <div id="cinema-hint">Автоматический режим включается при обнаружении воспроизведения в поддерживаемом видеоприложении.</div>
 
+<section class="voice-panel" aria-label="Голосовое управление">
+<strong>Голосовое управление</strong>
+<p>Нажми микрофон и произнеси команду. Перед выполнением Radik покажет, что именно собирается сделать.</p>
+<div class="voice-row">
+<input id="voice-input" type="text" maxlength="160" autocomplete="off" placeholder="Например: открой YouTube">
+<button id="voice-mic" type="button" aria-label="Распознать голос">🎙</button>
+</div>
+<button id="voice-execute" type="button" disabled>Выполнить команду</button>
+<div id="voice-status" role="status" aria-live="polite">Готов к команде</div>
+</section>
 <section class="dpad" aria-label="Навигация телевизора">
 <span></span><button type="button" aria-label="Вверх" onclick="send('UP')">▲</button><span></span>
 <button type="button" aria-label="Влево" onclick="send('LEFT')">◀</button><button class="ok" type="button" onclick="send('OK')">OK</button><button type="button" aria-label="Вправо" onclick="send('RIGHT')">▶</button>
@@ -1388,6 +1429,127 @@ async function send(command){
   if(isPower){powerBusy=false;powerButton.disabled=false;}
  }
 }
+// Voice control runs on the iPhone in Safari; the TV receives only allow-listed actions.
+const voiceInput=document.getElementById('voice-input');
+const voiceMic=document.getElementById('voice-mic');
+const voiceExecute=document.getElementById('voice-execute');
+const voiceStatus=document.getElementById('voice-status');
+let pendingVoiceAction=null,voiceAppsCache=null,voiceRecognition=null;
+function normalizeVoice(value){
+ return String(value||'').toLocaleLowerCase('ru-RU').replace(/ё/g,'е').replace(/[.,!?;:]/g,' ').replace(/\s+/g,' ').trim();
+}
+function setVoiceStatus(message){
+ voiceStatus.textContent=message;
+}
+async function getVoiceApps(){
+ if(voiceAppsCache)return voiceAppsCache;
+ const response=await fetch('/apps?k='+encodeURIComponent(token),{cache:'no-store'});
+ const data=await response.json();
+ if(!response.ok||!data.ok)throw new Error(data.message||'Не удалось получить список приложений');
+ voiceAppsCache=Array.isArray(data.apps)?data.apps:[];
+ return voiceAppsCache;
+}
+async function resolveVoiceCommand(raw){
+ const phrase=normalizeVoice(raw);
+ if(!phrase)return null;
+ if(/^(выключи|усыпи|переведи в сон|в режим сна|включи телевизор|разбуди телевизор|проснись)$/.test(phrase))
+  return {kind:'key',command:'POWER',label:'Переключить телевизор в сон или пробудить'};
+ if(/^(домой|на главный экран|открой главный экран)$/.test(phrase))
+  return {kind:'key',command:'HOME',label:'Открыть главный экран'};
+ if(/^(назад|вернись назад)$/.test(phrase))
+  return {kind:'key',command:'BACK',label:'Назад'};
+ if(/(поставь на паузу|пауза|приостанови|останови видео)$/.test(phrase))
+  return {kind:'key',command:'PAUSE',label:'Пауза'};
+ if(/(продолжи|возобнови|воспроизведи|сними с паузы)$/.test(phrase))
+  return {kind:'key',command:'PLAY',label:'Продолжить воспроизведение'};
+ if(/(включи звук|выключи без звука|отключи звук|без звука|заглуши)$/.test(phrase))
+  return {kind:'key',command:'MUTE',label:'Включить или выключить звук'};
+ if(/(громче|прибавь звук|увеличь громкость)$/.test(phrase))
+  return {kind:'key',command:'VOL_UP',label:'Увеличить громкость на один шаг'};
+ if(/(тише|убавь звук|уменьши громкость)$/.test(phrase))
+  return {kind:'key',command:'VOL_DOWN',label:'Уменьшить громкость на один шаг'};
+ const volumeMatch=phrase.match(/громкость(?: на)?\s*(\d{1,3})\s*(?:процент(?:ов|а)?|%)/);
+ if(volumeMatch){
+  const percent=Number(volumeMatch[1]);
+  if(percent<0||percent>100)return null;
+  return {kind:'volume',percent:percent,label:'Установить громкость '+percent+'%'};
+ }
+ if(/(следующее видео|следующая серия|следующий трек|следующее)$/.test(phrase))
+  return {kind:'key',command:'NEXT',label:'Следующее видео или дорожка'};
+ if(/(предыдущее видео|предыдущая серия|предыдущий трек|предыдущее)$/.test(phrase))
+  return {kind:'key',command:'PREVIOUS',label:'Предыдущее видео или дорожка'};
+ if(/(перемотай|перемотка|вперед|вперёд)/.test(phrase))
+  return {kind:'key',command:'SEEK_FORWARD',label:'Перемотка вперёд · шаг зависит от плеера'};
+ if(/(назад|перемотай назад)/.test(phrase))
+  return {kind:'key',command:'SEEK_BACK',label:'Перемотка назад · шаг зависит от плеера'};
+ const appMatch=phrase.match(/^(?:пожалуйста )?(?:радик )?(?:открой|запусти|включи)(?: приложение)?\s+(.+)$/);
+ if(appMatch){
+  const wanted=normalizeVoice(appMatch[1]);
+  const aliases={'ютуб':'youtube','ю туб':'youtube','вк видео':'vk video','вк':'vk'};
+  const target=aliases[wanted]||wanted;
+  const apps=await getVoiceApps();
+  const matches=apps.filter(app=>{
+   const label=normalizeVoice(app.label),pkg=normalizeVoice(app.package);
+   return label===target||label.includes(target)||target.includes(label)||pkg.includes(target.replace(/\s/g,''));
+  });
+  if(matches.length===1)return {kind:'app',packageName:matches[0].package,label:'Открыть '+matches[0].label};
+  if(matches.length>1)throw new Error('Найдено несколько похожих приложений. Уточни название.');
+  throw new Error('Такое приложение не найдено среди установленных на ТВ.');
+ }
+ return null;
+}
+async function prepareVoiceCommand(){
+ pendingVoiceAction=null;voiceExecute.disabled=true;
+ try{
+  const action=await resolveVoiceCommand(voiceInput.value);
+  if(!action){setVoiceStatus('Команда не распознана. Попробуй сказать короче и точнее.');return;}
+  pendingVoiceAction=action;voiceExecute.disabled=false;
+  setVoiceStatus('Распознано: '+action.label+'. Нажми «Выполнить команду».');
+ }catch(error){setVoiceStatus(error.message||'Не удалось разобрать команду.');}
+}
+voiceInput.addEventListener('input',()=>{pendingVoiceAction=null;voiceExecute.disabled=true;});
+voiceInput.addEventListener('change',prepareVoiceCommand);
+voiceMic.addEventListener('click',()=>{
+ const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SpeechRecognition){
+  voiceInput.focus();
+  setVoiceStatus('Распознавание Safari недоступно. Нажми микрофон диктовки на клавиатуре iPhone, затем «Выполнить команду».');
+  return;
+ }
+ try{
+  if(voiceRecognition){try{voiceRecognition.stop();}catch(e){}}
+  voiceRecognition=new SpeechRecognition();
+  voiceRecognition.lang='ru-RU';voiceRecognition.interimResults=false;voiceRecognition.maxAlternatives=3;
+  voiceRecognition.onstart=()=>setVoiceStatus('Слушаю… говори команду');
+  voiceRecognition.onresult=event=>{
+   const result=event.results&&event.results[0]&&event.results[0][0];
+   voiceInput.value=result?result.transcript:'';
+   prepareVoiceCommand();
+  };
+  voiceRecognition.onerror=event=>{
+   setVoiceStatus(event.error==='not-allowed'?'Разреши Safari доступ к микрофону.':'Не удалось распознать речь. Можно использовать диктовку клавиатуры iPhone.');
+  };
+  voiceRecognition.onend=()=>{if(!voiceInput.value)setVoiceStatus('Нажми микрофон и произнеси команду.');};
+  voiceRecognition.start();
+ }catch(error){voiceInput.focus();setVoiceStatus('Не удалось запустить микрофон. Используй диктовку клавиатуры iPhone.');}
+});
+voiceExecute.addEventListener('click',async()=>{
+ const action=pendingVoiceAction;if(!action)return;
+ voiceExecute.disabled=true;setVoiceStatus('Выполняю: '+action.label+'…');
+ let ok=false;
+ try{
+  if(action.kind==='key')ok=await send(action.command);
+  else if(action.kind==='app'){
+   const response=await fetch('/apps/launch?k='+encodeURIComponent(token),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({package:action.packageName})});
+   const data=await response.json();ok=!!data.ok;
+  }else if(action.kind==='volume'){
+   const response=await fetch('/volume/set?k='+encodeURIComponent(token),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({percent:action.percent})});
+   const data=await response.json();ok=!!data.ok;
+  }
+  setVoiceStatus(ok?'Команда отправлена: '+action.label:'Телевизор не подтвердил выполнение команды. Проверь связь и возможности приложения.');
+ }catch(error){setVoiceStatus('Ошибка связи с телевизором.');}
+ pendingVoiceAction=null;
+});
 const mouseModeButton=document.getElementById('mode-mouse');
 const cinemaModeButton=document.getElementById('mode-cinema');
 const modeStatus=document.getElementById('mode-status');
@@ -2094,7 +2256,9 @@ window.addEventListener('pagehide',()=>{
             "UP" to "19", "DOWN" to "20", "LEFT" to "21", "RIGHT" to "22",
             "OK" to "23", "BACK" to "4", "HOME" to "3", "MENU" to "82",
             "VOL_UP" to "24", "VOL_DOWN" to "25", "MUTE" to "164",
-            "PLAY_PAUSE" to "85", "SEEK_BACK" to "89", "SEEK_FORWARD" to "90", "POWER" to "POWER"
+            "PLAY_PAUSE" to "85", "PLAY" to "126", "PAUSE" to "127",
+            "NEXT" to "87", "PREVIOUS" to "88",
+            "SEEK_BACK" to "89", "SEEK_FORWARD" to "90", "POWER" to "POWER"
         )
     }
 }
