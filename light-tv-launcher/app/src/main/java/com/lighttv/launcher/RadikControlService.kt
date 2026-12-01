@@ -217,6 +217,10 @@ class RadikControlService : Service() {
                 respond(client, 200, "text/html; charset=utf-8", remoteHtml())
                 return
             }
+            if (method == "GET" && path == "/diagnostics") {
+                respond(client, 200, "application/json; charset=utf-8", collectRemoteDiagnostics().toString())
+                return
+            }
             if (method == "GET" && path == "/protocol/status") {
                 respond(client, 200, "application/json; charset=utf-8", probeAndroidTvRemoteProtocol().toString())
                 return
@@ -705,6 +709,37 @@ class RadikControlService : Service() {
 
 
     /**
+     * Active, non-destructive health check for the Safari remote on the TV itself.
+     * Starts the two persistent input helpers but does not inject any key or pointer event.
+     */
+    private fun collectRemoteDiagnostics(): JSONObject {
+        val rootUid = runRootOutput("id -u")?.trim().orEmpty()
+        val sizeOutput = runRootOutput("wm size").orEmpty()
+        val sizeMatch = Regex("(?:Physical|Override) size: (\\d+)x(\\d+)").find(sizeOutput)
+        val width = sizeMatch?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+        val height = sizeMatch?.groupValues?.getOrNull(2)?.toIntOrNull() ?: 0
+
+        val adbReady = synchronized(adbInputLock) { ensureAdbInputServerLocked() }
+        val pointerReady = synchronized(mouseInjectorLock) { ensureMouseInjectorLocked() }
+        val protocol = probeAndroidTvRemoteProtocol()
+
+        return JSONObject()
+            .put("ok", rootUid == "0" && adbReady && pointerReady)
+            .put("root", rootUid == "0")
+            .put("rootUid", rootUid.ifBlank { "unavailable" })
+            .put("displayWidth", width)
+            .put("displayHeight", height)
+            .put("adbInputReady", adbReady)
+            .put("adbInputError", if (adbReady) "" else lastAdbInputError)
+            .put("systemPointerReady", pointerReady)
+            .put("systemPointerError", if (pointerReady) "" else lastMouseInjectorError)
+            .put("androidTvRemoteSessionPort", protocol.optBoolean("sessionPort"))
+            .put("androidTvRemotePairingPort", protocol.optBoolean("pairingPort"))
+            .put("androidTvRemotePaired", false)
+            .put("note", "Проверка запускает помощники, но не отправляет нажатия и не меняет настройки телевизора")
+    }
+
+    /**
      * myRemote speaks Android TV Remote Protocol over mutually-authenticated TLS.
      * Probe the TV's own protocol listener before attempting pairing; an open port
      * is only a compatibility signal, not proof that a client certificate is paired.
@@ -1133,6 +1168,8 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <div class="mode-status" id="mode-status">● Мышь · вычисления на iPhone</div>
 <div class="mode-status" id="compute-status" style="color:#65b9ff">Safari Compute · касания и жесты рассчитываются на iPhone</div>
 <div class="mode-status" id="protocol-status">Android TV Remote Protocol · проверка…</div>
+<button class="secondary-button" id="remote-diagnostics" type="button">Проверить управление на ТВ</button>
+<pre class="mode-status" id="remote-diagnostics-result" aria-live="polite"></pre>
 <div class="cinema-pad" id="cinema-pad" role="application" aria-label="Жесты управления фильмом">
 <div><strong>УПРАВЛЕНИЕ ФИЛЬМОМ</strong><small>Свайп влево / вправо — перемотка</small><small>Двойное касание — пауза / ±10 секунд</small><small>Вертикальный свайп по краям — громкость</small></div>
 </div>
@@ -1728,6 +1765,33 @@ async function checkProtocol(){
  }catch(error){el.textContent='myRemote / Android TV Remote: проверка недоступна';}
 }
 checkProtocol();
+const diagnosticsButton=document.getElementById('remote-diagnostics');
+const diagnosticsResult=document.getElementById('remote-diagnostics-result');
+diagnosticsButton.addEventListener('click',async()=>{
+ diagnosticsButton.disabled=true;
+ diagnosticsResult.textContent='Проверяю root, ADB Remote и системный указатель на телевизоре…';
+ try{
+  const response=await fetch('/diagnostics?k='+encodeURIComponent(token),{cache:'no-store'});
+  const data=await response.json();
+  const lines=[
+   'Root: '+(data.root?'OK':'НЕТ')+(data.rootUid?' ('+data.rootUid+')':''),
+   'Экран: '+(data.displayWidth&&data.displayHeight?data.displayWidth+'×'+data.displayHeight:'не определён'),
+   'ADB Remote InputServer: '+(data.adbInputReady?'READY':'ОШИБКА'),
+   data.adbInputError?'ADB: '+data.adbInputError:'',
+   'Системный указатель: '+(data.systemPointerReady?'READY':'ОШИБКА'),
+   data.systemPointerError?'Указатель: '+data.systemPointerError:'',
+   'Android TV Remote session: '+(data.androidTvRemoteSessionPort?'порт открыт':'порт закрыт'),
+   'Android TV Remote pairing: '+(data.androidTvRemotePairingPort?'порт открыт':'порт закрыт'),
+   'Сопряжение протокола: не подтверждено',
+   data.note||''
+  ].filter(Boolean);
+  diagnosticsResult.textContent=lines.join('\\n');
+  diagnosticsResult.style.color=data.ok?'#21c77a':'#ffb020';
+ }catch(error){
+  diagnosticsResult.textContent='Не удалось выполнить диагностику. Проверь подключение к ТВ.';
+  diagnosticsResult.style.color='#ffb020';
+ }finally{diagnosticsButton.disabled=false;}
+});
 healthTimer=setInterval(checkConnection,15000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkConnection();});
 window.addEventListener('pageshow',checkConnection);
