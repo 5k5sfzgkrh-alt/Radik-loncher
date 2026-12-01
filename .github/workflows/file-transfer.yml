@@ -1,0 +1,87 @@
+name: Build Transfer Files
+
+on:
+  push:
+    branches: [file-transfer-app]
+    paths:
+      - "file-transfer-app/**"
+      - ".github/workflows/file-transfer.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RADIK_KEYSTORE_BASE64: ${{ secrets.RADIK_KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.RADIK_KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.RADIK_KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.RADIK_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$RADIK_KEYSTORE_BASE64"
+          printf '%s' "$RADIK_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/radik-release.jks"
+          chmod 600 "$RUNNER_TEMP/radik-release.jks"
+          keytool -list -keystore "$RUNNER_TEMP/radik-release.jks" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/radik-release.jks" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools"
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build release APK
+        working-directory: file-transfer-app
+        run: gradle --no-daemon lintRelease assembleRelease
+      - name: Verify APK and signature
+        run: |
+          set -euo pipefail
+          APK="file-transfer-app/app/build/outputs/apk/release/app-release.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee /tmp/transfer-badging.txt
+          grep -q "package: name='com.radik.filetransfer' versionCode='1' versionName='1.0'" /tmp/transfer-badging.txt
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | tee /tmp/transfer-cert.txt
+          EXPECTED_CERT="746cf32afe5d4bb4bb2a77f701d6ef0ef70ed4cc011275ec4728765448fb285b"
+          ACTUAL_CERT="$(awk -F": " '/certificate SHA-256 digest:/ {print tolower($2)}' /tmp/transfer-cert.txt)"
+          test "$ACTUAL_CERT" = "$EXPECTED_CERT"
+      - name: Prepare release
+        run: |
+          set -euo pipefail
+          mkdir -p dist-transfer
+          cp file-transfer-app/app/build/outputs/apk/release/app-release.apk dist-transfer/Transfer-Files-1.0.apk
+          cp /tmp/transfer-badging.txt dist-transfer/APK-METADATA.txt
+          cp /tmp/transfer-cert.txt dist-transfer/SIGNING-CERTIFICATE.txt
+          sha256sum dist-transfer/Transfer-Files-1.0.apk > dist-transfer/SHA256SUMS.txt
+          cat > dist-transfer/INSTALL.txt <<'EOF'
+          Трансфер файлов 1.0
+          Установить APK на Android TV и один раз открыть приложение.
+          Телевизор и iPhone должны быть в одной Wi-Fi сети.
+          На экране ТВ будет показан адрес для Safari.
+          APK сохраняются в Download/Трансфер файлов.
+          Пакет: com.radik.filetransfer
+          EOF
+      - name: Publish APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: transfer-files-1.0-build-${{ github.run_number }}
+          name: Трансфер файлов 1.0 build ${{ github.run_number }}
+          body: |
+            Отдельное приложение-приёмник APK для Android TV.
+            Передача из Safari по локальной Wi-Fi сети.
+            Файлы сохраняются в Download/Трансфер файлов.
+          files: dist-transfer/*
+          fail_on_unmatched_files: true
+          make_latest: false
