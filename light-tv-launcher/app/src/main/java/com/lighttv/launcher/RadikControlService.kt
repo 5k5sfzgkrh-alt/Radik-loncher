@@ -1478,7 +1478,7 @@ async function resolveVoiceCommand(raw){
   return {kind:'key',command:'NEXT',label:'Следующее видео или дорожка'};
  if(/(предыдущее видео|предыдущая серия|предыдущий трек|предыдущее)$/.test(phrase))
   return {kind:'key',command:'PREVIOUS',label:'Предыдущее видео или дорожка'};
- if(/(перемотай назад|перемотка назад|назад на)/.test(phrase))
+ if(phrase.includes('назад')&&/(перемотай|перемотка|секунд|минут)/.test(phrase))
   return {kind:'key',command:'SEEK_BACK',label:'Перемотка назад · шаг зависит от плеера'};
  if(/(перемотай|перемотка|вперед)/.test(phrase))
   return {kind:'key',command:'SEEK_FORWARD',label:'Перемотка вперёд · шаг зависит от плеера'};
