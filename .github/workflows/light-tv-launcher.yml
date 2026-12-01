@@ -78,7 +78,9 @@ jobs:
           grep -q "targetSdkVersion:'34'" /tmp/radik-badging.txt
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | tee /tmp/radik-certificate.txt
-          grep -q "74:6C:F3:2A:FE:5D:4B:B4:BB:2A:77:F7:01:D6:EF:0E:F7:0E:D4:CC:01:12:75:EC:47:28:76:54:48:FB:28:5B" /tmp/radik-certificate.txt
+          EXPECTED_CERT="746cf32afe5d4bb4bb2a77f701d6ef0ef70ed4cc011275ec4728765448fb285b"
+          ACTUAL_CERT="$(awk -F": " '/certificate SHA-256 digest:/ {print tolower($2)}' /tmp/radik-certificate.txt)"
+          test "$ACTUAL_CERT" = "$EXPECTED_CERT"
 
       - name: Prepare release files
         run: |
