@@ -42,6 +42,39 @@ class RadiqKeyboardService : InputMethodService() {
     companion object {
         @Volatile private var activeService: RadiqKeyboardService? = null
 
+
+        /** Clear the currently focused editor through its real InputConnection. */
+        fun clearRemoteText(): Boolean {
+            val service = activeService ?: return false
+            val cleared = AtomicBoolean(false)
+            val completed = CountDownLatch(1)
+            if (!service.mainHandler.post {
+                try {
+                    val connection = service.currentInputConnection
+                    if (connection != null) {
+                        // Select-all is an editor action, not a synthetic Ctrl+A key chord.
+                        val selected = connection.performContextMenuAction(android.R.id.selectAll)
+                        val committed = if (selected) {
+                            connection.commitText("", 1)
+                        } else {
+                            connection.deleteSurroundingText(10000, 10000)
+                        }
+                        cleared.set(committed)
+                    }
+                } catch (_: Exception) {
+                    cleared.set(false)
+                } finally {
+                    completed.countDown()
+                }
+            }) return false
+            return try {
+                completed.await(2, TimeUnit.SECONDS) && cleared.get()
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                false
+            }
+        }
+
         /** Deliver iPhone text to the currently focused Android editor on the main thread. */
         fun submitRemoteText(text: String): Boolean {
             if (text.isEmpty() || text.length > 80) return false
