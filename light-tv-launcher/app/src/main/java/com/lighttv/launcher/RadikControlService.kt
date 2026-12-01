@@ -1202,6 +1202,18 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 .screen-frame.expanded{display:block;position:fixed;inset:8px;width:auto;height:auto;max-height:none;aspect-ratio:auto;z-index:1000;border:1px solid #526a7a;box-shadow:0 0 0 9999px rgba(0,0,0,.92)}
 .screen-collapse{display:none;position:fixed;top:calc(env(safe-area-inset-top) + 12px);right:calc(env(safe-area-inset-right) + 12px);z-index:1100;min-height:50px;padding:10px 16px;background:#a53b3b;font-weight:700;box-shadow:0 2px 14px rgba(0,0,0,.45)}
 .screen-frame.expanded .screen-collapse{display:flex;align-items:center;justify-content:center}
+#touchpad-open{width:100%;margin:8px 0;background:#087f70;font-weight:700}
+.touchpad-layer{display:none;position:fixed;inset:0;z-index:2000;background:radial-gradient(ellipse at 50% 35%,#1d3b50,#08121b 75%);padding:calc(env(safe-area-inset-top) + 12px) calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 12px) calc(env(safe-area-inset-left) + 12px);flex-direction:column;gap:12px;overscroll-behavior:none}
+.touchpad-layer.active{display:flex}
+.touchpad-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.touchpad-head strong{font-size:16px;letter-spacing:.04em}
+#touchpad-close{background:#a53b3b;min-height:44px;padding:8px 16px}
+.touchpad-hint{text-align:center;color:#b8cad7;font-size:12px;line-height:1.45}
+#touchpad-surface{position:relative;flex:1;min-height:220px;border:2px solid #3985a7;border-radius:18px;background:linear-gradient(145deg,#17364a,#0c1a27);box-shadow:inset 0 0 35px #0008;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden}
+#touchpad-surface:before{content:"";position:absolute;inset:12px;border:1px solid #ffffff18;border-radius:12px;pointer-events:none}
+#touchpad-dot{position:absolute;width:24px;height:24px;border:2px solid #fff;background:#1689c7;border-radius:50%;box-shadow:0 0 0 6px #1689c744,0 2px 8px #000;transform:translate(-50%,-50%);left:50%;top:50%;opacity:.0;pointer-events:none}
+#touchpad-surface.active #touchpad-dot{opacity:1}
+.touchpad-foot{display:flex;justify-content:space-between;color:#91aebe;font-size:11px}
 .text-panel{display:block;margin:12px 0 18px;padding:10px;background:#172633;border:1px solid #40596b;border-radius:7px}
 .text-panel input{min-width:0;width:100%;min-height:52px;border:1px solid #526a7a;border-radius:7px;background:#0c151d;color:#fff;padding:10px 12px;font-size:16px}
 #remote-text-status{font-size:11px;color:#9fb4c4;padding:7px 2px 0;min-height:24px}
@@ -1257,6 +1269,13 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <div class="modebar" aria-label="Режим управления">
 <button type="button" id="mode-mouse" class="active">МЫШЬ</button>
 <button type="button" id="mode-cinema">КИНО · ЖЕСТЫ</button>
+</div>
+<button id="touchpad-open" type="button">Открыть тачпад на весь экран</button>
+<div class="touchpad-layer" id="touchpad-layer" aria-label="Тачпад телевизора">
+ <div class="touchpad-head"><strong>RADIK · ТАЧПАД ТВ</strong><button id="touchpad-close" type="button">Готово ✕</button></div>
+ <div class="touchpad-hint">Веди пальцем — курсор движется на телевизоре · касание — OK · удержание — перетаскивание · два пальца — прокрутка</div>
+ <div id="touchpad-surface" role="application" aria-label="Поверхность тачпада"><div id="touchpad-dot"></div></div>
+ <div class="touchpad-foot"><span>Указатель отображается на ТВ</span><span id="touchpad-status">Ожидание касания</span></div>
 </div>
 <div class="mode-status" id="mode-status">● Мышь · вычисления на iPhone</div>
 <div class="mode-status" id="compute-status" style="color:#65b9ff">Safari Compute · касания и жесты рассчитываются на iPhone</div>
@@ -1382,8 +1401,113 @@ let pendingClickTimer=null,pendingClickAt=0,pendingClickX=0,pendingClickY=0,doub
 let lastTapAt=0,lastTapX=0,lastTapY=0; // cinema-mode double-tap gesture state
 let screenPointers=new Map(),screenScrolling=false,screenScrollAxis=null,lastScreenScrollX=0,lastScreenScrollY=0,lastScreenScrollAt=0;
 let screenMoveTimer=null,pendingScreenMove=null;
+const touchpadLayer=document.getElementById('touchpad-layer');
+const touchpadOpen=document.getElementById('touchpad-open');
+const touchpadClose=document.getElementById('touchpad-close');
+const touchpadSurface=document.getElementById('touchpad-surface');
+const touchpadDot=document.getElementById('touchpad-dot');
+const touchpadStatus=document.getElementById('touchpad-status');
+let padPointers=new Map(),padStart=null,padHoldTimer=null,padDragging=false,padMoved=false,padScrollAxis=null,padLastScrollAt=0,padLastAverage=null,padLastTapAt=0;
 let stateTimer=null,stateBusy=false;
 const STATE_POLL_INTERVAL_MS=8000; // TV MediaSession inspection is deliberately infrequent; input logic stays on iPhone.
+function openTouchpad(){
+ setControlMode('mouse',true);
+ touchpadLayer.classList.add('active');
+ touchpadSurface.classList.add('active');
+ touchpadStatus.textContent='Подключение указателя…';
+ const rect=touchpadSurface.getBoundingClientRect();
+ touchpadDot.style.left=(rect.width/2)+'px';touchpadDot.style.top=(rect.height/2)+'px';
+ sendPointer('move',pointerX,pointerY).then(ok=>{touchpadStatus.textContent=ok?'Указатель ТВ активен':'Ошибка указателя · проверь диагностику';});
+}
+function closeTouchpad(){
+ if(padHoldTimer){clearTimeout(padHoldTimer);padHoldTimer=null;}
+ if(padDragging)sendPointer('up',pointerX,pointerY);
+ padPointers.clear();padStart=null;padDragging=false;padMoved=false;padScrollAxis=null;
+ touchpadLayer.classList.remove('active');touchpadSurface.classList.remove('active');
+}
+touchpadOpen.addEventListener('click',openTouchpad);
+touchpadClose.addEventListener('click',closeTouchpad);
+function updateTouchpadDot(x,y){
+ const rect=touchpadSurface.getBoundingClientRect();
+ touchpadDot.style.left=Math.max(12,Math.min(rect.width-12,x-rect.left))+'px';
+ touchpadDot.style.top=Math.max(12,Math.min(rect.height-12,y-rect.top))+'px';
+}
+function averagePadPosition(){
+ const pts=Array.from(padPointers.values());
+ return {x:pts.reduce((a,p)=>a+p.x,0)/pts.length,y:pts.reduce((a,p)=>a+p.y,0)/pts.length};
+}
+touchpadSurface.addEventListener('pointerdown',event=>{
+ event.preventDefault();touchpadSurface.setPointerCapture(event.pointerId);
+ padPointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
+ updateTouchpadDot(event.clientX,event.clientY);
+ if(padPointers.size>=2){
+  if(padHoldTimer){clearTimeout(padHoldTimer);padHoldTimer=null;}
+  if(padDragging)sendPointer('up',pointerX,pointerY);
+  padStart=null;padDragging=false;padScrollAxis=null;padLastAverage=averagePadPosition();padLastScrollAt=0;
+  touchpadStatus.textContent='Прокрутка';
+  return;
+ }
+ padStart={x:event.clientX,y:event.clientY,lastX:event.clientX,lastY:event.clientY};
+ padMoved=false;padDragging=false;
+ padHoldTimer=setTimeout(()=>{
+  if(padStart&&!padMoved&&padPointers.size===1){
+   padDragging=true;sendPointer('down',pointerX,pointerY);touchpadStatus.textContent='Удержание';
+  }
+ },430);
+});
+touchpadSurface.addEventListener('pointermove',event=>{
+ if(!padPointers.has(event.pointerId))return;
+ const prev=padPointers.get(event.pointerId);
+ padPointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
+ updateTouchpadDot(event.clientX,event.clientY);
+ if(padPointers.size>=2){
+  const avg=averagePadPosition();
+  if(padLastAverage){
+   const dx=avg.x-padLastAverage.x,dy=avg.y-padLastAverage.y;
+   if(padScrollAxis===null&&Math.max(Math.abs(dx),Math.abs(dy))>8)padScrollAxis=Math.abs(dx)>Math.abs(dy)?'horizontal':'vertical';
+   if(Date.now()-padLastScrollAt>85&&((padScrollAxis==='vertical'&&Math.abs(dy)>12)||(padScrollAxis==='horizontal'&&Math.abs(dx)>12))){
+    sendPointer(padScrollAxis==='vertical'?(dy<0?'scrollDown':'scrollUp'):(dx<0?'scrollRight':'scrollLeft'),pointerX,pointerY);
+    padLastAverage=avg;padLastScrollAt=Date.now();
+   }
+  }
+  return;
+ }
+ if(!padStart)return;
+ const total=Math.abs(event.clientX-padStart.x)+Math.abs(event.clientY-padStart.y);
+ if(total>5){
+  padMoved=true;
+  if(padHoldTimer){clearTimeout(padHoldTimer);padHoldTimer=null;}
+  if(padDragging)return;
+  const rect=touchpadSurface.getBoundingClientRect();
+  const scaleX=displayWidth/Math.max(1,rect.width)*1.25;
+  const scaleY=displayHeight/Math.max(1,rect.height)*1.25;
+  pointerX=Math.max(0,Math.min(displayWidth-1,Math.round(pointerX+(event.clientX-prev.x)*scaleX)));
+  pointerY=Math.max(0,Math.min(displayHeight-1,Math.round(pointerY+(event.clientY-prev.y)*scaleY)));
+  queuePointerMove();touchpadStatus.textContent='Курсор движется на ТВ';
+ }
+ padStart.lastX=event.clientX;padStart.lastY=event.clientY;
+});
+async function finishTouchpadPointer(event){
+ padPointers.delete(event.pointerId);
+ if(padPointers.size>=2){padLastAverage=averagePadPosition();return;}
+ if(padStart){
+  if(padHoldTimer){clearTimeout(padHoldTimer);padHoldTimer=null;}
+  await flushPointerMove();
+  if(padDragging){await sendPointer('up',pointerX,pointerY);touchpadStatus.textContent='Готово';}
+  else if(!padMoved){
+   if(Date.now()-padLastTapAt<300){await sendPointer('click',pointerX,pointerY);await sendPointer('click',pointerX,pointerY);padLastTapAt=0;touchpadStatus.textContent='Двойное нажатие';}
+   else{await sendPointer('click',pointerX,pointerY);padLastTapAt=Date.now();touchpadStatus.textContent='Нажатие OK';}
+  }else touchpadStatus.textContent='Курсор ТВ перемещён';
+ }
+ padStart=null;padDragging=false;padMoved=false;padScrollAxis=null;padLastAverage=null;
+}
+touchpadSurface.addEventListener('pointerup',finishTouchpadPointer);
+touchpadSurface.addEventListener('pointercancel',async event=>{
+ padPointers.delete(event.pointerId);
+ if(padHoldTimer){clearTimeout(padHoldTimer);padHoldTimer=null;}
+ if(padDragging)await sendPointer('up',pointerX,pointerY);
+ padStart=null;padDragging=false;padMoved=false;padScrollAxis=null;padLastAverage=null;
+});
 function setControlMode(mode,manual){
  controlMode=mode;
  if(manual){manualMode=true;stopStatePolling();}
