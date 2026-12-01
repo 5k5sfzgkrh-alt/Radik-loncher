@@ -1,7 +1,8 @@
 /* Adapted from ADB Remote (https://github.com/joonshakya/adb-remote), commit 7e8e7130a01599795d5de73c7d3e7e6948dc7978. Licensed under GPL-3.0; see repository LICENSE and THIRD_PARTY_NOTICES.md. */
 package local.adbremote.helper;
 
-import android.os.SystemClock;\nimport android.content.Context;
+import android.content.Context;
+import android.os.SystemClock;
 import android.util.Base64;
 import android.view.InputDevice;
 import android.view.InputEvent;
@@ -72,9 +73,13 @@ final class InputServer {
                     text(new String(Base64.decode(f[1], Base64.DEFAULT), "UTF-8"));
                 }
             } catch (Throwable t) {
-                out.println("ERR " + t);
+                Throwable cause = rootCause(t);
+                out.println("ERR " + describeError(cause));
                 out.flush();
+                continue;
             }
+            out.println("OK");
+            out.flush();
         }
     }
 
@@ -100,8 +105,14 @@ final class InputServer {
         if (action == MotionEvent.ACTION_DOWN) touchDown = now;
         MotionEvent event = MotionEvent.obtain(touchDown, now, action, x, y, 0);
         event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-        inject.invoke(inputManager, event, 0);
-        event.recycle();
+        try {
+            Object accepted = inject.invoke(inputManager, event, 0);
+            if (accepted instanceof Boolean && !((Boolean) accepted)) {
+                throw new IllegalStateException("INJECTION_REJECTED action=" + action);
+            }
+        } finally {
+            event.recycle();
+        }
     }
 
     /** Wheel scroll at (x, y), like a mouse wheel over that spot. */
@@ -137,6 +148,35 @@ final class InputServer {
     private void send(KeyEvent event) throws Exception {
         if (event.getSource() == InputDevice.SOURCE_UNKNOWN) event.setSource(InputDevice.SOURCE_KEYBOARD);
         // 0 = INJECT_INPUT_EVENT_MODE_ASYNC
-        inject.invoke(inputManager, event, 0);
+        Object accepted = inject.invoke(inputManager, event, 0);
+        if (accepted instanceof Boolean && !((Boolean) accepted)) {
+            throw new IllegalStateException("INJECTION_REJECTED key/text");
+        }
+    }
+
+    private static Throwable rootCause(Throwable error) {
+        Throwable current = error;
+        for (int i = 0; i < 8; i++) {
+            Throwable next = current instanceof java.lang.reflect.InvocationTargetException
+                    ? ((java.lang.reflect.InvocationTargetException) current).getTargetException()
+                    : current.getCause();
+            if (next == null || next == current) break;
+            current = next;
+        }
+        return current;
+    }
+
+    private static String describeError(Throwable error) {
+        String message = error.getMessage();
+        String detail = error.getClass().getSimpleName()
+                + (message == null || message.isEmpty() ? "" : ":" + message.replaceAll("[\\r\\n]+", " "));
+        StackTraceElement[] trace = error.getStackTrace();
+        if (trace != null) {
+            for (int i = 0; i < Math.min(3, trace.length); i++) {
+                detail += "@" + trace[i].getClassName() + "." + trace[i].getMethodName()
+                        + ":" + trace[i].getLineNumber();
+            }
+        }
+        return detail.length() > 400 ? detail.substring(0, 400) : detail;
     }
 }
