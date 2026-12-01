@@ -9,7 +9,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Invisible Radiq input method.
+ * Invisible Radik input method with direct editor text and clear operations.
  * Android keeps this IME bound to the focused editor, but its input view is never shown.
  * Text entered on the paired iPhone is committed through the active InputConnection.
  */
