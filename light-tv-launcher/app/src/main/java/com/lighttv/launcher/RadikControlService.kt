@@ -1496,7 +1496,7 @@ async function finishTouchpadPointer(event){
   await flushPointerMove();
   if(padDragging){await sendPointer('up',pointerX,pointerY);touchpadStatus.textContent='Готово';}
   else if(!padMoved){
-   if(Date.now()-padLastTapAt<300){await sendPointer('click',pointerX,pointerY);await sendPointer('click',pointerX,pointerY);padLastTapAt=0;touchpadStatus.textContent='Двойное нажатие';}
+   if(Date.now()-padLastTapAt<300){await sendPointer('click',pointerX,pointerY);padLastTapAt=0;touchpadStatus.textContent='Двойное нажатие';}
    else{await sendPointer('click',pointerX,pointerY);padLastTapAt=Date.now();touchpadStatus.textContent='Нажатие OK';}
   }else touchpadStatus.textContent='Курсор ТВ перемещён';
  }
