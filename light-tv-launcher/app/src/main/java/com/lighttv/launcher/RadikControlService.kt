@@ -927,7 +927,7 @@ class RadikControlService : Service() {
             val audio = getSystemService(AudioManager::class.java) ?: return false
             val maximum = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
             if (maximum <= 0) return false
-            val target = (maximum * percent / 100f).roundToInt().coerceIn(0, maximum)
+            val target = (maximum * percent / 100f + 0.5f).toInt().coerceIn(0, maximum)
             audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
             true
         } catch (_: Exception) {
@@ -1478,10 +1478,10 @@ async function resolveVoiceCommand(raw){
   return {kind:'key',command:'NEXT',label:'Следующее видео или дорожка'};
  if(/(предыдущее видео|предыдущая серия|предыдущий трек|предыдущее)$/.test(phrase))
   return {kind:'key',command:'PREVIOUS',label:'Предыдущее видео или дорожка'};
- if(/(перемотай|перемотка|вперед|вперёд)/.test(phrase))
-  return {kind:'key',command:'SEEK_FORWARD',label:'Перемотка вперёд · шаг зависит от плеера'};
- if(/(назад|перемотай назад)/.test(phrase))
+ if(/(перемотай назад|перемотка назад|назад на)/.test(phrase))
   return {kind:'key',command:'SEEK_BACK',label:'Перемотка назад · шаг зависит от плеера'};
+ if(/(перемотай|перемотка|вперед)/.test(phrase))
+  return {kind:'key',command:'SEEK_FORWARD',label:'Перемотка вперёд · шаг зависит от плеера'};
  const appMatch=phrase.match(/^(?:пожалуйста )?(?:радик )?(?:открой|запусти|включи)(?: приложение)?\s+(.+)$/);
  if(appMatch){
   const wanted=normalizeVoice(appMatch[1]);
