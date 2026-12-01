@@ -1395,7 +1395,7 @@ const cinemaPad=document.getElementById('cinema-pad');
 const screenPointerLayer=document.getElementById('screen-pointer-layer');
 const screenPointer=document.getElementById('screen-pointer');
 let controlMode='mouse',manualMode=false,autoPlayingCount=0;
-let pointerX=960,pointerY=540,displayWidth=1920,displayHeight=1080;
+let pointerX=640,pointerY=360,displayWidth=1280,displayHeight=720;
 let touchStart=null,dragging=false,holdTimer=null;
 let pendingClickTimer=null,pendingClickAt=0,pendingClickX=0,pendingClickY=0,doubleTapCandidate=false;
 let lastTapAt=0,lastTapX=0,lastTapY=0; // cinema-mode double-tap gesture state
@@ -1411,6 +1411,7 @@ let padPointers=new Map(),padStart=null,padHoldTimer=null,padDragging=false,padM
 let stateTimer=null,stateBusy=false;
 const STATE_POLL_INTERVAL_MS=8000; // TV MediaSession inspection is deliberately infrequent; input logic stays on iPhone.
 function openTouchpad(){
+ if(screenTimer!==null)stopScreen();
  setControlMode('mouse',true);
  touchpadLayer.classList.add('active');
  touchpadSurface.classList.add('active');
