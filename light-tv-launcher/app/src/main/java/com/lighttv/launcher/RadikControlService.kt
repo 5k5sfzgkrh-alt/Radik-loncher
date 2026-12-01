@@ -258,6 +258,14 @@ class RadikControlService : Service() {
                 respond(client, if (ok) 200 else 400, "application/json; charset=utf-8", result.toString())
                 return
             }
+            if (method == "POST" && path == "/volume/mute") {
+                val payload = readJsonBody(reader, headers, 512)
+                val muted = payload?.optBoolean("muted", false) ?: false
+                val ok = setMediaMuted(muted)
+                val result = JSONObject().put("ok", ok).put("muted", muted)
+                respond(client, if (ok) 200 else 400, "application/json; charset=utf-8", result.toString())
+                return
+            }
             if (method == "POST" && path == "/apps/favorite") {
                 val payload = readJsonBody(reader, headers, 1024)
                 val packageName = payload?.optString("package").orEmpty()
@@ -935,6 +943,20 @@ class RadikControlService : Service() {
         }
     }
 
+    private fun setMediaMuted(muted: Boolean): Boolean {
+        return try {
+            val audio = getSystemService(AudioManager::class.java) ?: return false
+            audio.adjustStreamVolume(
+                AudioManager.STREAM_MUSIC,
+                if (muted) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE,
+                0
+            )
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     /**
      * Root-backed read-only directory listing. The browser never supplies shell fragments:
      * paths are absolute, bounded, and reject traversal/control characters before quoting.
@@ -1462,8 +1484,10 @@ async function resolveVoiceCommand(raw){
   return {kind:'key',command:'PAUSE',label:'Пауза'};
  if(/(продолжи|возобнови|воспроизведи|сними с паузы)$/.test(phrase))
   return {kind:'key',command:'PLAY',label:'Продолжить воспроизведение'};
- if(/(включи звук|выключи без звука|отключи звук|без звука|заглуши)$/.test(phrase))
-  return {kind:'key',command:'MUTE',label:'Включить или выключить звук'};
+ if(/(выключи звук|отключи звук|без звука|заглуши)$/.test(phrase))
+  return {kind:'mute',muted:true,label:'Выключить звук'};
+ if(/(включи звук|верни звук|сними без звука)$/.test(phrase))
+  return {kind:'mute',muted:false,label:'Включить звук'};
  if(/(громче|прибавь звук|увеличь громкость)$/.test(phrase))
   return {kind:'key',command:'VOL_UP',label:'Увеличить громкость на один шаг'};
  if(/(тише|убавь звук|уменьши громкость)$/.test(phrase))
@@ -1544,6 +1568,9 @@ voiceExecute.addEventListener('click',async()=>{
    const data=await response.json();ok=!!data.ok;
   }else if(action.kind==='volume'){
    const response=await fetch('/volume/set?k='+encodeURIComponent(token),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({percent:action.percent})});
+   const data=await response.json();ok=!!data.ok;
+  }else if(action.kind==='mute'){
+   const response=await fetch('/volume/mute?k='+encodeURIComponent(token),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({muted:action.muted})});
    const data=await response.json();ok=!!data.ok;
   }
   setVoiceStatus(ok?'Команда отправлена: '+action.label:'Телевизор не подтвердил выполнение команды. Проверь связь и возможности приложения.');
