@@ -73,7 +73,7 @@ jobs:
           set -euo pipefail
           APK="light-tv-launcher/app/build/outputs/apk/release/app-release.apk"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee /tmp/radik-badging.txt
-          grep -q "package: name='com.radik.launcher.tv' versionCode='3' versionName='Radik 0.2.1'" /tmp/radik-badging.txt
+          grep -q "package: name='com.radik.launcher.tv' versionCode='4' versionName='Radik 0.2.2'" /tmp/radik-badging.txt
           grep -q "sdkVersion:'26'" /tmp/radik-badging.txt
           grep -q "targetSdkVersion:'34'" /tmp/radik-badging.txt
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
@@ -85,14 +85,14 @@ jobs:
       - name: Prepare release files
         run: |
           mkdir -p dist
-          cp light-tv-launcher/app/build/outputs/apk/release/app-release.apk dist/Radik-0.2.1.apk
+          cp light-tv-launcher/app/build/outputs/apk/release/app-release.apk dist/Radik-0.2.2.apk
           cp /tmp/radik-badging.txt dist/RADIK-APK-METADATA.txt
           cp /tmp/radik-certificate.txt dist/RADIK-SIGNING-CERTIFICATE.txt
-          sha256sum dist/Radik-0.2.1.apk > dist/SHA256SUMS.txt
+          sha256sum dist/Radik-0.2.2.apk > dist/SHA256SUMS.txt
           cat > dist/INSTALL.txt <<'EOF'
-          Radik 0.2.1
+          Radik 0.2.2
           Package: com.radik.launcher.tv
-          Version code: 3
+          Version code: 4
           Minimum Android: API 26. Target SDK: API 34.
           Signed with the persistent Radik release certificate. Future updates must use the same keystore.
           Keep the existing AirPlay receiver installed. Test on the target TV before setting Radik as the default HOME launcher.
@@ -101,10 +101,10 @@ jobs:
       - name: Publish APK as GitHub Release asset
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: radik-0.2.1-build-${{ github.run_number }}
-          name: Radik 0.2.1 build ${{ github.run_number }}
+          tag_name: radik-0.2.2-build-${{ github.run_number }}
+          name: Radik 0.2.2 build ${{ github.run_number }}
           body: |
-            Automated Radik 0.2.1 release build.
+            Automated Radik 0.2.2 release build.
             APK package: com.radik.launcher.tv
             Android 8.0+; target Android 14.
             Signed with the persistent Radik release certificate (SHA-256 fingerprint pinned in CI).
