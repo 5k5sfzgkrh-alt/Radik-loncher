@@ -850,7 +850,7 @@ class RadikControlService : Service() {
             }
             // Keep the Radik file manager as a first-class tile, matching the TV launcher.
             val fileManager = "$packageName.FileManagerActivity"
-            found[fileManager] = JSONObject().put("label", "Проводник Радик").put("package", packageName)
+            found[fileManager] = JSONObject().put("label", "Проводник Радик").put("package", fileManager)
                 .put("system", false).put("enabled", true).put("launchable", true)
                 .put("favorite", prefs.getBoolean("fav_$packageName", false)).put("internal", true)
             found.values.sortedWith(compareByDescending<JSONObject> { it.optBoolean("favorite") }
@@ -863,7 +863,7 @@ class RadikControlService : Service() {
     }
 
     private fun launchInstalledApp(packageName: String): Boolean {
-        if (packageName == "$packageName.FileManagerActivity") {
+        if (packageName == "${this.packageName}.FileManagerActivity") {
             return try {
                 val intent = Intent(this, FileManagerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 startActivity(intent)
@@ -1704,7 +1704,6 @@ async function setAppFavorite(app,favorite){
 }
 async function launchApp(app){
  try{
-  if(app.internal){await send('HOME');setTimeout(()=>{status.textContent='Открой проводник Radik с телевизора';},250);return;}
   const response=await fetch('/apps/launch?k='+encodeURIComponent(token),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({package:app.package})});
   const result=await response.json();status.textContent=result.message||'Запрос отправлен';
  }catch(error){status.textContent='Не удалось запустить приложение';}
