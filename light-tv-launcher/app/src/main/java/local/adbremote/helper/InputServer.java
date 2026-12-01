@@ -33,23 +33,53 @@ final class InputServer {
     InputServer() throws Exception {
         Class<?> cls = Class.forName("android.hardware.input.InputManager");
         Object manager = null;
-        // app_process may not initialise InputManager.getInstance() on vendor Android builds.
-        // Resolve the service from the system Context first; it is the same system service
-        // used by framework components and avoids a null singleton in a standalone VM.
+        Method resolvedInject = null;
+        // First use the system-server Binder interface. This is the reliable route for
+        // root app_process on vendor ROMs where InputManager's local singleton is null.
         try {
-            Class<?> activityThread = Class.forName("android.app.ActivityThread");
-            Object thread = activityThread.getMethod("systemMain").invoke(null);
-            Context context = (Context) activityThread.getMethod("getSystemContext").invoke(thread);
-            manager = context.getSystemService(Context.INPUT_SERVICE);
+            Class<?> serviceManager = Class.forName("android.os.ServiceManager");
+            Method getService = serviceManager.getDeclaredMethod("getService", String.class);
+            getService.setAccessible(true);
+            android.os.IBinder binder = (android.os.IBinder) getService.invoke(null, "input");
+            if (binder != null) {
+                Class<?> iface = Class.forName("android.hardware.input.IInputManager");
+                Class<?> stub = Class.forName("android.hardware.input.IInputManager$Stub");
+                Method asInterface = stub.getDeclaredMethod("asInterface", android.os.IBinder.class);
+                asInterface.setAccessible(true);
+                manager = asInterface.invoke(null, binder);
+                if (manager != null) {
+                    resolvedInject = iface.getDeclaredMethod("injectInputEvent", InputEvent.class, int.class);
+                    resolvedInject.setAccessible(true);
+                }
+            }
         } catch (Throwable ignored) { }
+        // Compatibility fallback for ROMs exposing only the framework InputManager wrapper.
         if (manager == null) {
-            try { manager = cls.getMethod("getInstance").invoke(null); }
-            catch (Throwable ignored) { }
+            try {
+                Class<?> activityThread = Class.forName("android.app.ActivityThread");
+                Object thread = activityThread.getMethod("systemMain").invoke(null);
+                Context context = (Context) activityThread.getMethod("getSystemContext").invoke(thread);
+                manager = context.getSystemService(Context.INPUT_SERVICE);
+                if (manager != null) {
+                    resolvedInject = cls.getDeclaredMethod("injectInputEvent", InputEvent.class, int.class);
+                    resolvedInject.setAccessible(true);
+                }
+            } catch (Throwable ignored) { }
         }
-        if (manager == null) throw new IllegalStateException("INPUT_MANAGER_AND_BINDER_NULL");
+        if (manager == null) {
+            try {
+                manager = cls.getDeclaredMethod("getInstance").invoke(null);
+                if (manager != null) {
+                    resolvedInject = cls.getDeclaredMethod("injectInputEvent", InputEvent.class, int.class);
+                    resolvedInject.setAccessible(true);
+                }
+            } catch (Throwable ignored) { }
+        }
+        if (manager == null || resolvedInject == null) {
+            throw new IllegalStateException("INPUT_SERVICE_BINDER_UNAVAILABLE");
+        }
         inputManager = manager;
-        inject = cls.getDeclaredMethod("injectInputEvent", InputEvent.class, int.class);
-        inject.setAccessible(true);
+        inject = resolvedInject;
     }
 
     void run(PrintStream out) throws Exception {
