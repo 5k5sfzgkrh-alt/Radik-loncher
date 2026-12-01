@@ -548,7 +548,7 @@ class MainActivity : Activity() {
         clockDateTile = dateText
         clockPanel.addView(timeText)
         clockPanel.addView(dateText)
-        left.addView(clockPanel, LinearLayout.LayoutParams(-1, 228).apply { setMargins(4, 4, 6, 6) })
+        left.addView(clockPanel, LinearLayout.LayoutParams(-1, 250).apply { setMargins(4, 4, 6, 6) })
         left.addView(metroButton("▦  ПРИЛОЖЕНИЯ", tileOrange) { currentTab = TAB_APPS; render() },
             LinearLayout.LayoutParams(-1, 82).apply { setMargins(4, 4, 6, 4) })
         dashboard.addView(left, LinearLayout.LayoutParams(0, -2, 1.15f))
@@ -557,11 +557,11 @@ class MainActivity : Activity() {
         val weather = metroButton("", tileCyan) { currentTab = TAB_WEATHER; render() }.apply {
             contentDescription = "Погода"
             gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.START
-            textSize = 38f
+            textSize = 36f
             setPadding(18, 12, 12, 10)
         }
         weatherTile = weather
-        right.addView(weather, LinearLayout.LayoutParams(-1, 228).apply { setMargins(6, 4, 4, 6) })
+        right.addView(weather, LinearLayout.LayoutParams(-1, 250).apply { setMargins(6, 4, 4, 6) })
         right.addView(metroButton("⚙  НАСТРОЙКИ", tilePurple) { currentTab = TAB_SETTINGS; render() },
             LinearLayout.LayoutParams(-1, 64).apply { setMargins(6, 4, 4, 6) })
         right.addView(metroButton("▣  ПУЛЬТ", tileGreen) { currentTab = TAB_REMOTE; render() },
@@ -827,7 +827,7 @@ class MainActivity : Activity() {
         val tempStart = cityEnd + 1
         val tempEnd = tempStart + forecastLine.length
         tileText.setSpan(RelativeSizeSpan(0.62f), 0, cityEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        tileText.setSpan(RelativeSizeSpan(3.55f), tempStart, tempEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        tileText.setSpan(RelativeSizeSpan(3.35f), tempStart, tempEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         tileText.setSpan(RelativeSizeSpan(1.65f), tempEnd + 1, tileText.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         weatherTile?.apply {
             text = tileText
