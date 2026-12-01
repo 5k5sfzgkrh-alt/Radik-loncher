@@ -46,7 +46,7 @@ final class InputServer {
             try { manager = cls.getMethod("getInstance").invoke(null); }
             catch (Throwable ignored) { }
         }
-        if (manager == null) throw new IllegalStateException("INPUT_MANAGER_SERVICE_NULL");
+        if (manager == null) throw new IllegalStateException("INPUT_MANAGER_AND_BINDER_NULL");
         inputManager = manager;
         inject = cls.getDeclaredMethod("injectInputEvent", InputEvent.class, int.class);
         inject.setAccessible(true);
