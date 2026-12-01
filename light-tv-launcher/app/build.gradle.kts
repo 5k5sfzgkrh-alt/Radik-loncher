@@ -9,6 +9,7 @@ val releaseKeyAlias = System.getenv("KEY_ALIAS") ?: ""
 val releaseKeyPassword = System.getenv("KEY_PASSWORD") ?: ""
 
 android {
+    // Release version and signing are verified by the CI workflow.
     namespace = "com.lighttv.launcher"
     compileSdk = 35
 
