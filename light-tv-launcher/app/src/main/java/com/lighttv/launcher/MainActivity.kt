@@ -557,7 +557,7 @@ class MainActivity : Activity() {
         val weather = metroButton("", tileCyan) { currentTab = TAB_WEATHER; render() }.apply {
             contentDescription = "Погода"
             gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.START
-            textSize = 34f
+            textSize = 38f
             setPadding(18, 12, 12, 10)
         }
         weatherTile = weather
@@ -827,8 +827,8 @@ class MainActivity : Activity() {
         val tempStart = cityEnd + 1
         val tempEnd = tempStart + forecastLine.length
         tileText.setSpan(RelativeSizeSpan(0.62f), 0, cityEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        tileText.setSpan(RelativeSizeSpan(3.075f), tempStart, tempEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        tileText.setSpan(RelativeSizeSpan(1.77f), tempEnd + 1, tileText.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        tileText.setSpan(RelativeSizeSpan(3.55f), tempStart, tempEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        tileText.setSpan(RelativeSizeSpan(1.65f), tempEnd + 1, tileText.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         weatherTile?.apply {
             text = tileText
             gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.START
