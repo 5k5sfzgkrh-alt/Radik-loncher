@@ -4,6 +4,8 @@ import android.inputmethodservice.InputMethodService
 import android.os.Handler
 import android.os.Looper
 import android.view.View
+import android.view.inputmethod.ExtractedTextRequest
+import android.view.inputmethod.EditorInfo
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -33,6 +35,16 @@ class RadiqKeyboardService : InputMethodService() {
         }
 
     override fun onCreateCandidatesView(): View? = null
+
+    override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        super.onStartInput(attribute, restarting)
+        activeService = this
+    }
+
+    override fun onFinishInput() {
+        if (activeService === this) activeService = null
+        super.onFinishInput()
+    }
 
     override fun onDestroy() {
         if (activeService === this) activeService = null
@@ -69,6 +81,42 @@ class RadiqKeyboardService : InputMethodService() {
             }) return false
             return try {
                 completed.await(2, TimeUnit.SECONDS) && cleared.get()
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                false
+            }
+        }
+
+        /** Replace the complete focused editor value and restore the iPhone caret/selection. */
+        fun replaceRemoteText(text: String, selectionStart: Int, selectionEnd: Int): Boolean {
+            if (text.length > 512) return false
+            val service = activeService ?: return false
+            val applied = AtomicBoolean(false)
+            val completed = CountDownLatch(1)
+            if (!service.mainHandler.post {
+                try {
+                    val connection = service.currentInputConnection
+                    if (connection != null) {
+                        val extracted = connection.getExtractedText(ExtractedTextRequest(), 0)
+                        val selected = if (extracted?.text != null) {
+                            connection.setSelection(0, extracted.text.length)
+                        } else {
+                            connection.performContextMenuAction(android.R.id.selectAll)
+                        }
+                        if (selected && connection.commitText(text, 1)) {
+                            val start = selectionStart.coerceIn(0, text.length)
+                            val end = selectionEnd.coerceIn(start, text.length)
+                            applied.set(connection.setSelection(start, end))
+                        }
+                    }
+                } catch (_: Exception) {
+                    applied.set(false)
+                } finally {
+                    completed.countDown()
+                }
+            }) return false
+            return try {
+                completed.await(2, TimeUnit.SECONDS) && applied.get()
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
                 false

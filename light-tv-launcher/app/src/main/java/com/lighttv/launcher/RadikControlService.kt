@@ -204,6 +204,18 @@ class RadikControlService : Service() {
                 respond(client, 200, "application/json; charset=utf-8", """{"ok":true}""")
                 return
             }
+            if (method == "POST" && path == "/text/sync") {
+                val payload = readJsonBody(reader, headers, 4096)
+                val text = payload?.optString("text", "") ?: ""
+                val sequence = payload?.optLong("sequence", -1L) ?: -1L
+                val selectionStart = payload?.optInt("selectionStart", text.length) ?: text.length
+                val selectionEnd = payload?.optInt("selectionEnd", selectionStart) ?: selectionStart
+                val ok = processRemoteTextSync(sequence, text, selectionStart, selectionEnd)
+                val result = JSONObject().put("ok", ok).put("sequence", sequence)
+                if (!ok) result.put("message", "Поле ввода ТВ недоступно или синхронизация отклонена")
+                respond(client, if (ok) 200 else 409, "application/json; charset=utf-8", result.toString())
+                return
+            }
             if (method == "GET" && path == "/state") {
                 respond(client, 200, "application/json; charset=utf-8", readRemoteState().toString())
                 return
@@ -347,6 +359,20 @@ class RadikControlService : Service() {
             command == "CLEAR_TEXT" -> executeClearText()
             else -> keyEvents[command]?.let { executeKey(it) } ?: false
         }
+    }
+
+    @Volatile private var lastTextSyncSequence: Long = 0L
+
+    @Synchronized
+    private fun processRemoteTextSync(sequence: Long, text: String, selectionStart: Int, selectionEnd: Int): Boolean {
+        if (sequence <= lastTextSyncSequence || sequence <= 0L) return false
+        if (text.length > 512 || text.any { it == '\u0000' || (it.isISOControl() && it != '\n' && it != '\t') }) return false
+        if (remoteSleeping) return false
+        val start = selectionStart.coerceIn(0, text.length)
+        val end = selectionEnd.coerceIn(start, text.length)
+        val applied = RadiqKeyboardService.replaceRemoteText(text, start, end)
+        if (applied) lastTextSyncSequence = sequence
+        return applied
     }
 
     @Synchronized
@@ -1176,11 +1202,9 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 .screen-frame.expanded{display:block;position:fixed;inset:8px;width:auto;height:auto;max-height:none;aspect-ratio:auto;z-index:1000;border:1px solid #526a7a;box-shadow:0 0 0 9999px rgba(0,0,0,.92)}
 .screen-collapse{display:none;position:fixed;top:calc(env(safe-area-inset-top) + 12px);right:calc(env(safe-area-inset-right) + 12px);z-index:1100;min-height:50px;padding:10px 16px;background:#a53b3b;font-weight:700;box-shadow:0 2px 14px rgba(0,0,0,.45)}
 .screen-frame.expanded .screen-collapse{display:flex;align-items:center;justify-content:center}
-.text-panel{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;margin:12px 0 18px;padding:10px;background:#172633;border:1px solid #40596b;border-radius:7px}
-.text-panel input{grid-column:1/-1;min-width:0;width:100%;min-height:52px;border:1px solid #526a7a;border-radius:7px;background:#0c151d;color:#fff;padding:10px 12px;font-size:16px}
-.text-panel button{min-width:0;background:#087f70;font-weight:700;padding:8px 10px}
-#remote-text-clear{background:#526575}
-#remote-text-clear-tv{background:#963f42}
+.text-panel{display:block;margin:12px 0 18px;padding:10px;background:#172633;border:1px solid #40596b;border-radius:7px}
+.text-panel input{min-width:0;width:100%;min-height:52px;border:1px solid #526a7a;border-radius:7px;background:#0c151d;color:#fff;padding:10px 12px;font-size:16px}
+#remote-text-status{font-size:11px;color:#9fb4c4;padding:7px 2px 0;min-height:24px}
 #screen-status{font-size:11px;color:#9fb4c4;padding-top:7px}
 .modebar{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
 .modebar button{font-weight:700;background:#263b4b}
@@ -1259,10 +1283,8 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <button class="power" id="power" type="button" onclick="send('POWER')">⏻</button>
 </div>
 <section class="text-panel">
-<input id="remote-text" type="text" maxlength="512" autocomplete="off" autocapitalize="sentences" enterkeyhint="send" placeholder="Текст на телевизор">
-<button id="remote-text-send" type="button">Отправить</button>
-<button id="remote-text-clear" type="button">Очистить</button>
-<button id="remote-text-clear-tv" type="button">Стереть на ТВ</button>
+<input id="remote-text" type="text" maxlength="512" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" placeholder="Вводи текст — он сразу появится на ТВ">
+<div id="remote-text-status" aria-live="polite">Ожидание ввода · поле на ТВ должно быть в фокусе</div>
 </section>
 </section>
 <section id="apps-panel">
@@ -1628,24 +1650,45 @@ screenFull.addEventListener('click',()=>{
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&screenFrame.classList.contains('expanded')){event.preventDefault();collapseScreen();}});
 screenCollapse.addEventListener('pointerdown',event=>event.stopPropagation());
 screenCollapse.addEventListener('click',event=>{event.stopPropagation();collapseScreen();});
-async function sendRemoteText(){
- const field=document.getElementById('remote-text');
- const value=field.value;
- if(!value.length)return;
- if(value.length>512){status.textContent='Максимум 512 символов';return;}
- const delivered=await send('TEXT:'+value);
- if(delivered){field.value='';status.textContent='Текст отправлен в активное поле телевизора';}
- else{status.textContent='Текст не принят. Проверь, что на телевизоре выделено поле ввода.';}
+const remoteTextField=document.getElementById('remote-text');
+const remoteTextStatus=document.getElementById('remote-text-status');
+let textSyncSequence=Date.now()*1000;
+let textSyncTimer=null,textSyncPending=null,textSyncBusy=false,textComposing=false;
+function queueRemoteTextSync(){
+ if(textComposing)return;
+ textSyncPending={
+  text:remoteTextField.value,
+  selectionStart:remoteTextField.selectionStart??remoteTextField.value.length,
+  selectionEnd:remoteTextField.selectionEnd??remoteTextField.value.length,
+  sequence:++textSyncSequence
+ };
+ if(textSyncTimer!==null)clearTimeout(textSyncTimer);
+ textSyncTimer=setTimeout(flushRemoteTextSync,65);
 }
-document.getElementById('remote-text-send').addEventListener('click',sendRemoteText);
-document.getElementById('remote-text-clear').addEventListener('click',()=>{
- const field=document.getElementById('remote-text');field.value='';field.focus();status.textContent='Поле ввода iPhone очищено';
-});
-document.getElementById('remote-text-clear-tv').addEventListener('click',async()=>{
- const delivered=await send('CLEAR_TEXT');
- status.textContent=delivered?'Текст в активном поле ТВ удалён':'Не удалось очистить ТВ. Убедись, что на телевизоре выделено поле ввода.';
-});
-document.getElementById('remote-text').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();sendRemoteText();}});
+async function flushRemoteTextSync(){
+ if(textSyncBusy||!textSyncPending)return;
+ const payload=textSyncPending;textSyncPending=null;textSyncBusy=true;
+ try{
+  const response=await fetch('/text/sync?k='+encodeURIComponent(token),{
+   method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify(payload),cache:'no-store'
+  });
+  const result=await response.json();
+  if(!result.ok)throw new Error(result.message||'Поле ТВ недоступно');
+  if(!textSyncPending)remoteTextStatus.textContent='● Синхронизировано с телевизором';
+ }catch(error){
+  remoteTextStatus.textContent='Нет синхронизации · проверь фокус поля на ТВ';
+  remoteTextStatus.style.color='#ffb020';
+ }finally{
+  textSyncBusy=false;
+  if(textSyncPending)flushRemoteTextSync();
+  else remoteTextStatus.style.color='#9fb4c4';
+ }
+}
+remoteTextField.addEventListener('input',queueRemoteTextSync);
+remoteTextField.addEventListener('compositionstart',()=>{textComposing=true;});
+remoteTextField.addEventListener('compositionend',()=>{textComposing=false;queueRemoteTextSync();});
+remoteTextField.addEventListener('blur',()=>{if(textSyncTimer!==null){clearTimeout(textSyncTimer);textSyncTimer=null;}flushRemoteTextSync();});
 function requestScreen(){
  if(!screenActive||screenBusy)return;
  screenBusy=true;
