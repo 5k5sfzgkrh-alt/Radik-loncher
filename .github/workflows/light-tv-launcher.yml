@@ -73,7 +73,7 @@ jobs:
           set -euo pipefail
           APK="light-tv-launcher/app/build/outputs/apk/release/app-release.apk"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee /tmp/radik-badging.txt
-          grep -q "package: name='com.radik.launcher.tv' versionCode='7' versionName='Radik 0.2.5'" /tmp/radik-badging.txt
+          grep -q "package: name='com.radik.launcher.tv' versionCode='8' versionName='Radik 0.2.6'" /tmp/radik-badging.txt
           grep -q "sdkVersion:'26'" /tmp/radik-badging.txt
           grep -q "targetSdkVersion:'34'" /tmp/radik-badging.txt
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
@@ -85,12 +85,12 @@ jobs:
       - name: Prepare release files
         run: |
           mkdir -p dist
-          cp light-tv-launcher/app/build/outputs/apk/release/app-release.apk dist/Radik-0.2.5.apk
+          cp light-tv-launcher/app/build/outputs/apk/release/app-release.apk dist/Radik-0.2.6.apk
           cp /tmp/radik-badging.txt dist/RADIK-APK-METADATA.txt
           cp /tmp/radik-certificate.txt dist/RADIK-SIGNING-CERTIFICATE.txt
-          sha256sum dist/Radik-0.2.5.apk > dist/SHA256SUMS.txt
+          sha256sum dist/Radik-0.2.6.apk > dist/SHA256SUMS.txt
           cat > dist/INSTALL.txt <<'EOF'
-          Radik 0.2.5
+          Radik 0.2.6
           Package: com.radik.launcher.tv
           Version code: 7
           Minimum Android: API 26. Target SDK: API 34.
@@ -101,10 +101,10 @@ jobs:
       - name: Publish APK as GitHub Release asset
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: radik-0.2.5-build-${{ github.run_number }}
-          name: Radik 0.2.5 build ${{ github.run_number }}
+          tag_name: radik-0.2.6-build-${{ github.run_number }}
+          name: Radik 0.2.6 build ${{ github.run_number }}
           body: |
-            Automated Radik 0.2.5 release build.
+            Automated Radik 0.2.6 release build.
             APK package: com.radik.launcher.tv
             Android 8.0+; target Android 14.
             Signed with the persistent Radik release certificate (SHA-256 fingerprint pinned in CI).
