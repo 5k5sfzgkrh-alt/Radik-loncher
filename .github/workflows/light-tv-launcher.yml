@@ -92,7 +92,7 @@ jobs:
           cat > dist/INSTALL.txt <<'EOF'
           Radik 0.2.2
           Package: com.radik.launcher.tv
-          Version code: 4
+          Version code: 5
           Minimum Android: API 26. Target SDK: API 34.
           Signed with the persistent Radik release certificate. Future updates must use the same keystore.
           Keep the existing AirPlay receiver installed. Test on the target TV before setting Radik as the default HOME launcher.
