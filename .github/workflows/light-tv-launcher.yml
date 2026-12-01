@@ -19,9 +19,30 @@ jobs:
   build-launcher:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    env:
+      RADIK_KEYSTORE_BASE64: ${{ secrets.RADIK_KEYSTORE_BASE64 }}
+      KEYSTORE_FILE: ${{ runner.temp }}/radik-release.jks
+      KEYSTORE_PASSWORD: ${{ secrets.RADIK_KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.RADIK_KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.RADIK_KEY_PASSWORD }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+
+      - name: Check signing secrets and restore keystore
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in RADIK_KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Missing GitHub Actions secret for ${name}. Add the four RADIK signing secrets in repository Settings."
+              exit 1
+            fi
+          done
+          printf '%s' "$RADIK_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+          chmod 600 "$KEYSTORE_FILE"
+          keytool -list -keystore "$KEYSTORE_FILE" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          echo "Persistent Radik signing keystore loaded."
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -42,25 +63,26 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Build Radik 0.2.1
+      - name: Build signed Radik release
         working-directory: light-tv-launcher
-        run: gradle --no-daemon lintDebug assembleDebug
+        run: gradle --no-daemon lintRelease assembleRelease
 
-      - name: Verify APK identity and signature
+      - name: Verify APK identity and persistent signature
         run: |
           set -euo pipefail
-          APK="light-tv-launcher/app/build/outputs/apk/debug/app-debug.apk"
+          APK="light-tv-launcher/app/build/outputs/apk/release/app-release.apk"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee /tmp/radik-badging.txt
           grep -q "package: name='com.radik.launcher.tv' versionCode='3' versionName='Radik 0.2.1'" /tmp/radik-badging.txt
           grep -q "sdkVersion:'26'" /tmp/radik-badging.txt
           grep -q "targetSdkVersion:'34'" /tmp/radik-badging.txt
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | tee /tmp/radik-certificate.txt
+          grep -q "CD:D4:9D:F7:6D:AA:C3:19:72:52:7C:5D:90:4E:38:44:D3:92:A4:6E:2E:05:3A:51:F1:69:0F:30:1F:6D:84:11" /tmp/radik-certificate.txt
 
       - name: Prepare release files
         run: |
           mkdir -p dist
-          cp light-tv-launcher/app/build/outputs/apk/debug/app-debug.apk dist/Radik-0.2.1.apk
+          cp light-tv-launcher/app/build/outputs/apk/release/app-release.apk dist/Radik-0.2.1.apk
           cp /tmp/radik-badging.txt dist/RADIK-APK-METADATA.txt
           cp /tmp/radik-certificate.txt dist/RADIK-SIGNING-CERTIFICATE.txt
           sha256sum dist/Radik-0.2.1.apk > dist/SHA256SUMS.txt
@@ -69,7 +91,7 @@ jobs:
           Package: com.radik.launcher.tv
           Version code: 3
           Minimum Android: API 26. Target SDK: API 34.
-          This is a debug-signed test build. Do not update an installed copy unless the signing certificate matches.
+          Signed with the persistent Radik release certificate. Future updates must use the same keystore.
           Keep the existing AirPlay receiver installed. Test on the target TV before setting Radik as the default HOME launcher.
           EOF
 
@@ -79,10 +101,10 @@ jobs:
           tag_name: radik-0.2.1-build-${{ github.run_number }}
           name: Radik 0.2.1 build ${{ github.run_number }}
           body: |
-            Automated Radik 0.2.1 test build.
+            Automated Radik 0.2.1 release build.
             APK package: com.radik.launcher.tv
             Android 8.0+; target Android 14.
-            Debug-signed. Check certificate compatibility before updating an installed copy.
+            Signed with the persistent Radik release certificate (SHA-256 fingerprint pinned in CI).
           files: dist/*
           fail_on_unmatched_files: true
           make_latest: false
