@@ -89,11 +89,11 @@ jobs:
           cp light-tv-launcher/app/build/outputs/apk/release/app-release.apk dist/Radik-0.2.9-Voice.apk
           cp /tmp/radik-badging.txt dist/RADIK-APK-METADATA.txt
           cp /tmp/radik-certificate.txt dist/RADIK-SIGNING-CERTIFICATE.txt
-          sha256sum dist/Radik-0.2.8.apk > dist/SHA256SUMS.txt
+          sha256sum dist/Radik-0.2.9-Voice.apk > dist/SHA256SUMS.txt
           cat > dist/INSTALL.txt <<'EOF'
           Radik 0.2.9 Voice
           Package: com.radik.launcher.tv
-          Version code: 10
+          Version code: 11
           Minimum Android: API 26. Target SDK: API 34.
           Signed with the persistent Radik release certificate. Future updates must use the same keystore.
           Keep the existing AirPlay receiver installed. Test on the target TV before setting Radik as the default HOME launcher.
@@ -103,9 +103,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: radik-0.2.9-voice-build-${{ github.run_number }}
-          name: Radik 0.2.8 build ${{ github.run_number }}
+          name: Radik 0.2.9 Voice build ${{ github.run_number }}
           body: |
-            Automated Radik 0.2.8 release build.
+            Automated Radik 0.2.9 Voice release build.
             APK package: com.radik.launcher.tv
             Android 8.0+; target Android 14.
             Signed with the persistent Radik release certificate (SHA-256 fingerprint pinned in CI).
