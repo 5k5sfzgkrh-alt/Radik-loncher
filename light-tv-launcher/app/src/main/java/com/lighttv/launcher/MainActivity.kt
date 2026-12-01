@@ -79,6 +79,7 @@ class MainActivity : Activity() {
     private val uiHandler = Handler(Looper.getMainLooper())
     private val startupStartedAt = SystemClock.elapsedRealtime()
     private var weatherBusy = false
+    private var weatherRefreshPending = false
     private val clockTick = object : Runnable {
         override fun run() {
             updateClock()
@@ -532,7 +533,7 @@ class MainActivity : Activity() {
             }
         }
         val timeText = TextView(this).apply {
-            textSize = 87f
+            textSize = 98f
             setTextColor(white)
             typeface = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL)
             includeFontPadding = false
@@ -547,7 +548,7 @@ class MainActivity : Activity() {
         clockDateTile = dateText
         clockPanel.addView(timeText)
         clockPanel.addView(dateText)
-        left.addView(clockPanel, LinearLayout.LayoutParams(-1, 168).apply { setMargins(4, 4, 6, 6) })
+        left.addView(clockPanel, LinearLayout.LayoutParams(-1, 228).apply { setMargins(4, 4, 6, 6) })
         left.addView(metroButton("▦  ПРИЛОЖЕНИЯ", tileOrange) { currentTab = TAB_APPS; render() },
             LinearLayout.LayoutParams(-1, 82).apply { setMargins(4, 4, 6, 4) })
         dashboard.addView(left, LinearLayout.LayoutParams(0, -2, 1.15f))
@@ -556,11 +557,11 @@ class MainActivity : Activity() {
         val weather = metroButton("", tileCyan) { currentTab = TAB_WEATHER; render() }.apply {
             contentDescription = "Погода"
             gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.START
-            textSize = 30f
+            textSize = 34f
             setPadding(18, 12, 12, 10)
         }
         weatherTile = weather
-        right.addView(weather, LinearLayout.LayoutParams(-1, 168).apply { setMargins(6, 4, 4, 6) })
+        right.addView(weather, LinearLayout.LayoutParams(-1, 228).apply { setMargins(6, 4, 4, 6) })
         right.addView(metroButton("⚙  НАСТРОЙКИ", tilePurple) { currentTab = TAB_SETTINGS; render() },
             LinearLayout.LayoutParams(-1, 64).apply { setMargins(6, 4, 4, 6) })
         right.addView(metroButton("▣  ПУЛЬТ", tileGreen) { currentTab = TAB_REMOTE; render() },
@@ -850,7 +851,11 @@ class MainActivity : Activity() {
 
     private fun loadWeather(force: Boolean = false) {
         val city = prefs.getString("weather_city", "Краснодар").orEmpty().trim().ifBlank { "Краснодар" }
-        if (weatherBusy) { updateWeatherTile(); return }
+        if (weatherBusy) {
+            if (force) weatherRefreshPending = true
+            updateWeatherTile()
+            return
+        }
         val last = prefs.getLong("weather_updated", 0L)
         val cachedCity = prefs.getString("weather_city_resolved", "")
         if (!force && cachedCity == city && System.currentTimeMillis() - last < 30L * 60L * 1000L) {
@@ -902,12 +907,18 @@ class MainActivity : Activity() {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 val currentCity = prefs.getString("weather_city", "Краснодар").orEmpty().trim().ifBlank { "Краснодар" }
                 if (currentCity != city) {
+                    weatherRefreshPending = false
                     prefs.edit().remove("weather_temp")
                         .remove("weather_desc")
                         .remove("weather_source")
                         .remove("weather_updated")
                         .remove("weather_city_resolved")
                         .apply()
+                    loadWeather(force = true)
+                    return@runOnUiThread
+                }
+                if (weatherRefreshPending) {
+                    weatherRefreshPending = false
                     loadWeather(force = true)
                     return@runOnUiThread
                 }
