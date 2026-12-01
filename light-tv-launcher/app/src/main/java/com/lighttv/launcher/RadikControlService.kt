@@ -779,7 +779,7 @@ class RadikControlService : Service() {
             .put("androidTvRemoteSessionPort", protocol.optBoolean("sessionPort"))
             .put("androidTvRemotePairingPort", protocol.optBoolean("pairingPort"))
             .put("androidTvRemotePaired", false)
-            .put("note", "Проверка запускает помощники, но не отправляет нажатия и не меняет настройки телевизора")
+            .put("note", "Проверка запускает помощники без нажатий. Закрытые порты Android TV Remote — отдельная функция прошивки и не блокируют локальный пульт Radik.")
     }
 
     /**
