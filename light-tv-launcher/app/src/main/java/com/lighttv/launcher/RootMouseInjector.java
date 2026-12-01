@@ -48,7 +48,7 @@ public final class RootMouseInjector {
                     inputManager = getInstance.invoke(null);
                 } catch (Throwable ignored) { }
             }
-            if (inputManager == null) throw new IllegalStateException("INPUT_MANAGER_SERVICE_NULL");
+            if (inputManager == null) throw new IllegalStateException("INPUT_MANAGER_AND_BINDER_NULL");
             injectMethod = managerClass.getDeclaredMethod("injectInputEvent", InputEvent.class, int.class);
             injectMethod.setAccessible(true);
             try {
