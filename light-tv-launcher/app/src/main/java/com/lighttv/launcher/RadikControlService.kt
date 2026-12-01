@@ -237,6 +237,17 @@ class RadikControlService : Service() {
                 respond(client, if (ok) 200 else 400, "application/json; charset=utf-8", result.toString())
                 return
             }
+            if (method == "POST" && path == "/apps/favorite") {
+                val payload = readJsonBody(reader, headers, 1024)
+                val packageName = payload?.optString("package").orEmpty()
+                val favorite = payload?.optBoolean("favorite", false) ?: false
+                val valid = packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))
+                if (valid) getSharedPreferences("radik_launcher", MODE_PRIVATE).edit()
+                    .putBoolean("fav_$packageName", favorite).apply()
+                val result = JSONObject().put("ok", valid).put("favorite", favorite)
+                respond(client, if (valid) 200 else 400, "application/json; charset=utf-8", result.toString())
+                return
+            }
             if (method == "GET" && path == "/file") {
                 val filePath = query["path"] ?: ""
                 val file = readRootFile(filePath)
@@ -816,18 +827,34 @@ class RadikControlService : Service() {
     private fun listInstalledApps(): JSONObject {
         val entries = org.json.JSONArray()
         return try {
-            val packages = packageManager.getInstalledApplications(android.content.pm.PackageManager.GET_META_DATA)
-            packages.sortedBy {
-                try { it.loadLabel(packageManager).toString().lowercase() } catch (_: Exception) { it.packageName }
-            }.forEach { app ->
-                val label = try { app.loadLabel(packageManager).toString() } catch (_: Exception) { app.packageName }
-                val system = (app.flags and (android.content.pm.ApplicationInfo.FLAG_SYSTEM or
-                    android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0
-                val launchIntent = packageManager.getLeanbackLaunchIntentForPackage(app.packageName)
-                    ?: packageManager.getLaunchIntentForPackage(app.packageName)
-                entries.put(JSONObject().put("label", label).put("package", app.packageName)
-                    .put("system", system).put("enabled", app.enabled).put("launchable", launchIntent != null))
+            val prefs = getSharedPreferences("radik_launcher", MODE_PRIVATE)
+            val intents = listOf(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER),
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            )
+            val found = linkedMapOf<String, JSONObject>()
+            intents.forEach { query ->
+                packageManager.queryIntentActivities(query, android.content.pm.PackageManager.MATCH_ALL).forEach { info ->
+                    val activity = info.activityInfo ?: return@forEach
+                    val pkg = activity.packageName
+                    if (pkg == packageName || !activity.enabled || !activity.exported ||
+                        !activity.applicationInfo.enabled || prefs.getBoolean("hidden_$pkg", false) || found.containsKey(pkg)) return@forEach
+                    val app = activity.applicationInfo
+                    val label = try { info.loadLabel(packageManager).toString() } catch (_: Exception) { pkg }
+                    val system = (app.flags and (android.content.pm.ApplicationInfo.FLAG_SYSTEM or
+                        android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0
+                    found[pkg] = JSONObject().put("label", label).put("package", pkg)
+                        .put("system", system).put("enabled", true).put("launchable", true)
+                        .put("favorite", prefs.getBoolean("fav_$pkg", false))
+                }
             }
+            // Keep the Radik file manager as a first-class tile, matching the TV launcher.
+            val fileManager = "$packageName.FileManagerActivity"
+            found[fileManager] = JSONObject().put("label", "Проводник Радик").put("package", packageName)
+                .put("system", false).put("enabled", true).put("launchable", true)
+                .put("favorite", prefs.getBoolean("fav_$packageName", false)).put("internal", true)
+            found.values.sortedWith(compareByDescending<JSONObject> { it.optBoolean("favorite") }
+                .thenBy { it.optString("label").lowercase() }).forEach { entries.put(it) }
             JSONObject().put("ok", true).put("apps", entries)
         } catch (error: Exception) {
             JSONObject().put("ok", false).put("message", error.message ?: "Не удалось получить список приложений")
@@ -836,6 +863,13 @@ class RadikControlService : Service() {
     }
 
     private fun launchInstalledApp(packageName: String): Boolean {
+        if (packageName == "$packageName.FileManagerActivity") {
+            return try {
+                val intent = Intent(this, FileManagerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(intent)
+                true
+            } catch (_: Exception) { false }
+        }
         if (!packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))) return false
         return try {
             val intent = packageManager.getLeanbackLaunchIntentForPackage(packageName)
@@ -986,7 +1020,13 @@ class RadikControlService : Service() {
             }, "radik-adb-input-reader").apply { isDaemon = true; start() }
             val ready = responses.poll(3, TimeUnit.SECONDS)
             if (ready != "READY") {
-                lastAdbInputError = ready ?: "ADB_INPUT_READY_TIMEOUT"
+                val details = mutableListOf<String>()
+                if (ready != null) details.add(ready)
+                while (true) {
+                    val detail = responses.poll() ?: break
+                    details.add(detail)
+                }
+                lastAdbInputError = details.joinToString(" | ").take(220).ifBlank { "ADB_INPUT_READY_TIMEOUT" }
                 process.destroyForcibly()
                 return false
             }
@@ -1199,7 +1239,8 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <section id="apps-panel">
 <div class="manage-card">
 <strong>Приложения телевизора</strong>
-<p class="apk-note">Список установленных приложений. Запуск выполняется на телевизоре.</p>
+<p class="apk-note">Список как на экране ТВ. Избранное синхронизируется с плитками Radik.</p>
+<div class="manage-actions"><button id="apps-favorites" type="button" class="active">Избранное</button><button id="apps-all" type="button">Все приложения</button></div>
 <input id="apps-search" type="search" placeholder="Поиск приложения">
 <div class="manage-actions"><button id="apps-refresh" type="button">Обновить список</button></div>
 <div class="manage-list" id="apps-list"><div class="apk-note">Загружаю приложения…</div></div>
@@ -1625,6 +1666,7 @@ function selectTab(name){
 }
 tabNames.forEach(name=>document.getElementById('tab-'+name).addEventListener('click',()=>selectTab(name)));
 
+let remoteApps=[],appsView='favorites';
 async function loadApps(){
  const list=document.getElementById('apps-list');
  list.textContent='Загружаю список…';
@@ -1632,32 +1674,45 @@ async function loadApps(){
   const response=await fetch('/apps?k='+encodeURIComponent(token),{cache:'no-store'});
   const data=await response.json();
   if(!data.ok)throw new Error(data.message||'Ошибка списка');
-  renderApps(data.apps||[]);
+  remoteApps=data.apps||[];
+  renderApps(remoteApps);
  }catch(error){list.textContent='Не удалось получить список приложений.';}
 }
 function renderApps(apps){
  const list=document.getElementById('apps-list'),filter=document.getElementById('apps-search').value.trim().toLowerCase();
  list.replaceChildren();
- const filtered=apps.filter(app=>(app.label+' '+app.package).toLowerCase().includes(filter));
- if(!filtered.length){list.textContent='Ничего не найдено.';return;}
+ const filtered=apps.filter(app=>(appsView==='all'||app.favorite)&&(app.label+' '+app.package).toLowerCase().includes(filter));
+ if(!filtered.length){list.textContent=appsView==='favorites'?'Избранных приложений пока нет. Добавь их кнопкой ☆.':'Ничего не найдено.';return;}
  filtered.forEach(app=>{
   const row=document.createElement('div');row.className='manage-row';
   const meta=document.createElement('div');meta.className='meta';
-  const title=document.createElement('strong');title.textContent=app.label||app.package;
-  const detail=document.createElement('small');detail.textContent=app.package+' · '+(app.system?'системное':'пользовательское')+(app.enabled?'':' · выключено');
+  const title=document.createElement('strong');title.textContent=(app.favorite?'★ ':'')+(app.label||app.package);
+  const detail=document.createElement('small');detail.textContent=app.package+(app.system?' · системное':' · пользовательское');
   meta.append(title,detail);row.append(meta);
+  const favorite=document.createElement('button');favorite.textContent=app.favorite?'★':'☆';favorite.title='Избранное';
+  favorite.addEventListener('click',()=>setAppFavorite(app,!app.favorite));row.append(favorite);
   const launch=document.createElement('button');launch.textContent='Открыть';launch.disabled=!app.launchable||!app.enabled;
-  launch.addEventListener('click',()=>launchApp(app.package));row.append(launch);list.append(row);
+  launch.addEventListener('click',()=>launchApp(app));row.append(launch);list.append(row);
  });
 }
-async function launchApp(packageName){
+async function setAppFavorite(app,favorite){
  try{
-  const response=await fetch('/apps/launch?k='+encodeURIComponent(token),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({package:packageName})});
+  const response=await fetch('/apps/favorite?k='+encodeURIComponent(token),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({package:app.package,favorite})});
+  const result=await response.json();if(!result.ok)throw new Error('favorite');
+  app.favorite=favorite;renderApps(remoteApps);
+ }catch(error){status.textContent='Не удалось изменить избранное';}
+}
+async function launchApp(app){
+ try{
+  if(app.internal){await send('HOME');setTimeout(()=>{status.textContent='Открой проводник Radik с телевизора';},250);return;}
+  const response=await fetch('/apps/launch?k='+encodeURIComponent(token),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({package:app.package})});
   const result=await response.json();status.textContent=result.message||'Запрос отправлен';
  }catch(error){status.textContent='Не удалось запустить приложение';}
 }
 document.getElementById('apps-refresh').addEventListener('click',loadApps);
-document.getElementById('apps-search').addEventListener('input',loadApps);
+document.getElementById('apps-search').addEventListener('input',()=>renderApps(remoteApps));
+document.getElementById('apps-favorites').addEventListener('click',()=>{appsView='favorites';document.getElementById('apps-favorites').classList.add('active');document.getElementById('apps-all').classList.remove('active');renderApps(remoteApps);});
+document.getElementById('apps-all').addEventListener('click',()=>{appsView='all';document.getElementById('apps-all').classList.add('active');document.getElementById('apps-favorites').classList.remove('active');renderApps(remoteApps);});
 
 async function loadFiles(path){
  const list=document.getElementById('files-list'),field=document.getElementById('files-path');
