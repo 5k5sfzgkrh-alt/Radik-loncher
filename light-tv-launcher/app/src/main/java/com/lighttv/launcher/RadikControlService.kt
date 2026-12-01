@@ -1119,6 +1119,8 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 .modebar button{font-weight:700;background:#263b4b}
 .modebar button.active{background:#087f70;outline:2px solid #35c8b0}
 .mode-status{text-align:center;color:#b7c7d2;font-size:12px;margin:4px 0 8px}
+#remote-diagnostics{width:100%;min-height:44px;margin:8px 0;background:#176b9b;font-size:13px}
+#remote-diagnostics-result{white-space:pre-wrap;overflow-wrap:anywhere;text-align:left}
 .cinema-pad{height:190px;border:2px solid #087f8c;border-radius:10px;background:linear-gradient(145deg,#12383b,#0c1721);touch-action:none;user-select:none;-webkit-user-select:none;position:relative;display:flex;align-items:center;justify-content:center;text-align:center;color:#b7c7d2;margin:8px 0 14px}
 .cinema-pad small{display:block;font-size:12px}
 .cinema-pad{border-color:#087f8c;background:linear-gradient(145deg,#12383b,#0c1721)}
@@ -1167,7 +1169,7 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 </div>
 <div class="mode-status" id="mode-status">● Мышь · вычисления на iPhone</div>
 <div class="mode-status" id="compute-status" style="color:#65b9ff">Safari Compute · касания и жесты рассчитываются на iPhone</div>
-<div class="mode-status" id="protocol-status">Android TV Remote Protocol · проверка…</div>
+<div class="mode-status" id="protocol-status">Android TV Remote Protocol · TLS-сопряжение не настроено</div>
 <button class="secondary-button" id="remote-diagnostics" type="button">Проверить управление на ТВ</button>
 <pre class="mode-status" id="remote-diagnostics-result" aria-live="polite"></pre>
 <div class="cinema-pad" id="cinema-pad" role="application" aria-label="Жесты управления фильмом">
@@ -1760,9 +1762,9 @@ async function checkProtocol(){
  try{
   const response=await fetch('/protocol/status?k='+encodeURIComponent(token),{cache:'no-store'});
   const data=await response.json();
-  el.textContent='myRemote / Android TV Remote: '+data.message;
+  el.textContent='Android TV Remote Protocol (экспериментально): '+data.message;
   el.style.color=data.sessionPort?'#55d8c8':'#9fb4c4';
- }catch(error){el.textContent='myRemote / Android TV Remote: проверка недоступна';}
+ }catch(error){el.textContent='Android TV Remote Protocol: проверка недоступна';}
 }
 checkProtocol();
 const diagnosticsButton=document.getElementById('remote-diagnostics');
