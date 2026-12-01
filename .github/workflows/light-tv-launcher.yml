@@ -21,7 +21,6 @@ jobs:
     timeout-minutes: 25
     env:
       RADIK_KEYSTORE_BASE64: ${{ secrets.RADIK_KEYSTORE_BASE64 }}
-      KEYSTORE_FILE: ${{ runner.temp }}/radik-release.jks
       KEYSTORE_PASSWORD: ${{ secrets.RADIK_KEYSTORE_PASSWORD }}
       KEY_ALIAS: ${{ secrets.RADIK_KEY_ALIAS }}
       KEY_PASSWORD: ${{ secrets.RADIK_KEY_PASSWORD }}
@@ -33,6 +32,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          KEYSTORE_FILE="$RUNNER_TEMP/radik-release.jks"
+          echo "KEYSTORE_FILE=$KEYSTORE_FILE" >> "$GITHUB_ENV"
           for name in RADIK_KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
             if [[ -z "${!name:-}" ]]; then
               echo "::error::Missing GitHub Actions secret for ${name}. Add the four RADIK signing secrets in repository Settings."
