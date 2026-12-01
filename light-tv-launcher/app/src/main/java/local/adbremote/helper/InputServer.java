@@ -128,8 +128,14 @@ final class InputServer {
         coords[0].setAxisValue(MotionEvent.AXIS_VSCROLL, vertical);
         MotionEvent event = MotionEvent.obtain(now, now, MotionEvent.ACTION_SCROLL, 1, props, coords,
                 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_MOUSE, 0);
-        inject.invoke(inputManager, event, 0);
-        event.recycle();
+        try {
+            Object accepted = inject.invoke(inputManager, event, 0);
+            if (accepted instanceof Boolean && !((Boolean) accepted)) {
+                throw new IllegalStateException("INJECTION_REJECTED scroll");
+            }
+        } finally {
+            event.recycle();
+        }
     }
 
     /** Same approach as `input text`: map characters to key events with the virtual keyboard map. */
