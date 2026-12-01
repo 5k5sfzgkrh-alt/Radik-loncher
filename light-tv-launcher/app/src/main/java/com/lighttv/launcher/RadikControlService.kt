@@ -344,6 +344,7 @@ class RadikControlService : Service() {
         if (command != "POWER" && !refreshRemotePowerState()) return false
         return when {
             text != null -> executeText(text)
+            command == "CLEAR_TEXT" -> executeClearText()
             else -> keyEvents[command]?.let { executeKey(it) } ?: false
         }
     }
@@ -547,7 +548,12 @@ class RadikControlService : Service() {
                 if (line.startsWith("RADIQ_ERR:")) {
                     // Preserve the actual root-side startup failure instead of hiding it
                     // behind the generic INJECTOR_NOT_READY status.
-                    lastMouseInjectorError = line.removePrefix("RADIQ_ERR:").take(180)
+                    val trace = mutableListOf<String>()
+                    while (true) {
+                        val detail = responses.poll(30, TimeUnit.MILLISECONDS) ?: break
+                        if (detail.startsWith("RADIQ_TRACE:")) trace.add(detail.removePrefix("RADIQ_TRACE:"))
+                    }
+                    lastMouseInjectorError = (line.removePrefix("RADIQ_ERR:") + trace.joinToString(prefix = " | ", separator = " | ")).take(380)
                     stopMouseInjectorLocked()
                     return false
                 }
@@ -984,14 +990,22 @@ class RadikControlService : Service() {
             writer.write(command)
             writer.newLine()
             writer.flush()
-            val response = adbInputResponses?.poll(40, TimeUnit.MILLISECONDS)
-            if (response != null && response.startsWith("ERR")) {
-                lastAdbInputError = response.take(200)
-                false
-            } else if (lastAdbInputError.isNotBlank()) {
-                lastAdbInputError = ""
-                false
-            } else adbInputProcess?.isAlive == true
+            val response = adbInputResponses?.poll(1200, TimeUnit.MILLISECONDS)
+            when {
+                response == "OK" -> {
+                    lastAdbInputError = ""
+                    adbInputProcess?.isAlive == true
+                }
+                response != null && response.startsWith("ERR") -> {
+                    lastAdbInputError = response.take(300)
+                    false
+                }
+                else -> {
+                    lastAdbInputError = if (adbInputProcess?.isAlive == true) "ADB_INPUT_ACK_TIMEOUT" else "ADB_INPUT_PROCESS_EXITED"
+                    stopAdbInputServerLocked()
+                    false
+                }
+            }
         } catch (_: Exception) {
             stopAdbInputServerLocked()
             false
@@ -1050,6 +1064,14 @@ class RadikControlService : Service() {
         adbInputWriter = null
         adbInputResponses = null
         adbInputProcess = null
+    }
+
+    private fun executeClearText(): Boolean {
+        // Only used when the user explicitly presses "Стереть на ТВ" while a text
+        // field is focused. Ctrl+A selects that field's contents; Backspace clears it.
+        val selected = sendAdbInputCommand("K 29 4096 0")
+        if (!selected) return false
+        return sendAdbInputCommand("K 67 0 0")
     }
 
     private fun executeText(value: String): Boolean {
@@ -1151,9 +1173,11 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 .screen-frame.expanded{display:block;position:fixed;inset:8px;width:auto;height:auto;max-height:none;aspect-ratio:auto;z-index:1000;border:1px solid #526a7a;box-shadow:0 0 0 9999px rgba(0,0,0,.92)}
 .screen-collapse{display:none;position:fixed;top:calc(env(safe-area-inset-top) + 12px);right:calc(env(safe-area-inset-right) + 12px);z-index:1100;min-height:50px;padding:10px 16px;background:#a53b3b;font-weight:700;box-shadow:0 2px 14px rgba(0,0,0,.45)}
 .screen-frame.expanded .screen-collapse{display:flex;align-items:center;justify-content:center}
-.text-panel{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin:12px 0 18px;padding:10px;background:#172633;border:1px solid #40596b;border-radius:7px}
-.text-panel input{min-width:0;width:100%;min-height:52px;border:1px solid #526a7a;border-radius:7px;background:#0c151d;color:#fff;padding:10px 12px;font-size:16px}
-.text-panel button{min-width:104px;background:#087f70;font-weight:700}
+.text-panel{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;margin:12px 0 18px;padding:10px;background:#172633;border:1px solid #40596b;border-radius:7px}
+.text-panel input{grid-column:1/-1;min-width:0;width:100%;min-height:52px;border:1px solid #526a7a;border-radius:7px;background:#0c151d;color:#fff;padding:10px 12px;font-size:16px}
+.text-panel button{min-width:0;background:#087f70;font-weight:700;padding:8px 10px}
+#remote-text-clear{background:#526575}
+#remote-text-clear-tv{background:#963f42}
 #screen-status{font-size:11px;color:#9fb4c4;padding-top:7px}
 .modebar{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
 .modebar button{font-weight:700;background:#263b4b}
@@ -1234,6 +1258,8 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <section class="text-panel">
 <input id="remote-text" type="text" maxlength="512" autocomplete="off" autocapitalize="sentences" enterkeyhint="send" placeholder="Текст на телевизор">
 <button id="remote-text-send" type="button">Отправить</button>
+<button id="remote-text-clear" type="button">Очистить</button>
+<button id="remote-text-clear-tv" type="button">Стереть на ТВ</button>
 </section>
 </section>
 <section id="apps-panel">
@@ -1609,6 +1635,13 @@ async function sendRemoteText(){
  else{status.textContent='Текст не принят. Проверь, что на телевизоре выделено поле ввода.';}
 }
 document.getElementById('remote-text-send').addEventListener('click',sendRemoteText);
+document.getElementById('remote-text-clear').addEventListener('click',()=>{
+ const field=document.getElementById('remote-text');field.value='';field.focus();status.textContent='Поле ввода iPhone очищено';
+});
+document.getElementById('remote-text-clear-tv').addEventListener('click',async()=>{
+ const delivered=await send('CLEAR_TEXT');
+ status.textContent=delivered?'Текст в активном поле ТВ удалён':'Не удалось очистить ТВ. Убедись, что на телевизоре выделено поле ввода.';
+});
 document.getElementById('remote-text').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();sendRemoteText();}});
 function requestScreen(){
  if(!screenActive||screenBusy)return;
