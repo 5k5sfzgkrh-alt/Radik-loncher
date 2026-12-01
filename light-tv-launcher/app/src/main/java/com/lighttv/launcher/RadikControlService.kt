@@ -1067,8 +1067,11 @@ class RadikControlService : Service() {
     }
 
     private fun executeClearText(): Boolean {
-        // Only used when the user explicitly presses "Стереть на ТВ" while a text
-        // field is focused. Ctrl+A selects that field's contents; Backspace clears it.
+        // Prefer the active IME's InputConnection: it clears the actual focused editor
+        // without relying on vendor-specific Ctrl+A key injection.
+        if (RadiqKeyboardService.clearRemoteText()) return true
+
+        // Fallback for editors that do not expose an active Radiq InputConnection.
         val selected = sendAdbInputCommand("K 29 4096 0")
         if (!selected) return false
         return sendAdbInputCommand("K 67 0 0")
