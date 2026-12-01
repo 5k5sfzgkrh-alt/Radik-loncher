@@ -1,7 +1,7 @@
 /* Adapted from ADB Remote (https://github.com/joonshakya/adb-remote), commit 7e8e7130a01599795d5de73c7d3e7e6948dc7978. Licensed under GPL-3.0; see repository LICENSE and THIRD_PARTY_NOTICES.md. */
 package local.adbremote.helper;
 
-import android.os.SystemClock;
+import android.os.SystemClock;\nimport android.content.Context;
 import android.util.Base64;
 import android.view.InputDevice;
 import android.view.InputEvent;
@@ -31,8 +31,24 @@ final class InputServer {
 
     InputServer() throws Exception {
         Class<?> cls = Class.forName("android.hardware.input.InputManager");
-        inputManager = cls.getMethod("getInstance").invoke(null);
-        inject = cls.getMethod("injectInputEvent", InputEvent.class, int.class);
+        Object manager = null;
+        // app_process may not initialise InputManager.getInstance() on vendor Android builds.
+        // Resolve the service from the system Context first; it is the same system service
+        // used by framework components and avoids a null singleton in a standalone VM.
+        try {
+            Class<?> activityThread = Class.forName("android.app.ActivityThread");
+            Object thread = activityThread.getMethod("systemMain").invoke(null);
+            Context context = (Context) activityThread.getMethod("getSystemContext").invoke(thread);
+            manager = context.getSystemService(Context.INPUT_SERVICE);
+        } catch (Throwable ignored) { }
+        if (manager == null) {
+            try { manager = cls.getMethod("getInstance").invoke(null); }
+            catch (Throwable ignored) { }
+        }
+        if (manager == null) throw new IllegalStateException("INPUT_MANAGER_SERVICE_NULL");
+        inputManager = manager;
+        inject = cls.getDeclaredMethod("injectInputEvent", InputEvent.class, int.class);
+        inject.setAccessible(true);
     }
 
     void run(PrintStream out) throws Exception {
