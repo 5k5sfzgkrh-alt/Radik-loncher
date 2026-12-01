@@ -1,6 +1,6 @@
 package com.lighttv.launcher;
 
-import android.annotation.SuppressLint;
+import android.annotation.SuppressLint;\nimport android.content.Context;
 import android.os.SystemClock;
 import android.view.InputDevice;
 import android.view.InputEvent;
@@ -34,13 +34,30 @@ public final class RootMouseInjector {
     public static void main(String[] args) {
         try {
             Class<?> managerClass = Class.forName("android.hardware.input.InputManager");
-            Method getInstance = managerClass.getDeclaredMethod("getInstance");
-            getInstance.setAccessible(true);
-            inputManager = getInstance.invoke(null);
+            try {
+                Class<?> activityThread = Class.forName("android.app.ActivityThread");
+                Object thread = activityThread.getMethod("systemMain").invoke(null);
+                Context context = (Context) activityThread.getMethod("getSystemContext").invoke(thread);
+                inputManager = context.getSystemService(Context.INPUT_SERVICE);
+            } catch (Throwable ignored) { }
+            if (inputManager == null) {
+                try {
+                    Method getInstance = managerClass.getDeclaredMethod("getInstance");
+                    getInstance.setAccessible(true);
+                    inputManager = getInstance.invoke(null);
+                } catch (Throwable ignored) { }
+            }
+            if (inputManager == null) throw new IllegalStateException("INPUT_MANAGER_SERVICE_NULL");
             injectMethod = managerClass.getDeclaredMethod("injectInputEvent", InputEvent.class, int.class);
             injectMethod.setAccessible(true);
-            setDisplayIdMethod = MotionEvent.class.getDeclaredMethod("setDisplayId", int.class);
-            setDisplayIdMethod.setAccessible(true);
+            try {
+                setDisplayIdMethod = MotionEvent.class.getDeclaredMethod("setDisplayId", int.class);
+                setDisplayIdMethod.setAccessible(true);
+            } catch (Throwable unavailableOnVendorBuild) {
+                // Older/vendor-modified frameworks may omit this hidden method.
+                // Keep default-display events rather than aborting injector startup.
+                setDisplayIdMethod = null;
+            }
             System.out.println("RADIQ_READY");
             System.out.flush();
 
@@ -205,7 +222,7 @@ public final class RootMouseInjector {
         try {
             // Android's input dispatcher needs pointer events assigned to the default display.
             // Leaving displayId as INVALID_DISPLAY makes some vendor builds reject injected mice.
-            setDisplayIdMethod.invoke(event, 0);
+            if (setDisplayIdMethod != null) setDisplayIdMethod.invoke(event, 0);
             boolean accepted = Boolean.TRUE.equals(injectMethod.invoke(
                     inputManager, event, INJECT_INPUT_EVENT_MODE_WAIT_FOR_FINISH));
             lastError = accepted ? "" : "INJECTION_REJECTED display=0 source=SOURCE_MOUSE deviceId=" + deviceId + " action=" + action;
