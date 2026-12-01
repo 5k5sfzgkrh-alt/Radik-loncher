@@ -39,7 +39,19 @@ public final class Main {
             try {
                 new InputServer().run(out);
             } catch (Throwable t) {
-                out.println("ERR\t" + clean(String.valueOf(t)));
+                Throwable cause = t;
+                for (int i = 0; i < 8; i++) {
+                    Throwable next = cause instanceof java.lang.reflect.InvocationTargetException
+                            ? ((java.lang.reflect.InvocationTargetException) cause).getTargetException()
+                            : cause.getCause();
+                    if (next == null || next == cause) break;
+                    cause = next;
+                }
+                out.println("ERR\t" + clean(cause.getClass().getSimpleName() + ": " + String.valueOf(cause.getMessage())));
+                StackTraceElement[] trace = cause.getStackTrace();
+                for (int i = 0; trace != null && i < Math.min(5, trace.length); i++) {
+                    out.println("TRACE\t" + clean(trace[i].toString()));
+                }
             }
             out.flush();
             System.exit(0);
