@@ -1,6 +1,7 @@
 package com.lighttv.launcher;
 
-import android.annotation.SuppressLint;\nimport android.content.Context;
+import android.annotation.SuppressLint;
+import android.content.Context;
 import android.os.SystemClock;
 import android.view.InputDevice;
 import android.view.InputEvent;
@@ -87,6 +88,9 @@ public final class RootMouseInjector {
         } catch (Throwable error) {
             Throwable cause = rootCause(error);
             System.out.println("RADIQ_ERR:STARTUP_" + describeError(cause));
+            for (StackTraceElement frame : cause.getStackTrace()) {
+                System.out.println("RADIQ_TRACE:" + frame.toString());
+            }
             System.out.flush();
         }
     }
