@@ -3,7 +3,7 @@
 ## APK identity
 - Package: `com.radik.launcher.tv`
 - Namespace / Activity package: `com.lighttv.launcher`
-- Version: `Radik 0.1.0` (versionCode 1)
+- Voice branch version: `Radik 0.2.9 Voice` (versionCode 11)
 - Minimum Android: API 26
 - Target Android: API 34
 - Compile SDK: API 35
@@ -37,3 +37,6 @@ The browser does not write, delete, rename, remount or flash partitions. The lau
 AOSP emulator checks validate Android UI/build behaviour only. They do not prove compatibility or performance on the physical HiSilicon TV. Root operations, pointer injection, AirPlay playback, Wi-Fi stability and memory use require a separate test on the television.
 
 Debug APKs may be signed with a different key on each runner. Check signing compatibility before updating an installed build. Keep the existing launcher and a rollback route until the new APK is verified on the TV.
+
+
+Voice-control branch details: see [`docs/VOICE-CONTROL.md`](../docs/VOICE-CONTROL.md). The voice UI is served in Safari and does not add an iOS application.
