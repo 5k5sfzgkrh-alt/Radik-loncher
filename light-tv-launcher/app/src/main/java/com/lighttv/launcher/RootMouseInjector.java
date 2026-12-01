@@ -35,22 +35,52 @@ public final class RootMouseInjector {
     public static void main(String[] args) {
         try {
             Class<?> managerClass = Class.forName("android.hardware.input.InputManager");
+            // Resolve the system input Binder directly. Standalone app_process does not
+            // reliably initialise InputManager's process-local singleton on vendor TV ROMs.
             try {
-                Class<?> activityThread = Class.forName("android.app.ActivityThread");
-                Object thread = activityThread.getMethod("systemMain").invoke(null);
-                Context context = (Context) activityThread.getMethod("getSystemContext").invoke(thread);
-                inputManager = context.getSystemService(Context.INPUT_SERVICE);
+                Class<?> serviceManager = Class.forName("android.os.ServiceManager");
+                Method getService = serviceManager.getDeclaredMethod("getService", String.class);
+                getService.setAccessible(true);
+                android.os.IBinder binder = (android.os.IBinder) getService.invoke(null, "input");
+                if (binder != null) {
+                    Class<?> iface = Class.forName("android.hardware.input.IInputManager");
+                    Class<?> stub = Class.forName("android.hardware.input.IInputManager$Stub");
+                    Method asInterface = stub.getDeclaredMethod("asInterface", android.os.IBinder.class);
+                    asInterface.setAccessible(true);
+                    inputManager = asInterface.invoke(null, binder);
+                    if (inputManager != null) {
+                        injectMethod = iface.getDeclaredMethod("injectInputEvent", InputEvent.class, int.class);
+                        injectMethod.setAccessible(true);
+                    }
+                }
             } catch (Throwable ignored) { }
+            // Fallbacks for framework builds which expose InputManager but hide its Binder interface.
+            if (inputManager == null) {
+                try {
+                    Class<?> activityThread = Class.forName("android.app.ActivityThread");
+                    Object thread = activityThread.getMethod("systemMain").invoke(null);
+                    Context context = (Context) activityThread.getMethod("getSystemContext").invoke(thread);
+                    inputManager = context.getSystemService(Context.INPUT_SERVICE);
+                    if (inputManager != null) {
+                        injectMethod = managerClass.getDeclaredMethod("injectInputEvent", InputEvent.class, int.class);
+                        injectMethod.setAccessible(true);
+                    }
+                } catch (Throwable ignored) { }
+            }
             if (inputManager == null) {
                 try {
                     Method getInstance = managerClass.getDeclaredMethod("getInstance");
                     getInstance.setAccessible(true);
                     inputManager = getInstance.invoke(null);
+                    if (inputManager != null) {
+                        injectMethod = managerClass.getDeclaredMethod("injectInputEvent", InputEvent.class, int.class);
+                        injectMethod.setAccessible(true);
+                    }
                 } catch (Throwable ignored) { }
             }
-            if (inputManager == null) throw new IllegalStateException("INPUT_MANAGER_AND_BINDER_NULL");
-            injectMethod = managerClass.getDeclaredMethod("injectInputEvent", InputEvent.class, int.class);
-            injectMethod.setAccessible(true);
+            if (inputManager == null || injectMethod == null) {
+                throw new IllegalStateException("INPUT_SERVICE_BINDER_UNAVAILABLE");
+            }
             try {
                 setDisplayIdMethod = MotionEvent.class.getDeclaredMethod("setDisplayId", int.class);
                 setDisplayIdMethod.setAccessible(true);
