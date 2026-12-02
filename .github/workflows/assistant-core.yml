@@ -1,0 +1,36 @@
+name: Build Radik Assistant Core
+
+on:
+  push:
+    branches: [radik-smart-assistant-module]
+    paths:
+      - "light-tv-launcher/assistant-core/**"
+      - "light-tv-launcher/settings.gradle.kts"
+      - "light-tv-launcher/build.gradle.kts"
+      - ".github/workflows/assistant-core.yml"
+  pull_request:
+    paths:
+      - "light-tv-launcher/assistant-core/**"
+      - "light-tv-launcher/settings.gradle.kts"
+      - "light-tv-launcher/build.gradle.kts"
+      - ".github/workflows/assistant-core.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-assistant-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Run isolated module tests
+        working-directory: light-tv-launcher
+        run: gradle --no-daemon :assistant-core:test :assistant-core:check
