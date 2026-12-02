@@ -32,8 +32,8 @@ class AssistantIntentParserTest {
     }
 
     @Test fun parsesAppAndWebSearch() {
-        assertEquals(AssistantIntent.LaunchApp("YouTube"), matched("Открой приложение YouTube"))
-        assertEquals(AssistantIntent.WebSearch("погода в Краснодаре"), matched("Найди в интернете погода в Краснодаре"))
+        assertEquals(AssistantIntent.LaunchApp("youtube"), matched("Открой приложение YouTube"))
+        assertEquals(AssistantIntent.WebSearch("погода в краснодаре"), matched("Найди в интернете погода в Краснодаре"))
     }
 
     @Test fun rejectsUnknownAndUnsafeText() {
