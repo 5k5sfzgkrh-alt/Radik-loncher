@@ -13,4 +13,5 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "RadikLauncher"
-include(":app")
+include(":app", ":assistant-core")
+project(":assistant-core").projectDir = file("assistant-core")
