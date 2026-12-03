@@ -68,7 +68,7 @@ class RadikControlService : Service() {
             if (cpuWakeLock?.isHeld != true || wifiWakeLock?.isHeld != true) acquireRemoteWakeLocks()
             val host = localIpv4()
             if (host != "127.0.0.1" && serverSocket?.isClosed == false) {
-                serverUrl = "http://$host:$SERVER_PORT/?k=$token"
+                serverUrl = "http://$host:${serverPort()}/?k=$token"
                 serverReady = true
             }
             mainHandler.postDelayed(this, WATCHDOG_INTERVAL_MS)
@@ -138,7 +138,7 @@ class RadikControlService : Service() {
         serverReady = false
         worker = Thread({
             try {
-                val socket = ServerSocket(SERVER_PORT, 24, java.net.InetAddress.getByName("0.0.0.0"))
+                val socket = ServerSocket(serverPort(), 24, java.net.InetAddress.getByName("0.0.0.0"))
                 serverSocket = socket
                 token = getOrCreateStableToken()
                 val host = localIpv4()
@@ -168,6 +168,8 @@ class RadikControlService : Service() {
         prefs.edit().putString("access_token", generated).commit()
         return generated
     }
+
+    private fun serverPort(): Int = if (packageName.endsWith(".assistantdev")) 8766 else 8765
 
     private fun localIpv4(): String {
         val interfaces = Collections.list(NetworkInterface.getNetworkInterfaces())
@@ -2450,7 +2452,6 @@ window.addEventListener('pagehide',()=>{
             private set
         private const val CHANNEL_ID = "radik_control_service"
         private const val NOTIFICATION_ID = 2402
-        private val SERVER_PORT = if (BuildConfig.APPLICATION_ID.endsWith(".assistantdev")) 8766 else 8765
         private const val WATCHDOG_INTERVAL_MS = 15_000L
         private val keyEvents = mapOf(
             "UP" to "19", "DOWN" to "20", "LEFT" to "21", "RIGHT" to "22",
