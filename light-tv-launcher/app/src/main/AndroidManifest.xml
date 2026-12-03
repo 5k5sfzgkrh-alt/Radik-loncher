@@ -69,6 +69,16 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
         </provider>
+        <activity
+            android:name=".AssistantTvActivity"
+            android:label="Асист"
+            android:exported="true"
+            android:screenOrientation="landscape">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity>
         <activity android:name=".OptimizationActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".RadikControlPairingActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".TerminalActivity" android:exported="false" android:screenOrientation="landscape" />
