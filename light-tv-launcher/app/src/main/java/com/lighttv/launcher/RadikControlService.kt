@@ -2190,7 +2190,7 @@ async function setAppFavorite(packageName,favorite){
 }
 async function launchApp(packageName){
  try{
-  const response=await fetch('/apps/launch?k='+encodeURIComponent(token),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({package:packageName})});
+  const response=await fetch('/apps/launch?k='+encodeURIComponent(token),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({package:packageName,activity:remoteApps.find(app=>app.package===packageName)?.activity||'',category:remoteApps.find(app=>app.package===packageName)?.category||''})});
   const result=await response.json();status.textContent=result.message||'Запрос отправлен';
  }catch(error){status.textContent='Не удалось запустить приложение';}
 }
