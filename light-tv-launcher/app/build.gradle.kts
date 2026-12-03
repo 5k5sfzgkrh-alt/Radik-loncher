@@ -16,8 +16,8 @@ android {
         applicationId = "com.radik.launcher.tv"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "Radik 0.2.0"
+        versionCode = 3
+        versionName = "Radik 0.3.0-assis"
     }
 
     signingConfigs {
@@ -31,7 +31,8 @@ android {
 
     buildTypes {
         debug {
-            // Debug builds remain separate from production signing.
+            // Isolated test build; stable Radik remains installed and untouched.
+            applicationIdSuffix = ".assisdev"
         }
         release {
             isMinifyEnabled = false
@@ -49,6 +50,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":assistant-core"))
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("com.google.zxing:core:3.5.3")
 }
