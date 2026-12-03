@@ -1,4 +1,4 @@
-name: Radik 0.3.4 Power Release
+name: Radik 0.3.5 Soft Standby Release
 
 on:
   push:
@@ -12,7 +12,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: radik-power-release-v034-${{ github.ref }}
+  group: radik-power-release-v035-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -58,7 +58,7 @@ jobs:
           set -euo pipefail
           APK="light-tv-launcher/app/build/outputs/apk/release/app-release.apk"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee /tmp/radik-badging.txt
-          grep -q "package: name='com.radik.launcher.tv' versionCode='12' versionName='Radik 0.3.4 Power'" /tmp/radik-badging.txt
+          grep -q "package: name='com.radik.launcher.tv' versionCode='12' versionName='Radik 0.3.5 Soft Standby'" /tmp/radik-badging.txt
           grep -q "sdkVersion:'26'" /tmp/radik-badging.txt
           grep -q "targetSdkVersion:'34'" /tmp/radik-badging.txt
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
@@ -72,13 +72,13 @@ jobs:
           cp /tmp/radik-certificate.txt dist/RADIK-SIGNING-CERTIFICATE.txt
           sha256sum dist/Radik-0.3.4-Power.apk > dist/SHA256SUMS.txt
           cat > dist/INSTALL.txt <<'EOF'
-          Radik 0.3.4 Power
+          Radik 0.3.5 Soft Standby
           Package: com.radik.launcher.tv
           Version code: 12
           Minimum Android: API 26. Target SDK: API 34.
           Release build signed with the configured Radik release keystore.
-          Power control: KEYCODE_SLEEP (223) for standby; KEYCODE_WAKEUP (224) for wake.
-          Network wake depends on the TV vendor firmware keeping the control service and Wi-Fi available in standby.
+          Power control: soft standby uses a black overlay while Android/Wi-Fi remain awake; the system SLEEP key is not sent.
+          Soft standby avoids vendor deep sleep by keeping the Android display session awake under a black overlay.
           Keep the previous APK/backup until the update and standby/wake behavior are verified on the TV.
           EOF
       - name: Upload signed APK and verification data
@@ -91,8 +91,8 @@ jobs:
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: radik-0.3.4-power
-          name: Radik 0.3.4 Power
+          tag_name: radik-0.3.5-soft-standby
+          name: Radik 0.3.5 Soft Standby
           body: |
             Stable Release candidate from assis-integration-0.3.
             Includes standby and wake commands using Android KEYCODE_SLEEP/KEYCODE_WAKEUP.
