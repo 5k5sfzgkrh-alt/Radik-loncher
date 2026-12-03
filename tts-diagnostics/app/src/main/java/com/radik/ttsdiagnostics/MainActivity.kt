@@ -146,12 +146,12 @@ class MainActivity : Activity() {
         }
         val packageName = packages[index]
         out.appendLine("ДВИЖОК: $packageName")
-        TtsProbe(applicationContext, packageName) { lines ->
+        val probe = TtsProbe(applicationContext, packageName) { lines ->
             out.append(lines)
             out.appendLine()
             scanNext(packages, index + 1, out)
         }
-        }.start()
+        probe.start()
     }
 
     private fun finishScan(text: String) {
