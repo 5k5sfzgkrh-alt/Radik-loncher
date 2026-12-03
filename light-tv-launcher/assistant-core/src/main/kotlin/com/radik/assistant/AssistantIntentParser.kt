@@ -69,6 +69,25 @@ class AssistantIntentParser {
             return matched(AssistantIntent.KeyCommand(if (direction == AssistantIntent.Direction.BACKWARD) "SEEK_BACK" else "SEEK_FORWARD"))
         }
 
+        // Movie discovery opens current web results on the paired iPhone.
+        // The TV parser intentionally does not claim to generate personalized recommendations offline.
+        val movieRequest = Regex("^(?:посоветуй|подбери|порекомендуй|найди|поищи)\\s+(?:мне\\s+)?(?:какой\\s-нибудь\\s+)?(фильм|кино|сериал|мультфильм)(?:\\s+(.+))?$").find(phrase)
+        if (movieRequest != null) {
+            val kind = movieRequest.groupValues[1]
+            val detail = movieRequest.groupValues.getOrNull(2).orEmpty().trim()
+            val query = when {
+                detail.isNotBlank() -> kind + " " + detail + " лучшие рекомендации рейтинг"
+                kind == "сериал" -> "лучшие сериалы рекомендации рейтинг"
+                kind == "мультфильм" -> "лучшие мультфильмы рекомендации рейтинг"
+                else -> "лучшие фильмы рекомендации рейтинг по жанрам"
+            }
+            return matched(AssistantIntent.WebSearch(query))
+        }
+        val movieBy = Regex("^(?:найди|поищи|подбери)\\s+(?:мне\\s+)?(?:фильм|кино|сериал)\\s+(.+)$").find(phrase)
+        if (movieBy != null) {
+            return matched(AssistantIntent.WebSearch("фильмы " + movieBy.groupValues[1] + " рекомендации рейтинг"))
+        }
+
         val search = Regex("^(?:найди в интернете|поищи в интернете|найди|поищи|проверь в интернете|проверь|посмотри в интернете|посмотри)\\s+(.+)$").find(phrase)
         if (search != null) {
             val query = search.groupValues[1].trim()
