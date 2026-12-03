@@ -76,7 +76,7 @@ class AssistantIntentParser {
             val kind = movieRequest.groupValues[1]
             val detail = movieRequest.groupValues.getOrNull(2).orEmpty().trim()
             val query = when {
-                detail.isNotBlank() -> (if (kind == "фильм" || kind == "кино") "фильмы" else kind) + " " + detail + " рекомендации рейтинг"
+                detail.isNotBlank() -> (if (kind == "фильм" || kind == "кино") "фильмы" else kind) + " " + detail + if (kind == "сериал") " лучшие рекомендации рейтинг" else " рекомендации рейтинг"
                 kind == "сериал" -> "лучшие сериалы рекомендации рейтинг"
                 kind == "мультфильм" -> "лучшие мультфильмы рекомендации рейтинг"
                 else -> "лучшие фильмы рекомендации рейтинг по жанрам"
