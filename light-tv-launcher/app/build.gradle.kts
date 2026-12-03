@@ -32,7 +32,9 @@ android {
 
     buildTypes {
         debug {
-            // Debug builds remain separate from production signing.
+            // Keep the assistant test APK installable beside the production launcher.
+            applicationIdSuffix = ".assistantdev"
+            versionNameSuffix = "-assistant-dev"
         }
         release {
             isMinifyEnabled = false
