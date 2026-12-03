@@ -146,25 +146,12 @@ class MainActivity : Activity() {
         }
         val packageName = packages[index]
         out.appendLine("ДВИЖОК: $packageName")
-        val probe = TextToSpeech(applicationContext, { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                try {
-                    val ru = Locale.forLanguageTag("ru-RU")
-                    val languageStatus = probeLanguageStatusHolder
-                    @Suppress("UNUSED_VARIABLE")
-                    val keepCompilerHappy = languageStatus
-                } catch (_: Exception) { }
-            }
-        }, packageName)
-        // The listener above is replaced below by a dedicated holder to avoid using
-        // a TextToSpeech instance before its constructor has returned.
-        probe.shutdown()
-        val holder = TtsProbe(applicationContext, packageName) { lines ->
+        TtsProbe(applicationContext, packageName) { lines ->
             out.append(lines)
             out.appendLine()
             scanNext(packages, index + 1, out)
         }
-        holder.start()
+        }.start()
     }
 
     private fun finishScan(text: String) {
