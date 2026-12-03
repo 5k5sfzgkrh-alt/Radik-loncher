@@ -2,7 +2,7 @@ name: Radik Assis release build
 
 on:
   push:
-    branches: [assis-release-0.3.1]
+    branches: [assis-release-0.3.1, safari-file-manager-0.1]
     paths:
       - "light-tv-launcher/**"
       - ".github/workflows/assis-isolated-build.yml"
