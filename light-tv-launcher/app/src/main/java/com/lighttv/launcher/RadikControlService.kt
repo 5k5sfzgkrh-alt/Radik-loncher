@@ -1096,7 +1096,7 @@ class RadikControlService : Service() {
                         .put("icon", drawableAsBase64(info.loadIcon(packageManager)))
                 }
             }
-            val fileManagerKey = "$packageName.FileManagerActivity"
+            val fileManagerKey = "${this.packageName}.FileManagerActivity"
             found[fileManagerKey] = JSONObject()
                 .put("label", "Проводник Радик")
                 .put("package", fileManagerKey)
@@ -1133,7 +1133,7 @@ class RadikControlService : Service() {
             return JSONObject().put("ok", false).put("message", "Некорректное приложение")
         }
         return try {
-            val known = packageName == "$packageName.FileManagerActivity" ||
+            val known = packageName == "${this.packageName}.FileManagerActivity" ||
                 packageManager.getLeanbackLaunchIntentForPackage(packageName) != null ||
                 packageManager.getLaunchIntentForPackage(packageName) != null
             if (!known) return JSONObject().put("ok", false).put("message", "Приложение не найдено")
@@ -1149,7 +1149,7 @@ class RadikControlService : Service() {
     private fun launchInstalledApp(packageName: String): Boolean {
         if (!packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))) return false
         return try {
-            if (packageName == "$packageName.FileManagerActivity") {
+            if (packageName == "${this.packageName}.FileManagerActivity") {
                 startActivity(Intent(this, FileManagerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 return true
             }
