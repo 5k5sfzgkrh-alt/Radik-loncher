@@ -1029,10 +1029,11 @@ class RadikControlService : Service() {
             configs.any { config ->
                 if (!config.isActive) return@any false
                 val usage = config.audioAttributes.usage
-                val isOurAssistantStream = usage == AudioAttributes.USAGE_ASSISTANT &&
-                    (ownSession <= 0 || config.audioSessionId == ownSession)
+                val isOurAssistantStream =
+                    (ownSession > 0 && config.audioSessionId == ownSession) ||
+                    (ownSession <= 0 && usage == AudioAttributes.USAGE_ASSISTANT)
                 !isOurAssistantStream
-            } || (getSystemService(AudioManager::class.java)?.isMusicActive == true)
+            }
         } catch (_: Exception) {
             true
         }
