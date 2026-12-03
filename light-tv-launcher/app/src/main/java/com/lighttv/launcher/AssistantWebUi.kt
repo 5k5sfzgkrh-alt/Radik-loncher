@@ -75,7 +75,7 @@ button:disabled{opacity:.5}
 </main>
 <script>
 (function(){
- const token = ${safeToken_PLACEHOLDER};
+ const token = ${safeToken};
  const chat=document.getElementById('chat');
  const input=document.getElementById('message');
  const hint=document.getElementById('hint');
