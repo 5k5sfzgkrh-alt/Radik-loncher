@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
@@ -188,39 +190,53 @@ private class TtsProbe(
     private val packageName: String,
     private val onDone: (String) -> Unit
 ) {
+    private val handler = Handler(Looper.getMainLooper())
     private var tts: TextToSpeech? = null
+    private var finished = false
+    private val timeout = Runnable {
+        finish("  Инициализация: тайм-аут — движок не ответил за 12 секунд.")
+    }
 
     fun start() {
-        tts = TextToSpeech(context, { status ->
-            val engine = tts
-            val result = StringBuilder()
-            if (status != TextToSpeech.SUCCESS || engine == null) {
-                result.appendLine("  Инициализация: ошибка (код $status)")
+        handler.postDelayed(timeout, 12_000L)
+        try {
+            tts = TextToSpeech(context, { status ->
+                if (finished) return@TextToSpeech
+                val engine = tts
+                val result = StringBuilder()
+                if (status != TextToSpeech.SUCCESS || engine == null) {
+                    result.appendLine("  Инициализация: ошибка (код $status)")
+                    finish(result.toString())
+                    return@TextToSpeech
+                }
+                try {
+                    val ru = Locale.forLanguageTag("ru-RU")
+                    val langStatus = engine.isLanguageAvailable(ru)
+                    result.appendLine("  Русский язык: ${languageStatusName(langStatus)}")
+                    val voices: List<Voice> = engine.voices?.filter {
+                        it.locale.language.equals("ru", ignoreCase = true)
+                    }?.sortedBy { it.name } ?: emptyList()
+                    result.appendLine("  Русских голосов в списке: ${voices.size}")
+                    voices.forEach { voice ->
+                        result.appendLine("  • ${voice.name}; locale=${voice.locale}; quality=${voice.quality}; latency=${voice.latency}; networkRequired=${voice.isNetworkConnectionRequired}; features=${voice.features.joinToString(",")}")
+                    }
+                    if (voices.isEmpty() && langStatus >= TextToSpeech.LANG_AVAILABLE) {
+                        result.appendLine("  Движок принимает русский язык, но отдельные Voice-объекты не перечислены.")
+                    }
+                } catch (e: Exception) {
+                    result.appendLine("  Ошибка чтения голосов: ${e.javaClass.simpleName}: ${e.message}")
+                }
                 finish(result.toString())
-                return@TextToSpeech
-            }
-            try {
-                val ru = Locale.forLanguageTag("ru-RU")
-                val langStatus = engine.isLanguageAvailable(ru)
-                result.appendLine("  Русский язык: ${languageStatusName(langStatus)}")
-                val voices: List<Voice> = engine.voices?.filter {
-                    it.locale.language.equals("ru", ignoreCase = true)
-                }?.sortedBy { it.name } ?: emptyList()
-                result.appendLine("  Русских голосов в списке: ${voices.size}")
-                voices.forEach { voice ->
-                    result.appendLine("  • ${voice.name}; locale=${voice.locale}; quality=${voice.quality}; latency=${voice.latency}; networkRequired=${voice.isNetworkConnectionRequired}; features=${voice.features.joinToString(",")}")
-                }
-                if (voices.isEmpty() && langStatus >= TextToSpeech.LANG_AVAILABLE) {
-                    result.appendLine("  Движок принимает русский язык, но отдельные Voice-объекты не перечислены.")
-                }
-            } catch (e: Exception) {
-                result.appendLine("  Ошибка чтения голосов: ${e.javaClass.simpleName}: ${e.message}")
-            }
-            finish(result.toString())
-        }, packageName)
+            }, packageName)
+        } catch (e: Exception) {
+            finish("  Инициализация: исключение ${e.javaClass.simpleName}: ${e.message}")
+        }
     }
 
     private fun finish(text: String) {
+        if (finished) return
+        finished = true
+        handler.removeCallbacks(timeout)
         tts?.shutdown()
         tts = null
         onDone(text)
