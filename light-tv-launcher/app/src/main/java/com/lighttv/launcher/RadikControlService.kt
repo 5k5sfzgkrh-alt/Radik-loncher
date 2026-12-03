@@ -17,6 +17,9 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
@@ -92,10 +95,35 @@ class RadikControlService : Service() {
     @Volatile private var lastCommandSequence: Long = 0L
     private val mainHandler = Handler(Looper.getMainLooper())
     private val releaseWakeLocksTask = Runnable { releaseRemoteWakeLocks() }
+    private var displayPowerReceiverRegistered = false
+    private val displayPowerReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    remoteSleeping = true
+                    acquireRemoteWakeLocks()
+                }
+                Intent.ACTION_SCREEN_ON -> {
+                    remoteSleeping = false
+                    releaseRemoteWakeLocks()
+                }
+            }
+        }
+    }
     private val serviceWatchdog = object : Runnable {
         override fun run() {
             if (worker?.isAlive != true) startServerIfNeeded()
-            if (cpuWakeLock?.isHeld != true || wifiWakeLock?.isHeld != true) acquireRemoteWakeLocks()
+            when (readWakefulness()) {
+                false -> {
+                    remoteSleeping = true
+                    if (cpuWakeLock?.isHeld != true || wifiWakeLock?.isHeld != true) acquireRemoteWakeLocks()
+                }
+                true -> {
+                    if (remoteSleeping) remoteSleeping = false
+                    if (cpuWakeLock?.isHeld == true || wifiWakeLock?.isHeld == true) releaseRemoteWakeLocks()
+                }
+                null -> { }
+            }
             val host = localIpv4()
             if (host != "127.0.0.1" && serverSocket?.isClosed == false) {
                 serverUrl = "http://$host:${serverPort()}/?k=$token"
@@ -122,16 +150,23 @@ class RadikControlService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+        registerDisplayPowerReceiver()
         startServerIfNeeded()
-        // Keep the foreground remote reachable while the TV display is asleep.
-        acquireRemoteWakeLocks()
+        // Hold CPU/Wi-Fi only during standby; the awake TV needs no extra wake locks.
+        if (readWakefulness() == false) {
+            remoteSleeping = true
+            acquireRemoteWakeLocks()
+        }
         mainHandler.removeCallbacks(serviceWatchdog)
         mainHandler.postDelayed(serviceWatchdog, WATCHDOG_INTERVAL_MS)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startServerIfNeeded()
-        acquireRemoteWakeLocks()
+        if (readWakefulness() == false) {
+            remoteSleeping = true
+            acquireRemoteWakeLocks()
+        }
         mainHandler.removeCallbacks(serviceWatchdog)
         mainHandler.postDelayed(serviceWatchdog, WATCHDOG_INTERVAL_MS)
         return START_STICKY
@@ -676,44 +711,37 @@ class RadikControlService : Service() {
     }
 
     private fun executePowerToggle(): Boolean {
-        if (remoteSleeping) {
-            // While asleep, POWER is the only accepted command and means wake.
+        if (remoteSleeping || readWakefulness() == false) {
+            // Wake only with KEYCODE_WAKEUP. Never send KEYCODE_POWER: it is a toggle
+            // and could put an already-awake TV back to sleep or trigger vendor power-off.
+            if (cpuWakeLock?.isHeld != true || wifiWakeLock?.isHeld != true) acquireRemoteWakeLocks()
             val woke = wakeTelevision()
             if (woke) {
                 remoteSleeping = false
+                releaseRemoteWakeLocks()
+            } else {
+                remoteSleeping = true
             }
             return woke
         }
 
-        return when (readWakefulness()) {
-            true, null -> {
-                // Acquire locks and latch BEFORE sending POWER, so subsequent requests are rejected.
-                mainHandler.removeCallbacks(releaseWakeLocksTask)
-                acquireRemoteWakeLocks()
-                remoteSleeping = true
-                val slept = runInputCommand(listOf("keyevent", "26")) // KEYCODE_POWER
-                if (!slept) {
-                    remoteSleeping = false
-                    releaseRemoteWakeLocks()
-                }
-                slept
-            }
-            false -> {
-                // TV was put to sleep by its physical remote; this command should wake it.
-                acquireRemoteWakeLocks()
-                val woke = wakeTelevision()
-                remoteSleeping = !woke
-                woke
-            }
+        // Android KEYCODE_SLEEP requests standby without issuing a power-toggle.
+        mainHandler.removeCallbacks(releaseWakeLocksTask)
+        acquireRemoteWakeLocks()
+        remoteSleeping = true
+        val requested = runInputCommand(listOf("keyevent", "223")) // KEYCODE_SLEEP
+        val slept = requested && waitUntilNonInteractive(4_000L)
+        if (!slept) {
+            remoteSleeping = false
+            releaseRemoteWakeLocks()
         }
+        return slept
     }
 
-    /** Wake using Android's wake key, then fall back to POWER for vendor TV firmware. */
+    /** Wake only through Android's dedicated wake key; do not use the POWER toggle. */
     private fun wakeTelevision(): Boolean {
         runInputCommand(listOf("keyevent", "224")) // KEYCODE_WAKEUP
-        if (waitUntilInteractive(3_000L)) return true
-        runInputCommand(listOf("keyevent", "26")) // KEYCODE_POWER fallback
-        return waitUntilInteractive(2_000L)
+        return waitUntilInteractive(5_000L)
     }
 
     private fun waitUntilInteractive(timeoutMs: Long): Boolean {
@@ -723,6 +751,32 @@ class RadikControlService : Service() {
             try { Thread.sleep(100L) } catch (_: InterruptedException) { return false }
         }
         return readWakefulness() == true
+    }
+
+    private fun waitUntilNonInteractive(timeoutMs: Long): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if (readWakefulness() == false) return true
+            try { Thread.sleep(100L) } catch (_: InterruptedException) { return false }
+        }
+        return readWakefulness() == false
+    }
+
+    private fun registerDisplayPowerReceiver() {
+        if (displayPowerReceiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(displayPowerReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                registerReceiver(displayPowerReceiver, filter)
+            }
+            displayPowerReceiverRegistered = true
+        } catch (_: Exception) { }
     }
 
     /** true = interactive display, false = screen off/dozing, null = state unavailable. */
@@ -2647,6 +2701,10 @@ window.addEventListener('pagehide',()=>{
         synchronized(adbInputLock) { stopAdbInputServerLocked() }
         mainHandler.removeCallbacks(releaseWakeLocksTask)
         mainHandler.removeCallbacks(serviceWatchdog)
+        if (displayPowerReceiverRegistered) {
+            try { unregisterReceiver(displayPowerReceiver) } catch (_: Exception) { }
+            displayPowerReceiverRegistered = false
+        }
         releaseRemoteWakeLocks()
         try {
             val audioManager = getSystemService(AudioManager::class.java)
