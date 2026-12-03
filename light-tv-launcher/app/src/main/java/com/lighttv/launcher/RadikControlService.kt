@@ -1169,47 +1169,90 @@ class RadikControlService : Service() {
         val source = payload.optString("path")
         val destination = payload.optString("destination")
         val name = payload.optString("name")
+        val storageRoot = "/storage/emulated/0"
+
         fun valid(path: String): Boolean =
-            path.length in 2..512 && path.startsWith("/storage/emulated/0/") &&
+            path.length in 2..512 && path.startsWith(storageRoot + "/") &&
                 !path.split("/").drop(1).any { it == ".." || it.isEmpty() } &&
                 path.none { it.isISOControl() }
+
         fun validName(value: String): Boolean =
             value.isNotBlank() && value.length <= 120 &&
-                value != "." && value != ".." && value.none { it == '/' || it == '\\' || it.isISOControl() }
+                value != "." && value != ".." &&
+                value.none { it == '/' || it == '\\' || it.isISOControl() }
+
+        fun quote(value: String): String = value.replace("'", "'\\''")
+        val rootQuoted = quote(storageRoot)
+        val sourceQuoted = quote(source)
+
+        // Resolve canonical parent paths before every mutation. This blocks writes
+        // through a symlinked directory that points outside shared storage.
+        fun guardedScript(action: String): String =
+            "root=\$(readlink -f -- '$rootQuoted') || exit 20; " +
+                "parent=\$(readlink -f -- \"\$(dirname -- '$sourceQuoted')\") || exit 21; " +
+                "case \"\$parent/\" in \"\$root/\"*) ;; *) exit 22;; esac; " +
+                action
 
         if (op == "mkdir") {
-            val parentOk = source == "/storage/emulated/0" || valid(source)
+            val parentOk = source == storageRoot || valid(source)
             if (!parentOk || !validName(name))
                 return JSONObject().put("ok", false).put("message", "Недопустимое имя или путь")
-            val target = source.trimEnd('/') + "/" + name
-            val p = target.replace("'", "'\\''")
-            val ok = runRootShellCapture("mkdir -- '$p'", 1024) != null
+            val parent = quote(source)
+            val child = quote(name)
+            val script =
+                "root=\$(readlink -f -- '$rootQuoted') || exit 20; " +
+                "parent=\$(readlink -f -- '$parent') || exit 21; " +
+                "[ -d \"\$parent\" ] || exit 22; " +
+                "case \"\$parent/\" in \"\$root/\"*) ;; *) exit 23;; esac; " +
+                "mkdir -- \"\$parent/$child\""
+            val ok = runRootShellCapture(script, 1024) != null
             return JSONObject().put("ok", ok).put("message", if (ok) "Папка создана" else "Не удалось создать папку")
         }
-        if (!valid(source) || source == "/storage/emulated/0")
+
+        if (!valid(source) || source == storageRoot)
             return JSONObject().put("ok", false).put("message", "Операция запрещена для этого пути")
         if (op !in setOf("rename", "move", "copy", "delete"))
             return JSONObject().put("ok", false).put("message", "Неизвестная операция")
-        if (op == "delete") {
-            val p = source.replace("'", "'\\''")
-            val script = "[ ! -L '$p' ] && [ -e '$p' ] && rm -rf -- '$p'"
-            val ok = runRootShellCapture(script, 1024) != null
-            return JSONObject().put("ok", ok).put("message", if (ok) "Удалено" else "Не удалось удалить")
-        }
         if (op == "rename" && !validName(name))
             return JSONObject().put("ok", false).put("message", "Недопустимое имя")
-        val target = if (op == "rename") source.substringBeforeLast('/') + "/" + name
-            else destination.trimEnd('/') + "/" + source.substringAfterLast('/')
-        if (!valid(target) || target == source || target.startsWith(source.trimEnd('/') + "/"))
-            return JSONObject().put("ok", false).put("message", "Недопустимый путь назначения")
-        val s = source.replace("'", "'\\''")
-        val d = target.replace("'", "'\\''")
-        val command = if (op == "copy")
-            "[ ! -L '$s' ] && [ -e '$s' ] && [ ! -e '$d' ] && cp -a -- '$s' '$d'"
-        else
-            "[ ! -L '$s' ] && [ -e '$s' ] && [ ! -e '$d' ] && mv -- '$s' '$d'"
-        val ok = runRootShellCapture(command, 1024) != null
-        return JSONObject().put("ok", ok).put("message", if (ok) "Готово" else "Операция не выполнена: проверь путь и права")
+        if (op in setOf("move", "copy") && !valid(destination))
+            return JSONObject().put("ok", false).put("message", "Недопустимая папка назначения")
+
+        val script = when (op) {
+            "delete" -> guardedScript(
+                "[ ! -L '$sourceQuoted' ] && [ -e '$sourceQuoted' ] && " +
+                    "rm -rf -- \"\$parent/\$(basename -- '$sourceQuoted')\""
+            )
+            "rename" -> {
+                val newName = quote(name)
+                guardedScript(
+                    "[ ! -L '$sourceQuoted' ] && [ -e '$sourceQuoted' ] && " +
+                        "[ ! -e \"\$parent/$newName\" ] && " +
+                        "mv -- \"\$parent/\$(basename -- '$sourceQuoted')\" \"\$parent/$newName\""
+                )
+            }
+            "move", "copy" -> {
+                val destinationQuoted = quote(destination)
+                "root=\$(readlink -f -- '$rootQuoted') || exit 20; " +
+                    "sourceParent=\$(readlink -f -- \"\$(dirname -- '$sourceQuoted')\") || exit 21; " +
+                    "destDir=\$(readlink -f -- '$destinationQuoted') || exit 22; " +
+                    "case \"\$sourceParent/\" in \"\$root/\"*) ;; *) exit 23;; esac; " +
+                    "case \"\$destDir/\" in \"\$root/\"*) ;; *) exit 24;; esac; " +
+                    "[ -d \"\$destDir\" ] && [ ! -L '$sourceQuoted' ] && [ -e '$sourceQuoted' ] || exit 25; " +
+                    "target=\"\$destDir/\$(basename -- '$sourceQuoted')\"; [ ! -e \"\$target\" ] || exit 26; " +
+                    if (op == "copy") "cp -a -- '$sourceQuoted' \"\$target\"" else "mv -- '$sourceQuoted' \"\$target\""
+            }
+            else -> return JSONObject().put("ok", false).put("message", "Неизвестная операция")
+        }
+        val ok = runRootShellCapture(script, 1024) != null
+        val message = when {
+            ok && op == "delete" -> "Удалено"
+            ok && op == "rename" -> "Переименовано"
+            ok && op == "move" -> "Перемещено"
+            ok && op == "copy" -> "Скопировано"
+            else -> "Операция не выполнена: проверь путь, назначение и права"
+        }
+        return JSONObject().put("ok", ok).put("message", message)
     }
 
     private fun runRootShellCapture(command: String, maxBytes: Int): String? {
