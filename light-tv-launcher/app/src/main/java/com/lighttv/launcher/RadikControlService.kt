@@ -2038,7 +2038,7 @@ function selectTab(name){
   document.getElementById('tab-'+tab).classList.toggle('active',tab===name);
  });
  if(name==='apps')loadApps();
- if(name==='files')loadFiles(document.getElementById('files-path').value||'/storage/emulated/0');
+ if(name==='files')loadFiles(currentFilesPath);
 }
 tabNames.forEach(name=>document.getElementById('tab-'+name).addEventListener('click',()=>selectTab(name)));
 
