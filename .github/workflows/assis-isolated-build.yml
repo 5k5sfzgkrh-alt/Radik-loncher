@@ -53,6 +53,15 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: gradle --no-daemon :assistant-core:test :app:lintRelease :app:assembleRelease
+      - name: Verify APK alignment, package metadata and signature
+        working-directory: light-tv-launcher
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          "$BUILD_TOOLS/zipalign" -c -v 4 "$APK"
+          "$BUILD_TOOLS/aapt" dump badging "$APK" | head -n 1
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
       - name: Upload signed release APK
         uses: actions/upload-artifact@v4
         with:
