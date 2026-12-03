@@ -1083,11 +1083,11 @@ class RadikControlService : Service() {
             )
             val found = linkedMapOf<String, JSONObject>()
             intents.forEach { query ->
-                packageManager.queryIntentActivities(query, android.content.pm.PackageManager.MATCH_ALL).forEach { info ->
+                packageManager.queryIntentActivities(query, android.content.pm.PackageManager.MATCH_ALL).forEach activityLoop@{ info ->
                     val activity = info.activityInfo
                     val pkg = activity.packageName
                     if (pkg == packageName || !activity.enabled || !activity.exported ||
-                        !activity.applicationInfo.enabled || found.containsKey(pkg)) return@forEach
+                        !activity.applicationInfo.enabled || found.containsKey(pkg)) return@activityLoop
                     val label = try { info.loadLabel(packageManager).toString() } catch (_: Exception) { pkg }
                     val system = (activity.applicationInfo.flags and
                         (android.content.pm.ApplicationInfo.FLAG_SYSTEM or android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0
