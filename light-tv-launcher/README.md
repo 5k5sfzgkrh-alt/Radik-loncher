@@ -37,3 +37,8 @@ The browser does not write, delete, rename, remount or flash partitions. The lau
 AOSP emulator checks validate Android UI/build behaviour only. They do not prove compatibility or performance on the physical HiSilicon TV. Root operations, pointer injection, AirPlay playback, Wi-Fi stability and memory use require a separate test on the television.
 
 Debug APKs may be signed with a different key on each runner. Check signing compatibility before updating an installed build. Keep the existing launcher and a rollback route until the new APK is verified on the TV.
+
+
+### Safari file manager
+
+The Safari remote includes a touch-friendly file browser with per-item actions and multi-selection. Batch delete, copy, and move are limited to shared user storage; system directories remain read-only. The remote also exposes Assis as a dedicated Safari tab.
