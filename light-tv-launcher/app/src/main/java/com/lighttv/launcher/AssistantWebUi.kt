@@ -52,7 +52,7 @@ button:disabled{opacity:.5}
 .tools button{min-height:30px;padding:4px 8px;font-size:10px;background:transparent;color:#9eb3c1;border:1px solid #385064}
 #hint{font-size:11px;color:#9eb3c1;min-height:16px;padding:0 3px}
 @media(min-width:560px){body{padding-left:22px;padding-right:22px}.msg{font-size:15px}}
-</style>
+@media(min-width:800px){body{max-width:1120px;padding:24px 34px}header{padding:10px 4px 20px}h1{font-size:30px}.sub{font-size:15px}.logo{width:56px;height:56px;font-size:27px}.intro{padding:20px}.intro p{font-size:17px}main{min-height:calc(100dvh - 110px)}.msg{font-size:20px;max-width:82%;padding:15px 19px}.pending{padding:18px}.pending strong{font-size:20px}.pending p{font-size:16px}.composer{padding-top:16px}#message{font-size:22px;min-height:60px}button{font-size:18px;min-height:58px}.tools{font-size:13px}.tools button{font-size:13px;min-height:38px}#hint{font-size:14px}}\n</style>
 </head>
 <body>
 <header>
@@ -142,6 +142,7 @@ button:disabled{opacity:.5}
  document.getElementById('cancel').addEventListener('click',()=>{pendingId=null;pending.hidden=true;hint.textContent='Действие отменено';});
  document.getElementById('clear').addEventListener('click',()=>{history=[];persist();chat.replaceChildren();pendingId=null;pending.hidden=true;addMessage('assistant','История очищена. Чем помочь?');});
  document.getElementById('mic').addEventListener('click',()=>{
+  if(window.AssistBridge&&window.AssistBridge.startVoiceRecognition){window.AssistBridge.startVoiceRecognition();return;}
   const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!Recognition){hint.textContent='В Safari iPhone используй микрофон диктовки на клавиатуре.';input.focus();return;}
   try{
@@ -153,6 +154,8 @@ button:disabled{opacity:.5}
    recognition.start();
   }catch(e){hint.textContent='Голосовой ввод недоступен. Используй диктовку клавиатуры.';input.focus();}
  });
+ window.assistVoiceResult=function(spoken){if(spoken){input.value=spoken;sendMessage();}};
+ window.assistVoiceUnavailable=function(){hint.textContent='Распознавание речи на ТВ недоступно. Используй диктовку iPhone.';};
  renderHistory();
  if(!history.length)addMessage('assistant','Привет! Я Асист. Помогу подобрать фильмы, найти информацию и управлять телевизором. Например: «Посоветуй фантастику», «Найди фильм с Томом Крузом», «Открой YouTube», «Перемотай назад на 30 секунд».');
  fetch('/health?k='+encodeURIComponent(token),{cache:'no-store'}).then(r=>{document.getElementById('connection').textContent=r.ok?'Телевизор на связи':'Нет связи';}).catch(()=>{document.getElementById('connection').textContent='Нет связи';});
