@@ -1,13 +1,16 @@
-# Radik Smart Assistant — isolated development branch
+# Асист для Radik — отдельная ветка разработки
 
-## Goal and product behavior
+## Назначение и поведение
 
-The assistant is being developed on `radik-smart-assistant-module`, separately from the production launcher. Its interaction model is based on the user's established usage patterns:
+Асист — простой русскоязычный помощник телевизора: подбор и поиск фильмов/сериалов, управление воспроизведением и доступными функциями ТВ. Не добавлять календарь, отдельные роли, сложные панели и фоновые тяжёлые службы.
+
+Асист разрабатывается on `radik-smart-assistant-module`, separately from the production launcher. Its interaction model is based on the user's established usage patterns:
 
 - Russian natural-language requests, short follow-ups and voice dictation from iPhone Safari.
 - TV control: launch installed apps, navigation, playback, volume, mute, sleep/wake and media seeking.
 - Practical technical help: troubleshooting Android TV, firmware and build checks, setup instructions.
-- Web lookup for current information such as weather and technical topics.
+- Поиск фильмов и сериалов по жанру, актёрам, названию и другим критериям; открытие актуальных результатов на iPhone в Safari.
+- Поиск другой актуальной информации через веб.
 - A conversational history that can be continued without repeating the immediate context.
 - Safe-by-default behavior: show the proposed action and require a separate confirmation before executing it.
 - No calendar feature; the user explicitly said it is not needed.
@@ -21,11 +24,11 @@ The assistant is being developed on `radik-smart-assistant-module`, separately f
 
 Recognized categories include Home/Back, playback, next/previous, volume, mute, power, app launch, seek and web search. The parser includes colloquial variants such as «сделай потише», «выключи ТВ», «включи ютуб», «проверь погоду» and defaults a bare weather request to Krasnodar based on the TV weather context. Every matched intent requires confirmation by default.
 
-### Safari chat interface
+### Интерфейс Асиста в Safari
 
 The Android control service serves a separate same-origin page at `/assistant?k=<pairing-token>`. The existing remote page has a link to open it. The page includes:
 
-- Russian chat UI with voice recognition where Safari supports it.
+- Интерфейс с названием «Асист», русским диалогом и голосовым вводом там, где Safari его поддерживает.
 - iPhone keyboard dictation fallback when browser speech recognition is unavailable.
 - Conversation history saved locally in that Safari browser (up to 60 messages).
 - A visible confirmation card before an action is sent to the TV.
@@ -42,7 +45,7 @@ The client cannot submit a package name or shell command for direct execution. P
 
 ## Current limitations — do not overstate capabilities
 
-This is not yet a full ChatGPT-like reasoning assistant or an LLM. It does not generate free-form answers or summarize search results. A WebSearch intent opens Google results in Safari after confirmation; a search-answer/summarization layer is still future work.
+This is not yet a full ChatGPT-like reasoning assistant or an LLM. It does not generate free-form answers or summarize search results. Запросы о фильмах и сериалах, а также WebSearch открывают поисковые результаты Google в Safari на iPhone после подтверждения. Это пока именно веб-поиск, а не готовая подборка карточек фильмов: извлечение результатов, рейтингов, описаний и персональная рекомендация с объяснением ещё не реализованы.
 
 Exact seeking is not guaranteed. The current TV adapter sends one standard media seek key and explicitly tells the user that the duration is controlled by the active player. Reliable seek-to-time requires a player-specific API or verified accessibility/remote protocol.
 
@@ -57,6 +60,15 @@ The integration workflow runs:
     gradle --no-daemon :assistant-core:test :app:assembleDebug
 
 It uploads a debug APK as a CI artifact for isolated testing. The debug variant has application ID `com.radik.launcher.tv.assistantdev` and uses port `8766`, so it can be installed beside production Radik without replacing it or occupying the production remote's port `8765`. This is not a signed production release.
+
+## Принципы реализации
+
+- Название в интерфейсе — только «Асист».
+- iPhone/Safari выполняет голосовой и текстовый диалог и показывает результаты поиска.
+- Телевизор выполняет только типизированные разрешённые команды.
+- Не обещать точную перемотку, пробуждение, Bluetooth/Wi-Fi или системные настройки, пока конкретная функция не проверена на этом ТВ.
+- Команды ТВ остаются с подтверждением; произвольные shell-команды не принимаются.
+- Тяжёлая языковая модель на телевизоре не запускается.
 
 ## Next stages
 
