@@ -50,6 +50,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":assistant-core"))
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("com.google.zxing:core:3.5.3")
 }
