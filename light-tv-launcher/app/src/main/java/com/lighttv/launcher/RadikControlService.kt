@@ -329,6 +329,12 @@ class RadikControlService : Service() {
                 respond(client, if (result.optBoolean("ok")) 200 else 400, "application/json; charset=utf-8", result.toString())
                 return
             }
+            if (method == "POST" && path == "/files/upload") {
+                val payload = readJsonBody(reader, headers, 96_000)
+                val result = if (payload != null) uploadFileChunk(payload) else JSONObject().put("ok", false).put("message", "Некорректный блок файла")
+                respond(client, if (result.optBoolean("ok")) 200 else 400, "application/json; charset=utf-8", result.toString())
+                return
+            }
             if (method == "GET" && path == "/screen") {
                 val png = captureScreen()
                 if (png != null) respondBytes(client, 200, "image/png", png)
@@ -366,24 +372,7 @@ class RadikControlService : Service() {
                 respond(client, if (ok) 200 else 400, "application/json; charset=utf-8", result.toString())
                 return
             }
-            if (method == "POST" && path == "/apk/download") {
-                val contentType = headers["content-type"] ?: ""
-                val length = (headers["content-length"] ?: "-1").toIntOrNull() ?: -1
-                if (!contentType.startsWith("application/json", true) || length !in 2..8192) {
-                    respond(client, 400, "application/json; charset=utf-8", """{"ok":false,"message":"Некорректный запрос"}""")
-                    return
-                }
-                val body = readHttpBody(reader, length, 8192)
-                val payload = try { JSONObject(body ?: "") } catch (_: Exception) { JSONObject() }
-                val result = ApkTransferManager.download(this, payload.optString("url"), payload.optString("sha256"))
-                respond(client, if (result.optBoolean("ok")) 200 else 400, "application/json; charset=utf-8", result.toString())
-                return
-            }
-            if (method == "POST" && path == "/apk/install") {
-                val message = ApkTransferManager.requestInstall(this)
-                respond(client, 200, "application/json; charset=utf-8", JSONObject().put("ok", true).put("message", message).toString())
-                return
-            }
+
             if (method == "POST" && path == "/cmd") {
                 val length = (headers["content-length"] ?: "0").toIntOrNull()?.coerceIn(0, 4096) ?: 0
                 val body = readHttpBody(reader, length, 8192)
@@ -1437,6 +1426,60 @@ class RadikControlService : Service() {
         return JSONObject().put("ok", true).put("path", canonicalPath).put("parent", parent).put("entries", entries)
     }
 
+    /** Accepts sequential Base64 chunks from Safari and writes only inside shared user storage. */
+    private fun uploadFileChunk(payload: JSONObject): JSONObject {
+        val storageRoot = "/storage/emulated/0"
+        val directory = payload.optString("path")
+        val name = payload.optString("name")
+        val uploadId = payload.optString("uploadId")
+        val offset = payload.optLong("offset", -1L)
+        val totalBytes = payload.optLong("totalBytes", -1L)
+        val encoded = payload.optString("data")
+        val isFinal = payload.optBoolean("final")
+        if (directory.length !in (storageRoot.length + 1)..512 || !directory.startsWith(storageRoot + "/") ||
+            directory.split("/").drop(1).any { it == ".." || it.isEmpty() } || directory.any { it.isISOControl() }) {
+            return JSONObject().put("ok", false).put("message", "Загрузка разрешена только во внутреннюю память")
+        }
+        if (name.isBlank() || name.length > 120 || name == "." || name == ".." ||
+            name.any { it == '/' || it == '\\' || it.isISOControl() }) {
+            return JSONObject().put("ok", false).put("message", "Недопустимое имя файла")
+        }
+        if (!uploadId.matches(Regex("[A-Za-z0-9_-]{16,64}")) || offset < 0L || totalBytes !in 1L..104857600L ||
+            offset >= totalBytes || encoded.length !in 4..90_000 || !encoded.matches(Regex("[A-Za-z0-9+/]*={0,2}"))) {
+            return JSONObject().put("ok", false).put("message", "Некорректные данные загрузки")
+        }
+        val bytes = try { Base64.decode(encoded, Base64.DEFAULT) } catch (_: Exception) {
+            return JSONObject().put("ok", false).put("message", "Повреждённый блок файла")
+        }
+        if (bytes.isEmpty() || bytes.size > 65_536 || offset + bytes.size > totalBytes ||
+            isFinal != (offset + bytes.size == totalBytes)) {
+            return JSONObject().put("ok", false).put("message", "Неверный размер блока")
+        }
+        fun quote(value: String) = value.replace("'", "'\\''")
+        val root = quote(storageRoot)
+        val dir = quote(directory)
+        val targetName = quote(name)
+        val tempName = ".radik-upload-$uploadId.part"
+        val data = encoded
+        val expectedSize = offset + bytes.size
+        val initialize = if (offset == 0L) "[ ! -e \"\$tmp\" ] || exit 27; : > \"\$tmp\"; " else "[ -f \"\$tmp\" ] || exit 28; "
+        val finish = if (isFinal) "[ \"\$actual\" = '$totalBytes' ] || exit 32; mv -- \"\$tmp\" \"\$target\"" else "[ \"\$actual\" -lt '$totalBytes' ]"
+        val script = "root=\$(readlink -f -- '$root') || exit 20; " +
+            "dir=\$(readlink -f -- '$dir') || exit 21; " +
+            "case \"\$dir/\" in \"\$root/\"*) ;; *) exit 22;; esac; " +
+            "[ -d \"\$dir\" ] || exit 23; " +
+            "tmp=\"\$dir/$tempName\"; target=\"\$dir/$targetName\"; " +
+            "[ ! -L \"\$tmp\" ] && [ ! -e \"\$target\" ] || exit 24; " +
+            "current=\$(stat -c '%s' \"\$tmp\" 2>/dev/null || echo 0); " +
+            "[ \"\$current\" = '$offset' ] || exit 26; " +
+            initialize +
+            "printf '%s' '$data' | base64 -d >> \"\$tmp\" || exit 29; " +
+            "actual=\$(stat -c '%s' \"\$tmp\") || exit 30; " +
+            "[ \"\$actual\" = '$expectedSize' ] || exit 31; " + finish
+        val ok = runRootShellCapture(script, 1024) != null
+        return JSONObject().put("ok", ok).put("complete", ok && isFinal)
+            .put("received", expectedSize).put("message", if (ok && isFinal) "Файл добавлен: $name" else if (ok) "Блок принят" else "Не удалось сохранить файл. Проверьте папку и свободное место")
+    }
     /**
      * Mutations are intentionally restricted to user shared storage. System/vendor,
      * app-private and mount roots remain browse/download-only from Safari.
@@ -1731,11 +1774,11 @@ class RadikControlService : Service() {
 .screen-panel{margin:10px 0 16px;padding:10px;background:#172633;border:1px solid #40596b;border-radius:7px}
 button{border:0;border-radius:5px;background:#0078d7;color:#fff;font-size:15px;min-height:52px;padding:10px 12px;touch-action:manipulation}
 button:active{filter:brightness(1.2);transform:scale(.98)}
-.tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:8px 0 14px}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0 14px}
 .tabs .tab{background:#263b4b;min-height:44px;padding:6px 3px;font-size:12px;font-weight:600}
 .tabs .tab.active{background:#087f70}
 .tabs a.tab{display:flex;align-items:center;justify-content:center;text-decoration:none;color:#fff}
-#apk-panel,#apps-panel,#files-panel{display:none}\n.manage-card{background:#172633;border:1px solid #40596b;border-radius:7px;padding:12px;margin:10px 0}\n.manage-card input{width:100%;min-height:46px;border:1px solid #526a7a;border-radius:5px;background:#0c151d;color:#fff;padding:10px;font-size:14px}\n.manage-list{display:grid;gap:7px;margin-top:10px}\n.manage-row{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#0c151d;border:1px solid #304858;border-radius:5px;padding:9px;min-height:52px}\n.manage-row .meta{min-width:0;overflow-wrap:anywhere;font-size:13px}\n.manage-row small{display:block;color:#9fb4c4;font-size:10px;margin-top:3px}\n.manage-row button{min-height:40px;padding:7px 10px;font-size:12px;flex-shrink:0}
+#apps-panel,#files-panel{display:none}\n.manage-card{background:#172633;border:1px solid #40596b;border-radius:7px;padding:12px;margin:10px 0}\n.manage-card input{width:100%;min-height:46px;border:1px solid #526a7a;border-radius:5px;background:#0c151d;color:#fff;padding:10px;font-size:14px}\n.manage-list{display:grid;gap:7px;margin-top:10px}\n.manage-row{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#0c151d;border:1px solid #304858;border-radius:5px;padding:9px;min-height:52px}\n.manage-row .meta{min-width:0;overflow-wrap:anywhere;font-size:13px}\n.manage-row small{display:block;color:#9fb4c4;font-size:10px;margin-top:3px}\n.manage-row button{min-height:40px;padding:7px 10px;font-size:12px;flex-shrink:0}
 .apps-switch{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:12px 0 8px}
 .apps-switch button{min-height:44px;background:#263b4b}
 .apps-switch button.active{background:#087f70}
@@ -1830,7 +1873,7 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <div class="status" id="s">● <a href="/assistant?k=$token" style="color:#66d7e8">Ассист</a></div>
 <input class="haptic-switch" id="haptic-switch" type="checkbox" switch aria-hidden="true" tabindex="-1">
 <label class="haptic-label" id="haptic-label" for="haptic-switch" aria-hidden="true"></label>
-<div class="tabs"><button type="button" class="tab active" id="tab-remote">Пульт</button><button type="button" class="tab" id="tab-apps">Приложения</button><button type="button" class="tab" id="tab-files">Файлы</button><button type="button" class="tab" id="tab-apk">APK</button><a class="tab" href="/assistant?k=$token">Ассист</a></div>
+<div class="tabs"><button type="button" class="tab active" id="tab-remote">Пульт</button><button type="button" class="tab" id="tab-apps">Приложения</button><button type="button" class="tab" id="tab-files">Файлы</button><a class="tab" href="/assistant?k=$token">Ассист</a></div>
 <section id="remote-panel">
 <section class="screen-panel">
 <button id="screen-toggle" class="off" type="button">Показать экран ТВ</button>
@@ -1900,8 +1943,11 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <div class="files-toolbar">
 <button id="files-up" type="button">↑ Назад</button>
 <button id="files-mkdir" class="primary" type="button">＋ Папка</button>
+<button id="files-add" type="button">＋ Добавить файлы</button>
 <button id="files-select-all" type="button">Выбрать всё</button>
+<input id="files-upload-input" type="file" multiple hidden>
 </div>
+<div id="files-upload-status" class="apk-note" role="status"></div>
 <div id="files-selection" class="files-selection">
 <strong id="files-selected-count">Выбрано: 0</strong>
 <button id="files-bulk-move" type="button">Переместить</button>
@@ -1922,20 +1968,6 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 </div>
 </div>
 </div>
-<section id="apk-panel">
-<div class="apk-card">
-<h3>Передача APK на телевизор</h3>
-<p>Вставь прямую HTTPS-ссылку на APK. Телевизор скачает файл сам.</p>
-<label for="apk-url">Ссылка на APK</label>
-<input id="apk-url" type="url" inputmode="url" autocomplete="url" placeholder="https://example.com/app.apk">
-<label for="apk-sha">SHA-256 (необязательно)</label>
-<input id="apk-sha" type="text" autocapitalize="off" spellcheck="false" placeholder="64 символа для проверки">
-<button type="button" id="apk-download">Скачать и проверить</button>
-<div id="apk-result" role="status"></div>
-<button type="button" id="apk-install" hidden>Установить на ТВ</button>
-<p class="apk-note">Перед установкой проверь имя пакета и SHA-256. Android дополнительно покажет системное подтверждение установки.</p>
-</div>
-</section>
 <script>
 const token=new URLSearchParams(location.search).get('k');
 const status=document.getElementById('s');
@@ -2323,7 +2355,7 @@ function sourcePoint(clientX,clientY){
  if(x<0||y<0||x>=nw||y>=nh)return null;
  return {x,y};
 }
-const tabNames=['remote','apps','files','apk'];
+const tabNames=['remote','apps','files'];
 function selectTab(name){
  if(name!=='remote'&&screenTimer!==null)stopScreen();
  tabNames.forEach(tab=>{
@@ -2514,6 +2546,38 @@ async function operateOnFile(payload,refreshPath){
  }catch(error){alert('Не удалось выполнить операцию.');}
 }
 document.getElementById('files-mkdir').addEventListener('click',()=>textEntryDialog('Новая папка','Название папки','',async name=>operateOnFile({op:'mkdir',path:currentFilesPath,name},currentFilesPath)));
+const filesUploadInput=document.getElementById('files-upload-input');
+const filesAddButton=document.getElementById('files-add');
+const filesUploadStatus=document.getElementById('files-upload-status');
+filesAddButton.addEventListener('click',()=>filesUploadInput.click());
+filesUploadInput.addEventListener('change',async()=>{
+ const files=Array.from(filesUploadInput.files||[]);
+ if(!files.length)return;
+ filesAddButton.disabled=true;
+ try{
+  for(const file of files){
+   if(file.size===0)throw new Error(file.name+': пустой файл');
+   if(file.size>100*1024*1024)throw new Error(file.name+': размер больше 100 МБ');
+   const bytesPerChunk=32*1024;
+   const random=new Uint8Array(16);crypto.getRandomValues(random);
+   const uploadId=Array.from(random,b=>b.toString(16).padStart(2,'0')).join('');
+   let offset=0;
+   while(offset<file.size){
+    const part=new Uint8Array(await file.slice(offset,Math.min(offset+bytesPerChunk,file.size)).arrayBuffer());
+    let binary='';for(let i=0;i<part.length;i++)binary+=String.fromCharCode(part[i]);
+    const data=btoa(binary),nextOffset=offset+part.length;
+    filesUploadStatus.textContent='Отправляю '+file.name+' · '+Math.round(nextOffset/file.size*100)+'%';
+    const response=await fetch('/files/upload?k='+encodeURIComponent(token),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:currentFilesPath,name:file.name,uploadId,offset,totalBytes:file.size,data,final:nextOffset===file.size})});
+    const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.message||'Ошибка загрузки '+file.name);
+    offset=nextOffset;
+   }
+   filesUploadStatus.textContent='Добавлен файл: '+file.name;
+  }
+  await loadFiles(currentFilesPath);
+ }catch(error){filesUploadStatus.textContent=error.message||'Не удалось загрузить файл';}
+ finally{filesAddButton.disabled=false;filesUploadInput.value='';}
+});
+
 document.getElementById('files-up').addEventListener('click',()=>{const path=currentFilesPath;loadFiles(path==='/'?'/':path.substring(0,path.lastIndexOf('/'))||'/');});
 document.getElementById('files-select-all').addEventListener('click',()=>{
  const checks=Array.from(document.querySelectorAll('#files-list .file-check'));
@@ -2526,41 +2590,6 @@ document.getElementById('files-clear-selection').addEventListener('click',()=>{
 document.getElementById('files-bulk-delete').addEventListener('click',()=>runBulk('delete'));
 document.getElementById('files-bulk-copy').addEventListener('click',()=>runBulk('copy'));
 document.getElementById('files-bulk-move').addEventListener('click',()=>runBulk('move'));
-const apkUrl=document.getElementById('apk-url');
-const apkSha=document.getElementById('apk-sha');
-const apkResult=document.getElementById('apk-result');
-const apkDownload=document.getElementById('apk-download');
-const apkInstall=document.getElementById('apk-install');
-apkDownload.addEventListener('click',async()=>{
- const url=apkUrl.value.trim();
- if(!url){apkResult.textContent='Вставь ссылку на APK.';return;}
- let normalizedUrl;
- try{normalizedUrl=new URL(url).href;}catch(e){apkResult.textContent='Некорректная ссылка.';return;}
- apkDownload.disabled=true;apkInstall.hidden=true;apkResult.textContent='Телевизор скачивает и проверяет APK…';
- try{
-  const response=await fetch('/apk/download?k='+encodeURIComponent(token),{
-   method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({url:normalizedUrl,sha256:apkSha.value.trim()})
-  });
-  const result=await response.json();
-  if(!result.ok){apkResult.textContent='Отклонено: '+(result.message||'ошибка загрузки');return;}
-  const size=(result.size/1024/1024).toFixed(2)+' МБ';
-  apkResult.textContent='Файл: '+result.file+'\nРазмер: '+size+'\nПакет: '+result.packageName+'\nSHA-256: '+result.sha256+'\nСертификат: '+result.signerSha256+'\n'+result.message;
-  apkInstall.hidden=!result.installAllowed;
-  if(!result.installAllowed)apkResult.textContent+='\nУстановка поверх установленного приложения заблокирована из-за несовпадения подписи.';
- }catch(error){apkResult.textContent='Ошибка связи с телевизором.';}
- finally{apkDownload.disabled=false;}
-});
-apkInstall.addEventListener('click',async()=>{
- apkInstall.disabled=true;apkResult.textContent+='\nОткрываю системный установщик…';
- try{
-  const response=await fetch('/apk/install?k='+encodeURIComponent(token),{method:'POST'});
-  const result=await response.json();
-  apkResult.textContent+='\n'+(result.message||'Запрос передан телевизору.');
- }catch(error){apkResult.textContent+='\nНе удалось связаться с телевизором.';}
- finally{apkInstall.disabled=false;}
-});
-
 let healthTimer=null,healthBusy=false;
 async function checkConnection(){
  if(healthBusy||document.visibilityState==='hidden')return;
