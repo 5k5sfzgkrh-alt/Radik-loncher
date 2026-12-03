@@ -1,40 +1,69 @@
-# Radik Smart Assistant — isolated core module
+# Radik Smart Assistant — isolated development branch
 
-## Purpose
+## Goal and product behavior
 
-This branch builds the assistant's offline intent engine separately from the Radik launcher. The module is a plain Kotlin/JVM library: it has no Android dependency, no network client, no shell execution, and no direct TV control.
+The assistant is being developed on `radik-smart-assistant-module`, separately from the production launcher. Its interaction model is based on the user's established usage patterns:
 
-## Current implementation
+- Russian natural-language requests, short follow-ups and voice dictation from iPhone Safari.
+- TV control: launch installed apps, navigation, playback, volume, mute, sleep/wake and media seeking.
+- Practical technical help: troubleshooting Android TV, firmware and build checks, setup instructions.
+- Web lookup for current information such as weather and technical topics.
+- A conversational history that can be continued without repeating the immediate context.
+- Safe-by-default behavior: show the proposed action and require a separate confirmation before executing it.
+- No calendar feature; the user explicitly said it is not needed.
+- Keep the 1 GB Android TV lightweight: do not run a language model on the TV.
 
-- Russian text normalization (case, ё/е, punctuation and whitespace).
-- Allow-listed intents for Home/Back, playback, volume, mute, power, app launch, seek and web search.
-- Explicit volume bounds and clarification for invalid values.
-- Typed seek requests retain the requested duration; they are not silently converted to an arbitrary number of media-key presses.
-- Unknown or command-like shell text is rejected as unrecognized.
-- Every matched intent requires confirmation by default.
+## Implemented in this branch
 
-## Important limits
+### Platform-neutral command core
 
-This is a deterministic command parser, not ChatGPT and not a local large language model. It does not answer arbitrary questions, reason freely, or browse the web. A later Safari client may open a search engine for a WebSearch intent, but that is not implemented in this core module.
+`assistant-core` is a Kotlin/JVM module without Android dependencies. It normalizes Russian text and maps a limited allow-list of phrases to typed intents. It does not execute shell commands or perform TV actions.
 
-Exact seek intents are recognized, but the current Radik remote only exposes Android media-key events. Exact seeking needs a supported player-specific API or verified accessibility/remote protocol. Until that exists, the host must report that exact seeking is unavailable rather than pretend a key press equals the requested time.
+Recognized categories include Home/Back, playback, next/previous, volume, mute, power, app launch, seek and web search. The parser includes colloquial variants such as «сделай потише», «выключи ТВ», «включи ютуб», «проверь погоду» and defaults a bare weather request to Krasnodar based on the TV weather context. Every matched intent requires confirmation by default.
 
-App names must be resolved against the TV's installed-app allowlist by the host. This module does not accept package names from speech as executable identifiers.
+### Safari chat interface
 
-## Build and tests
+The Android control service serves a separate same-origin page at `/assistant?k=<pairing-token>`. The existing remote page has a link to open it. The page includes:
 
-From light-tv-launcher/:
+- Russian chat UI with voice recognition where Safari supports it.
+- iPhone keyboard dictation fallback when browser speech recognition is unavailable.
+- Conversation history saved locally in that Safari browser (up to 60 messages).
+- A visible confirmation card before an action is sent to the TV.
+- Connection status and a clear-history action.
 
-    gradle --no-daemon :assistant-core:test :assistant-core:check
+### TV command adapter
 
-GitHub Actions runs this module independently in the radik-smart-assistant-module branch. The Android app does not depend on this module yet; integration is intentionally deferred until the module build and behavior are reviewed and approved.
+The app depends on `:assistant-core`. The control service provides two token-protected endpoints:
 
-## Integration gate
+- `POST /assistant/prepare`: parse text, resolve app names only against the TV's installed-app list, and create a one-minute pending command.
+- `POST /assistant/execute`: consume the pending command once and execute only the server-stored typed intent.
 
-1. Confirm all unit tests pass.
-2. Review intent coverage and ambiguous phrases.
-3. Add a host-side adapter that maps only known intent types to existing protected Radik endpoints.
-4. Keep confirmation before actions that change TV state.
-5. Reject exact seek if no verified player control is available.
-6. Test Safari speech/dictation fallback and the TV's actual response.
-7. Only then add the dependency to the app and build a signed APK.
+The client cannot submit a package name or shell command for direct execution. Pending commands expire and are single-use. The adapter uses existing Radik launch, key, volume and mute methods.
+
+## Current limitations — do not overstate capabilities
+
+This is not yet a full ChatGPT-like reasoning assistant or an LLM. It does not generate free-form answers or summarize search results. A WebSearch intent opens Google results in Safari after confirmation; a search-answer/summarization layer is still future work.
+
+Exact seeking is not guaranteed. The current TV adapter sends one standard media seek key and explicitly tells the user that the duration is controlled by the active player. Reliable seek-to-time requires a player-specific API or verified accessibility/remote protocol.
+
+iOS Safari may not expose Web Speech Recognition. The interface falls back to the iPhone keyboard's microphone/dictation. Actual microphone behavior must be checked on the user's iPhone.
+
+The TV has not yet been physically tested with this branch. A successful CI build is not proof of correct operation on the target television.
+
+## Verification
+
+The integration workflow runs:
+
+    gradle --no-daemon :assistant-core:test :app:assembleDebug
+
+It uploads a debug APK as a CI artifact for isolated testing. This is not a signed production release and is not intended to replace the installed Radik APK.
+
+## Next stages
+
+1. Pass unit tests and Android integration compilation.
+2. Review and fix compile/test findings.
+3. Test the debug APK on the target TV and open the assistant page from the paired Safari remote.
+4. Verify launch, volume, mute, Home/Back, sleep/wake and seek behavior with explicit confirmation.
+5. Add a real web-search retrieval and answer layer, with sources and clear separation between facts and assumptions.
+6. Add safe conversational context handling and controlled memory settings.
+7. Only after user review, decide whether to merge/integrate into the production Radik branch.
