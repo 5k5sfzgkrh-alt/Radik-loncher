@@ -70,7 +70,7 @@ jobs:
           cp "$APK" dist/Radik-0.3.5-Soft-Standby.apk
           cp /tmp/radik-badging.txt dist/RADIK-APK-METADATA.txt
           cp /tmp/radik-certificate.txt dist/RADIK-SIGNING-CERTIFICATE.txt
-          sha256sum dist/Radik-0.3.4-Power.apk > dist/SHA256SUMS.txt
+          sha256sum dist/Radik-0.3.5-Soft-Standby.apk > dist/SHA256SUMS.txt
           cat > dist/INSTALL.txt <<'EOF'
           Radik 0.3.5 Soft Standby
           Package: com.radik.launcher.tv
@@ -96,7 +96,7 @@ jobs:
           body: |
             Stable Release candidate from assis-integration-0.3.
             Uses a black, non-touchable overlay for soft standby. It does not send KEYCODE_SLEEP, so Android, Wi-Fi and the Safari control service remain awake.
-            Package: com.radik.launcher.tv. Version code: 12.
+            Package: com.radik.launcher.tv. Version code: 13.
             The signing certificate fingerprint is included in RADIK-SIGNING-CERTIFICATE.txt.
             Verify it matches the currently installed Radik before installing the update.
             The screen is dimmed to black while FLAG_KEEP_SCREEN_ON prevents vendor deep standby. Verify overlay permission and Safari wake behavior on the target TV.
