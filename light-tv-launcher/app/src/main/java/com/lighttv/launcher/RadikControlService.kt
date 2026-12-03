@@ -7,6 +7,7 @@ import android.media.AudioAttributes
 import android.media.AudioPlaybackConfiguration
 import android.content.pm.PackageManager
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
@@ -51,6 +52,7 @@ class RadikControlService : Service() {
     @Volatile private var pendingAssistantSpeech: String? = null
     @Volatile private var assistantTtsEnginePackage: String = ""
     @Volatile private var otherAudioPlaybackActive = true
+    @Volatile private var assistantSpeechInProgress = false
     private var assistantTtsEngineCandidates: List<String> = emptyList()
     private var assistantTtsEngineAttempt = 0
     private var audioPlaybackMonitorRegistered = false
@@ -61,6 +63,7 @@ class RadikControlService : Service() {
             if (busy) {
                 mainHandler.post {
                     // Never let an assistant utterance overlap audio that started afterwards.
+                    assistantSpeechInProgress = false
                     try { assistantTts?.stop() } catch (_: Exception) { }
                     pendingAssistantSpeech = null
                 }
@@ -1025,14 +1028,12 @@ class RadikControlService : Service() {
 
     private fun hasOtherActivePlayback(configs: List<AudioPlaybackConfiguration>): Boolean {
         return try {
-            val ownSession = try { assistantTts?.audioSessionId ?: -1 } catch (_: Exception) { -1 }
+            val ownSpeechActive = assistantSpeechInProgress
+            // getActivePlaybackConfigurations() contains active players only. The public
+            // AudioPlaybackConfiguration API exposes attributes, not player/session state.
             configs.any { config ->
-                if (!config.isActive) return@any false
                 val usage = config.audioAttributes.usage
-                val isOurAssistantStream =
-                    (ownSession > 0 && config.audioSessionId == ownSession) ||
-                    (ownSession <= 0 && usage == AudioAttributes.USAGE_ASSISTANT)
-                !isOurAssistantStream
+                !(ownSpeechActive && usage == AudioAttributes.USAGE_ASSISTANT)
             }
         } catch (_: Exception) {
             true
@@ -1107,6 +1108,17 @@ class RadikControlService : Service() {
                         if (preferredVoice != null) tts.voice = preferredVoice
                         tts.setPitch(0.88f)
                         tts.setSpeechRate(1.04f)
+                        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                            override fun onStart(utteranceId: String?) {
+                                assistantSpeechInProgress = true
+                            }
+                            override fun onDone(utteranceId: String?) {
+                                assistantSpeechInProgress = false
+                            }
+                            override fun onError(utteranceId: String?) {
+                                assistantSpeechInProgress = false
+                            }
+                        })
                         assistantTtsReady = true
                         assistantTtsEnginePackage = enginePackage
                         pendingAssistantSpeech?.let { speakAssistantResponse(it) }
@@ -1156,14 +1168,19 @@ class RadikControlService : Service() {
                     return@post
                 }
                 pendingAssistantSpeech = null
+                assistantSpeechInProgress = true
                 val result = tts.speak(
                     text,
                     TextToSpeech.QUEUE_FLUSH,
                     null,
                     "assis-" + System.currentTimeMillis()
                 )
-                if (result != TextToSpeech.SUCCESS) pendingAssistantSpeech = null
+                if (result != TextToSpeech.SUCCESS) {
+                    assistantSpeechInProgress = false
+                    pendingAssistantSpeech = null
+                }
             } catch (_: Exception) {
+                assistantSpeechInProgress = false
                 pendingAssistantSpeech = null
             }
         }
