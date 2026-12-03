@@ -3,6 +3,9 @@ package com.lighttv.launcher
 import com.radik.assistant.AssistantIntent
 import com.radik.assistant.AssistantIntentParser
 import android.media.AudioManager
+import android.media.AudioAttributes
+import android.media.AudioPlaybackConfiguration
+import android.content.pm.PackageManager
 import android.speech.tts.TextToSpeech
 import java.util.Locale
 import java.net.URLEncoder
@@ -46,6 +49,24 @@ class RadikControlService : Service() {
     @Volatile private var assistantTts: TextToSpeech? = null
     @Volatile private var assistantTtsReady = false
     @Volatile private var pendingAssistantSpeech: String? = null
+    @Volatile private var assistantTtsEnginePackage: String = ""
+    @Volatile private var otherAudioPlaybackActive = true
+    private var assistantTtsEngineCandidates: List<String> = emptyList()
+    private var assistantTtsEngineAttempt = 0
+    private var audioPlaybackMonitorRegistered = false
+    private val assistantAudioPlaybackCallback = object : AudioManager.AudioPlaybackCallback() {
+        override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) {
+            val busy = hasOtherActivePlayback(configs.orEmpty())
+            otherAudioPlaybackActive = busy
+            if (busy) {
+                mainHandler.post {
+                    // Never let an assistant utterance overlap audio that started afterwards.
+                    try { assistantTts?.stop() } catch (_: Exception) { }
+                    pendingAssistantSpeech = null
+                }
+            }
+        }
+    }
     @Volatile private var serverSocket: ServerSocket? = null
     @Volatile private var worker: Thread? = null
     @Volatile private var token: String = ""
@@ -83,6 +104,7 @@ class RadikControlService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        registerAudioPlaybackMonitor()
         initializeAssistantSpeech()
         lastCommandSequence = getSharedPreferences("radik_remote_pairing", MODE_PRIVATE)
             .getLong("last_command_sequence", 0L)
@@ -986,50 +1008,166 @@ class RadikControlService : Service() {
     }
 
 
-    /** Initialize Russian text-to-speech in the persistent TV service, not in the launcher Activity. */
-    private fun initializeAssistantSpeech() {
+    /**
+     * Monitor active output streams. If Android cannot report playback state, fail closed:
+     * Safari still receives the text reply, but the TV remains silent.
+     */
+    private fun registerAudioPlaybackMonitor() {
         try {
-            assistantTts = TextToSpeech(applicationContext) { status ->
-                if (status == TextToSpeech.SUCCESS) {
-                    val tts = assistantTts
-                    val result = tts?.setLanguage(Locale("ru", "RU"))
-                    assistantTtsReady = result != null &&
-                        result != TextToSpeech.LANG_MISSING_DATA &&
-                        result != TextToSpeech.LANG_NOT_SUPPORTED
-                    if (assistantTtsReady && tts != null) {
-                        // Prefer a Russian voice explicitly marked male by the installed TTS engine.
-                        // Android does not expose a universal gender flag, so use voice metadata/name when available.
-                        val russianVoices = tts.voices.orEmpty().filter { it.locale.language == "ru" }
-                        val maleVoice = russianVoices.firstOrNull { voice ->
-                            val metadata = (voice.name + " " + voice.features.orEmpty().joinToString(" "))
-                                .lowercase(Locale.ROOT)
-                            listOf("male", "masculine", "man", "муж").any { marker -> metadata.contains(marker) }
-                        }
-                        if (maleVoice != null) tts.voice = maleVoice
-                        // A slightly lower pitch and lively but clear pace give a warmer masculine delivery.
-                        tts.setPitch(0.88f)
-                        tts.setSpeechRate(1.04f)
-                        pendingAssistantSpeech?.let { speakAssistantResponse(it) }
-                    }
-                }
-            }
+            val manager = getSystemService(AudioManager::class.java) ?: return
+            manager.registerAudioPlaybackCallback(assistantAudioPlaybackCallback, mainHandler)
+            audioPlaybackMonitorRegistered = true
+            otherAudioPlaybackActive = hasOtherActivePlayback(manager.activePlaybackConfigurations)
         } catch (_: Exception) {
-            assistantTtsReady = false
+            otherAudioPlaybackActive = true
         }
     }
 
-    /** Speak concise assistant replies through the TV's active audio output. */
+    private fun hasOtherActivePlayback(configs: List<AudioPlaybackConfiguration>): Boolean {
+        return try {
+            val ownSession = try { assistantTts?.audioSessionId ?: -1 } catch (_: Exception) { -1 }
+            configs.any { config ->
+                if (!config.isActive) return@any false
+                val usage = config.audioAttributes.usage
+                val isOurAssistantStream = usage == AudioAttributes.USAGE_ASSISTANT &&
+                    (ownSession <= 0 || config.audioSessionId == ownSession)
+                !isOurAssistantStream
+            } || (getSystemService(AudioManager::class.java)?.isMusicActive == true)
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    /** Try RHVoice first when installed, then the configured default engine and other installed engines. */
+    private fun initializeAssistantSpeech() {
+        try {
+            val services = packageManager.queryIntentServices(
+                Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE),
+                PackageManager.MATCH_ALL
+            ).mapNotNull { it.serviceInfo?.packageName }.distinct()
+            val defaultEngine = try { TextToSpeech.getDefaultEngine() } catch (_: Exception) { null }
+            assistantTtsEngineCandidates = (
+                services.filter { it.contains("rhvoice", ignoreCase = true) } +
+                    listOfNotNull(defaultEngine) + services
+                ).distinct()
+            assistantTtsEngineAttempt = 0
+            initializeNextAssistantTtsEngine()
+        } catch (_: Exception) {
+            assistantTtsReady = false
+            assistantTtsEngineCandidates = emptyList()
+            initializeNextAssistantTtsEngine()
+        }
+    }
+
+    private fun initializeNextAssistantTtsEngine() {
+        if (assistantTtsEngineAttempt >= assistantTtsEngineCandidates.size) {
+            assistantTtsReady = false
+            assistantTtsEnginePackage = ""
+            return
+        }
+        val enginePackage = assistantTtsEngineCandidates[assistantTtsEngineAttempt++]
+        try {
+            val listener = TextToSpeech.OnInitListener { status ->
+                if (status != TextToSpeech.SUCCESS) {
+                    try { assistantTts?.shutdown() } catch (_: Exception) { }
+                    assistantTts = null
+                    assistantTtsReady = false
+                    initializeNextAssistantTtsEngine()
+                    return@OnInitListener
+                }
+                val tts = assistantTts
+                val languageResult = try { tts?.setLanguage(Locale("ru", "RU")) ?: TextToSpeech.LANG_NOT_SUPPORTED }
+                    catch (_: Exception) { TextToSpeech.LANG_NOT_SUPPORTED }
+                if (tts == null || languageResult < TextToSpeech.LANG_AVAILABLE) {
+                    try { tts?.shutdown() } catch (_: Exception) { }
+                    assistantTts = null
+                    assistantTtsReady = false
+                    initializeNextAssistantTtsEngine()
+                    return@OnInitListener
+                }
+                try {
+                    tts.setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                    val russianVoices = tts.voices.orEmpty().filter { it.locale.language == "ru" }
+                    val preferredVoice = russianVoices.firstOrNull { voice ->
+                        val metadata = (voice.name + " " + voice.features.orEmpty().joinToString(" "))
+                            .lowercase(Locale.ROOT)
+                        listOf("male", "masculine", "man", "муж", "alexander", "aleksandr", "александр")
+                            .any { marker -> metadata.contains(marker) }
+                    }
+                    if (preferredVoice != null) tts.voice = preferredVoice
+                    tts.setPitch(0.88f)
+                    tts.setSpeechRate(1.04f)
+                    assistantTtsReady = true
+                    assistantTtsEnginePackage = enginePackage
+                    pendingAssistantSpeech?.let { speakAssistantResponse(it) }
+                } catch (_: Exception) {
+                    try { tts.shutdown() } catch (_: Exception) { }
+                    assistantTts = null
+                    assistantTtsReady = false
+                    initializeNextAssistantTtsEngine()
+                }
+            }
+            val created = TextToSpeech(applicationContext, listener, enginePackage)
+            assistantTts = created
+        } catch (_: Exception) {
+            assistantTts = null
+            assistantTtsReady = false
+            initializeNextAssistantTtsEngine()
+        }
+    }
+
+    /** Do not request focus or duck media: speak only while every other output stream is idle. */
     private fun speakAssistantResponse(rawText: String) {
         val text = rawText.replace(Regex("https?://\\S+"), "").trim().take(700)
         if (text.isBlank()) return
-        pendingAssistantSpeech = text
         mainHandler.post {
-            if (assistantTtsReady) {
-                try {
-                    assistantTts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "assis-" + System.currentTimeMillis())
-                    pendingAssistantSpeech = null
-                } catch (_: Exception) { }
+            if (isOtherAudioCurrentlyActive()) {
+                pendingAssistantSpeech = null
+                return@post
             }
+            if (!assistantTtsReady) {
+                pendingAssistantSpeech = text
+                return@post
+            }
+            try {
+                val tts = assistantTts ?: run {
+                    pendingAssistantSpeech = null
+                    return@post
+                }
+                // Re-check immediately before speaking to close the race with a newly started video.
+                if (isOtherAudioCurrentlyActive()) {
+                    pendingAssistantSpeech = null
+                    return@post
+                }
+                pendingAssistantSpeech = null
+                val result = tts.speak(
+                    text,
+                    TextToSpeech.QUEUE_FLUSH,
+                    null,
+                    "assis-" + System.currentTimeMillis()
+                )
+                if (result != TextToSpeech.SUCCESS) pendingAssistantSpeech = null
+            } catch (_: Exception) {
+                pendingAssistantSpeech = null
+            }
+        }
+    }
+
+    private fun isOtherAudioCurrentlyActive(): Boolean {
+        return try {
+            val manager = getSystemService(AudioManager::class.java) ?: return true
+            val active = manager.activePlaybackConfigurations
+            val busy = hasOtherActivePlayback(active)
+            otherAudioPlaybackActive = busy
+            busy
+        } catch (_: Exception) {
+            otherAudioPlaybackActive = true
+            true
         }
     }
 
@@ -2453,6 +2591,13 @@ window.addEventListener('pagehide',()=>{
         mainHandler.removeCallbacks(releaseWakeLocksTask)
         mainHandler.removeCallbacks(serviceWatchdog)
         releaseRemoteWakeLocks()
+        try {
+            val audioManager = getSystemService(AudioManager::class.java)
+            if (audioPlaybackMonitorRegistered) {
+                audioManager?.unregisterAudioPlaybackCallback(assistantAudioPlaybackCallback)
+            }
+        } catch (_: Exception) { }
+        audioPlaybackMonitorRegistered = false
         try { assistantTts?.stop(); assistantTts?.shutdown() } catch (_: Exception) { }
         assistantTts = null
         assistantTtsReady = false
