@@ -49,6 +49,21 @@ class AssistantIntentParserTest {
         assertEquals(AssistantIntent.WebSearch("погода в краснодаре"), matched("Проверь погоду"))
     }
 
+    @Test fun parsesMovieAndSeriesRecommendations() {
+        assertEquals(
+            AssistantIntent.WebSearch("лучшие фильмы рекомендации рейтинг по жанрам"),
+            matched("Посоветуй фильм")
+        )
+        assertEquals(
+            AssistantIntent.WebSearch("сериал фантастика лучшие рекомендации рейтинг"),
+            matched("Подбери сериал фантастика")
+        )
+        assertEquals(
+            AssistantIntent.WebSearch("фильмы с томом крузом рекомендации рейтинг"),
+            matched("Найди фильм с Томом Крузом")
+        )
+    }
+
     @Test fun everyExecutableIntentRequiresConfirmation() {
         val result = parser.parse("Открой YouTube")
         assertTrue((result as ParseResult.Matched).confirmationRequired)
