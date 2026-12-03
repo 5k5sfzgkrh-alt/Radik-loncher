@@ -1499,10 +1499,10 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 </div></section>
 <section id="files-panel">
 <div class="manage-card">
-<strong>Файлы телевизора · только просмотр</strong>
-<p class="apk-note">Можно просматривать доступные каталоги, включая системные. Изменение и удаление файлов пока отключены.</p>
+<strong>Проводник телевизора</strong>
+<p class="apk-note">Просмотр доступных каталогов. Изменение файлов разрешено только в общей памяти пользователя; системные разделы доступны только для чтения.</p>
 <input id="files-path" type="text" value="/storage/emulated/0" autocapitalize="off" spellcheck="false">
-<div class="manage-actions"><button id="files-go" type="button">Открыть путь</button><button id="files-up" type="button">↑ На уровень выше</button></div>
+<div class="manage-actions"><button id="files-go" type="button">Открыть путь</button><button id="files-up" type="button">↑ На уровень выше</button><button id="files-mkdir" type="button">＋ Новая папка</button></div>
 <div class="manage-list" id="files-list"><div class="apk-note">Открой каталог для просмотра.</div></div>
 </div></section>
 <section id="apk-panel">
@@ -1968,6 +1968,7 @@ async function loadFiles(path){
   }
   if(!entries.length){list.textContent='Каталог пуст.';return;}
   entries.forEach(entry=>{
+   const fullPath=(data.path==='/'?'':data.path)+'/'+entry.name;
    const row=document.createElement('div');row.className='manage-row';
    const meta=document.createElement('div');meta.className='meta';
    const title=document.createElement('strong');title.textContent=(entry.directory?'📁 ':'📄 ')+entry.name;
@@ -1975,16 +1976,42 @@ async function loadFiles(path){
    meta.append(title,detail);row.append(meta);
    if(entry.directory){
     const open=document.createElement('button');open.textContent='Открыть';
-    open.addEventListener('click',()=>loadFiles((data.path==='/'?'':data.path)+'/'+entry.name));row.append(open);
+    open.addEventListener('click',()=>loadFiles(fullPath));row.append(open);
    }else{
     const download=document.createElement('button');download.textContent='Скачать';download.disabled=Number(entry.size||0)>5242880;
-    download.addEventListener('click',()=>{location.href='/file?k='+encodeURIComponent(token)+'&path='+encodeURIComponent((data.path==='/'?'':data.path)+'/'+entry.name);});
+    download.addEventListener('click',()=>{location.href='/file?k='+encodeURIComponent(token)+'&path='+encodeURIComponent(fullPath);});
     row.append(download);
    }
-   list.append(row);
+   const actions=document.createElement('button');actions.textContent='⋯';actions.setAttribute('aria-label','Действия с файлом');
+   actions.addEventListener('click',async()=>{
+    const choice=prompt('Действие: rename — переименовать; move — переместить; copy — копировать; delete — удалить. Введи действие:','rename');
+    if(!choice)return;
+    const op=choice.trim().toLowerCase();
+    let payload={op,path:fullPath};
+    if(op==='rename'){payload.name=prompt('Новое имя:',entry.name)||'';if(!payload.name)return;}
+    else if(op==='move'||op==='copy'){payload.destination=prompt('Путь папки назначения (например /storage/emulated/0/Download):',data.path)||'';if(!payload.destination)return;}
+    else if(op==='delete'){if(!confirm('Удалить без возможности отмены?\\n'+fullPath))return;}
+    else {alert('Неизвестное действие');return;}
+    await operateOnFile(payload,data.path);
+   });
+   row.append(actions);list.append(row);
   });
  }catch(error){list.textContent='Каталог недоступен. Проверь root и путь.';}
 }
+async function operateOnFile(payload,refreshPath){
+ try{
+  const response=await fetch('/files/op?k='+encodeURIComponent(token),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  const result=await response.json();
+  status.textContent=result.message||'Готово';
+  if(!result.ok)alert(result.message||'Операция не выполнена');
+  await loadFiles(refreshPath);
+ }catch(error){alert('Не удалось выполнить операцию.');}
+}
+document.getElementById('files-mkdir').addEventListener('click',async()=>{
+ const name=prompt('Название новой папки:');
+ if(!name)return;
+ await operateOnFile({op:'mkdir',path:document.getElementById('files-path').value.trim(),name},document.getElementById('files-path').value.trim());
+});
 document.getElementById('files-go').addEventListener('click',()=>loadFiles(document.getElementById('files-path').value.trim()));
 document.getElementById('files-path').addEventListener('keydown',event=>{if(event.key==='Enter')loadFiles(event.currentTarget.value.trim());});
 document.getElementById('files-up').addEventListener('click',()=>{
