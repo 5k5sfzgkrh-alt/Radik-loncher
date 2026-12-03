@@ -1171,7 +1171,7 @@ class RadikControlService : Service() {
         val name = payload.optString("name")
         fun valid(path: String): Boolean =
             path.length in 2..512 && path.startsWith("/storage/emulated/0/") &&
-                !path.split("/").any { it == ".." || it.isEmpty() } &&
+                !path.split("/").drop(1).any { it == ".." || it.isEmpty() } &&
                 path.none { it.isISOControl() }
         fun validName(value: String): Boolean =
             value.isNotBlank() && value.length <= 120 &&
