@@ -35,6 +35,9 @@ android {
             applicationIdSuffix = ".assisdev"
         }
         release {
+            // Install beside the user's stable app: the signing key was changed,
+            // so this package must not pretend to be an in-place update.
+            applicationIdSuffix = ".assis"
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("release")
         }
