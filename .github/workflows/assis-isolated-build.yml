@@ -1,8 +1,8 @@
-name: Radik Assis isolated build
+name: Radik Assis release build
 
 on:
   push:
-    branches: [assis-integration-0.3]
+    branches: [assis-release-0.3.1]
     paths:
       - "light-tv-launcher/**"
       - ".github/workflows/assis-isolated-build.yml"
@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  build-release:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -29,13 +29,34 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Run parser tests, lint and build isolated APK
+      - name: Verify release signing secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/radik-release.jks"
+          test -s "$RUNNER_TEMP/radik-release.jks"
+      - name: Run tests, lint and build signed release APK
         working-directory: light-tv-launcher
-        run: gradle --no-daemon :assistant-core:test :app:lintDebug :app:assembleDebug
-      - name: Upload isolated debug APK
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/radik-release.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle --no-daemon :assistant-core:test :app:lintRelease :app:assembleRelease
+      - name: Upload signed release APK
         uses: actions/upload-artifact@v4
         with:
-          name: radik-0.3.1-assis-voice-debug
-          path: light-tv-launcher/app/build/outputs/apk/debug/app-debug.apk
+          name: Radik-0.3.1-release
+          path: light-tv-launcher/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
