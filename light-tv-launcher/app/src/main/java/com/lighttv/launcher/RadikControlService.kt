@@ -1239,6 +1239,8 @@ class RadikControlService : Service() {
                     "case \"\$sourceParent/\" in \"\$root/\"*) ;; *) exit 23;; esac; " +
                     "case \"\$destDir/\" in \"\$root/\"*) ;; *) exit 24;; esac; " +
                     "[ -d \"\$destDir\" ] && [ ! -L '$sourceQuoted' ] && [ -e '$sourceQuoted' ] || exit 25; " +
+                    "sourceReal=\"\$sourceParent/\$(basename -- '$sourceQuoted')\"; " +
+                    "case \"\$destDir/\" in \"\$sourceReal/\"*) exit 27;; esac; " +
                     "target=\"\$destDir/\$(basename -- '$sourceQuoted')\"; [ ! -e \"\$target\" ] || exit 26; " +
                     if (op == "copy") "cp -a -- '$sourceQuoted' \"\$target\"" else "mv -- '$sourceQuoted' \"\$target\""
             }
