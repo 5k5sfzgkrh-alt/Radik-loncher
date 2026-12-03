@@ -269,6 +269,14 @@ class RadikControlService : Service() {
                 respond(client, if (ok) 200 else 400, "application/json; charset=utf-8", result.toString())
                 return
             }
+            if (method == "POST" && path == "/apps/favorite") {
+                val payload = readJsonBody(reader, headers, 1024) ?: JSONObject()
+                val packageName = payload.optString("package")
+                val favorite = payload.optBoolean("favorite")
+                val result = setAppFavorite(packageName, favorite)
+                respond(client, if (result.optBoolean("ok")) 200 else 400, "application/json; charset=utf-8", result.toString())
+                return
+            }
             if (method == "GET" && path == "/file") {
                 val filePath = query["path"] ?: ""
                 val file = readRootFile(filePath)
@@ -1058,22 +1066,47 @@ class RadikControlService : Service() {
         return try { JSONObject(body) } catch (_: Exception) { null }
     }
 
-    /** Package inventory and launch operations exposed to the paired Safari client. */
+    /** The Safari app catalog mirrors MainActivity.loadLaunchableApps() and the shared favorites. */
     private fun listInstalledApps(): JSONObject {
         val entries = org.json.JSONArray()
         return try {
-            val packages = packageManager.getInstalledApplications(android.content.pm.PackageManager.GET_META_DATA)
-            packages.sortedBy {
-                try { it.loadLabel(packageManager).toString().lowercase() } catch (_: Exception) { it.packageName }
-            }.forEach { app ->
-                val label = try { app.loadLabel(packageManager).toString() } catch (_: Exception) { app.packageName }
-                val system = (app.flags and (android.content.pm.ApplicationInfo.FLAG_SYSTEM or
-                    android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0
-                val launchIntent = packageManager.getLeanbackLaunchIntentForPackage(app.packageName)
-                    ?: packageManager.getLaunchIntentForPackage(app.packageName)
-                entries.put(JSONObject().put("label", label).put("package", app.packageName)
-                    .put("system", system).put("enabled", app.enabled).put("launchable", launchIntent != null))
+            val prefs = getSharedPreferences("radik_launcher", MODE_PRIVATE)
+            val intents = listOf(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER),
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            )
+            val found = linkedMapOf<String, JSONObject>()
+            intents.forEach { query ->
+                packageManager.queryIntentActivities(query, android.content.pm.PackageManager.MATCH_ALL).forEach { info ->
+                    val activity = info.activityInfo
+                    val pkg = activity.packageName
+                    if (pkg == packageName || !activity.enabled || !activity.exported ||
+                        !activity.applicationInfo.enabled || found.containsKey(pkg)) return@forEach
+                    val label = try { info.loadLabel(packageManager).toString() } catch (_: Exception) { pkg }
+                    val system = (activity.applicationInfo.flags and
+                        (android.content.pm.ApplicationInfo.FLAG_SYSTEM or android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0
+                    found[pkg] = JSONObject()
+                        .put("label", label)
+                        .put("package", pkg)
+                        .put("system", system)
+                        .put("enabled", true)
+                        .put("launchable", true)
+                        .put("favorite", prefs.getBoolean("fav_$pkg", false))
+                        .put("hidden", prefs.getBoolean("hidden_$pkg", false))
+                        .put("icon", drawableAsBase64(info.loadIcon(packageManager)))
+                }
             }
+            val fileManagerKey = "$packageName.FileManagerActivity"
+            found[fileManagerKey] = JSONObject()
+                .put("label", "Проводник Радик")
+                .put("package", fileManagerKey)
+                .put("system", false)
+                .put("enabled", true)
+                .put("launchable", true)
+                .put("favorite", prefs.getBoolean("fav_$fileManagerKey", false))
+                .put("hidden", prefs.getBoolean("hidden_$fileManagerKey", false))
+                .put("icon", drawableAsBase64(getDrawable(R.drawable.ic_file_manager)))
+            found.values.sortedBy { it.optString("label").lowercase(Locale("ru")) }.forEach { entries.put(it) }
             JSONObject().put("ok", true).put("apps", entries)
         } catch (error: Exception) {
             JSONObject().put("ok", false).put("message", error.message ?: "Не удалось получить список приложений")
@@ -1081,9 +1114,45 @@ class RadikControlService : Service() {
         }
     }
 
+    private fun drawableAsBase64(drawable: android.graphics.drawable.Drawable?): String {
+        if (drawable == null) return ""
+        return try {
+            val bitmap = android.graphics.Bitmap.createBitmap(96, 96, android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bitmap)
+            drawable.setBounds(0, 0, 96, 96)
+            drawable.draw(canvas)
+            val output = java.io.ByteArrayOutputStream()
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, output)
+            bitmap.recycle()
+            Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+        } catch (_: Exception) { "" }
+    }
+
+    private fun setAppFavorite(packageName: String, favorite: Boolean): JSONObject {
+        if (!packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))) {
+            return JSONObject().put("ok", false).put("message", "Некорректное приложение")
+        }
+        return try {
+            val known = packageName == "$packageName.FileManagerActivity" ||
+                packageManager.getLeanbackLaunchIntentForPackage(packageName) != null ||
+                packageManager.getLaunchIntentForPackage(packageName) != null
+            if (!known) return JSONObject().put("ok", false).put("message", "Приложение не найдено")
+            getSharedPreferences("radik_launcher", MODE_PRIVATE)
+                .edit().putBoolean("fav_$packageName", favorite).commit()
+            JSONObject().put("ok", true).put("favorite", favorite).put("package", packageName)
+                .put("message", if (favorite) "Добавлено в избранное" else "Удалено из избранного")
+        } catch (error: Exception) {
+            JSONObject().put("ok", false).put("message", error.message ?: "Не удалось обновить избранное")
+        }
+    }
+
     private fun launchInstalledApp(packageName: String): Boolean {
         if (!packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))) return false
         return try {
+            if (packageName == "$packageName.FileManagerActivity") {
+                startActivity(Intent(this, FileManagerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return true
+            }
             val intent = packageManager.getLeanbackLaunchIntentForPackage(packageName)
                 ?: packageManager.getLaunchIntentForPackage(packageName) ?: return false
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
