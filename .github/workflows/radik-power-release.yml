@@ -58,7 +58,7 @@ jobs:
           set -euo pipefail
           APK="light-tv-launcher/app/build/outputs/apk/release/app-release.apk"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee /tmp/radik-badging.txt
-          grep -q "package: name='com.radik.launcher.tv' versionCode='12' versionName='Radik 0.3.5 Soft Standby'" /tmp/radik-badging.txt
+          grep -q "package: name='com.radik.launcher.tv' versionCode='13' versionName='Radik 0.3.5 Soft Standby'" /tmp/radik-badging.txt
           grep -q "sdkVersion:'26'" /tmp/radik-badging.txt
           grep -q "targetSdkVersion:'34'" /tmp/radik-badging.txt
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
@@ -67,14 +67,14 @@ jobs:
           ACTUAL_CERT="$(awk -F": " '/certificate SHA-256 digest:/ {print tolower($2)}' /tmp/radik-certificate.txt)"
           test "$ACTUAL_CERT" = "$EXPECTED_CERT"
           mkdir -p dist
-          cp "$APK" dist/Radik-0.3.4-Power.apk
+          cp "$APK" dist/Radik-0.3.5-Soft-Standby.apk
           cp /tmp/radik-badging.txt dist/RADIK-APK-METADATA.txt
           cp /tmp/radik-certificate.txt dist/RADIK-SIGNING-CERTIFICATE.txt
           sha256sum dist/Radik-0.3.4-Power.apk > dist/SHA256SUMS.txt
           cat > dist/INSTALL.txt <<'EOF'
           Radik 0.3.5 Soft Standby
           Package: com.radik.launcher.tv
-          Version code: 12
+          Version code: 13
           Minimum Android: API 26. Target SDK: API 34.
           Release build signed with the configured Radik release keystore.
           Power control: soft standby uses a black overlay while Android/Wi-Fi remain awake; the system SLEEP key is not sent.
@@ -84,7 +84,7 @@ jobs:
       - name: Upload signed APK and verification data
         uses: actions/upload-artifact@v4
         with:
-          name: Radik-0.3.4-Power-Release
+          name: Radik-0.3.5-Soft-Standby-Release
           path: dist/*
           if-no-files-found: error
           retention-days: 30
@@ -95,11 +95,11 @@ jobs:
           name: Radik 0.3.5 Soft Standby
           body: |
             Stable Release candidate from assis-integration-0.3.
-            Includes standby and wake commands using Android KEYCODE_SLEEP/KEYCODE_WAKEUP.
+            Uses a black, non-touchable overlay for soft standby. It does not send KEYCODE_SLEEP, so Android, Wi-Fi and the Safari control service remain awake.
             Package: com.radik.launcher.tv. Version code: 12.
             The signing certificate fingerprint is included in RADIK-SIGNING-CERTIFICATE.txt.
             Verify it matches the currently installed Radik before installing the update.
-            Wake over Wi-Fi is firmware-dependent and requires testing on the target TV.
+            The screen is dimmed to black while FLAG_KEEP_SCREEN_ON prevents vendor deep standby. Verify overlay permission and Safari wake behavior on the target TV.
           files: dist/*
           fail_on_unmatched_files: true
           prerelease: false
