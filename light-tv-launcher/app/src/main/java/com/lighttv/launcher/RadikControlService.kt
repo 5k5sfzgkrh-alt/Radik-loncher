@@ -970,11 +970,24 @@ class RadikControlService : Service() {
         try {
             assistantTts = TextToSpeech(applicationContext) { status ->
                 if (status == TextToSpeech.SUCCESS) {
-                    val result = assistantTts?.setLanguage(Locale("ru", "RU"))
-                    assistantTtsReady = result != TextToSpeech.LANG_MISSING_DATA &&
+                    val tts = assistantTts
+                    val result = tts?.setLanguage(Locale("ru", "RU"))
+                    assistantTtsReady = result != null &&
+                        result != TextToSpeech.LANG_MISSING_DATA &&
                         result != TextToSpeech.LANG_NOT_SUPPORTED
-                    if (assistantTtsReady) {
-                        assistantTts?.setSpeechRate(1.0f)
+                    if (assistantTtsReady && tts != null) {
+                        // Prefer a Russian voice explicitly marked male by the installed TTS engine.
+                        // Android does not expose a universal gender flag, so use voice metadata/name when available.
+                        val russianVoices = tts.voices.orEmpty().filter { it.locale.language == "ru" }
+                        val maleVoice = russianVoices.firstOrNull { voice ->
+                            val metadata = (voice.name + " " + voice.features.orEmpty().joinToString(" "))
+                                .lowercase(Locale.ROOT)
+                            listOf("male", "masculine", "man", "муж").any { marker -> metadata.contains(marker) }
+                        }
+                        if (maleVoice != null) tts.voice = maleVoice
+                        // A slightly lower pitch and lively but clear pace give a warmer masculine delivery.
+                        tts.setPitch(0.88f)
+                        tts.setSpeechRate(1.04f)
                         pendingAssistantSpeech?.let { speakAssistantResponse(it) }
                     }
                 }
