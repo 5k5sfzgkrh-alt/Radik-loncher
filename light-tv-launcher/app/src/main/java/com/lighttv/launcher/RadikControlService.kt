@@ -1175,15 +1175,15 @@ class RadikControlService : Service() {
                 path.none { it.isISOControl() }
         fun validName(value: String): Boolean =
             value.isNotBlank() && value.length <= 120 &&
-                value != "." && value != ".." && value.none { it == '/' || it == '\\\\' || it.isISOControl() }
+                value != "." && value != ".." && value.none { it == '/' || it == '\\' || it.isISOControl() }
 
         if (op == "mkdir") {
             val parentOk = source == "/storage/emulated/0" || valid(source)
             if (!parentOk || !validName(name))
                 return JSONObject().put("ok", false).put("message", "Недопустимое имя или путь")
             val target = source.trimEnd('/') + "/" + name
-            val p = target.replace("'", "'\\\\''")
-            val ok = runRootShellCapture("p='$p'; [ -d /storage/emulated/0 ] && mkdir -- \\"\\$p\\"", 1024) != null
+            val p = target.replace("'", "'\\''")
+            val ok = runRootShellCapture("mkdir -- '$p'", 1024) != null
             return JSONObject().put("ok", ok).put("message", if (ok) "Папка создана" else "Не удалось создать папку")
         }
         if (!valid(source) || source == "/storage/emulated/0")
@@ -1191,8 +1191,8 @@ class RadikControlService : Service() {
         if (op !in setOf("rename", "move", "copy", "delete"))
             return JSONObject().put("ok", false).put("message", "Неизвестная операция")
         if (op == "delete") {
-            val p = source.replace("'", "'\\\\''")
-            val script = "p='$p'; [ ! -L \\"\\$p\\" ] && [ -e \\"\\$p\\" ] && rm -rf -- \\"\\$p\\""
+            val p = source.replace("'", "'\\''")
+            val script = "[ ! -L '$p' ] && [ -e '$p' ] && rm -rf -- '$p'"
             val ok = runRootShellCapture(script, 1024) != null
             return JSONObject().put("ok", ok).put("message", if (ok) "Удалено" else "Не удалось удалить")
         }
@@ -1202,12 +1202,12 @@ class RadikControlService : Service() {
             else destination.trimEnd('/') + "/" + source.substringAfterLast('/')
         if (!valid(target) || target == source || target.startsWith(source.trimEnd('/') + "/"))
             return JSONObject().put("ok", false).put("message", "Недопустимый путь назначения")
-        val s = source.replace("'", "'\\\\''")
-        val d = target.replace("'", "'\\\\''")
+        val s = source.replace("'", "'\\''")
+        val d = target.replace("'", "'\\''")
         val command = if (op == "copy")
-            "s='$s'; d='$d'; [ ! -L \\"\\$s\\" ] && [ -e \\"\\$s\\" ] && [ ! -e \\"\\$d\\" ] && cp -a -- \\"\\$s\\" \\"\\$d\\""
+            "[ ! -L '$s' ] && [ -e '$s' ] && [ ! -e '$d' ] && cp -a -- '$s' '$d'"
         else
-            "s='$s'; d='$d'; [ ! -L \\"\\$s\\" ] && [ -e \\"\\$s\\" ] && [ ! -e \\"\\$d\\" ] && mv -- \\"\\$s\\" \\"\\$d\\""
+            "[ ! -L '$s' ] && [ -e '$s' ] && [ ! -e '$d' ] && mv -- '$s' '$d'"
         val ok = runRootShellCapture(command, 1024) != null
         return JSONObject().put("ok", ok).put("message", if (ok) "Готово" else "Операция не выполнена: проверь путь и права")
     }
