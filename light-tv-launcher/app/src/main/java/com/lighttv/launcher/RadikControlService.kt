@@ -2029,14 +2029,21 @@ async function loadFiles(path){
    }
    const actions=document.createElement('button');actions.textContent='⋯';actions.setAttribute('aria-label','Действия с файлом');
    actions.addEventListener('click',async()=>{
-    const choice=prompt('Действие: rename — переименовать; move — переместить; copy — копировать; delete — удалить. Введи действие:','rename');
+    const choice=prompt('Действие с объектом:\\n1 — Переименовать\\n2 — Переместить\\n3 — Копировать\\n4 — Удалить\\n5 — Свойства','1');
     if(!choice)return;
-    const op=choice.trim().toLowerCase();
+    const selected=choice.trim().toLowerCase();
+    const op=({'1':'rename','2':'move','3':'copy','4':'delete','rename':'rename','move':'move','copy':'copy','delete':'delete'})[selected]||'';
+    if(selected==='5'||selected==='info'){
+     const kind=entry.directory?'Папка':'Файл';
+     const size=entry.directory?'—':(Number(entry.size||0).toLocaleString('ru-RU')+' байт');
+     alert(kind+'\\nИмя: '+entry.name+'\\nРазмер: '+size+'\\nПуть: '+fullPath);
+     return;
+    }
+    if(!op){alert('Неизвестное действие');return;}
     let payload={op,path:fullPath};
     if(op==='rename'){payload.name=prompt('Новое имя:',entry.name)||'';if(!payload.name)return;}
     else if(op==='move'||op==='copy'){payload.destination=prompt('Путь папки назначения (например /storage/emulated/0/Download):',data.path)||'';if(!payload.destination)return;}
     else if(op==='delete'){if(!confirm('Удалить без возможности отмены?\\n'+fullPath))return;}
-    else {alert('Неизвестное действие');return;}
     await operateOnFile(payload,data.path);
    });
    row.append(actions);list.append(row);
