@@ -1038,23 +1038,21 @@ class RadikControlService : Service() {
         }
     }
 
-    /** Try RHVoice first when installed, then the configured default engine and other installed engines. */
+    /** Try RHVoice first when installed, then Android's configured default engine and other engines. */
     private fun initializeAssistantSpeech() {
         try {
             val services = packageManager.queryIntentServices(
                 Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE),
                 PackageManager.MATCH_ALL
             ).mapNotNull { it.serviceInfo?.packageName }.distinct()
-            val defaultEngine = try { TextToSpeech.getDefaultEngine() } catch (_: Exception) { null }
-            assistantTtsEngineCandidates = (
-                services.filter { it.contains("rhvoice", ignoreCase = true) } +
-                    listOfNotNull(defaultEngine) + services
-                ).distinct().ifEmpty { listOf("") }
+            val rhvoice = services.filter { it.contains("rhvoice", ignoreCase = true) }
+            val others = services.filterNot { it.contains("rhvoice", ignoreCase = true) }
+            assistantTtsEngineCandidates = (rhvoice + listOf("__android_default__") + others).distinct()
             assistantTtsEngineAttempt = 0
             initializeNextAssistantTtsEngine()
         } catch (_: Exception) {
             assistantTtsReady = false
-            assistantTtsEngineCandidates = listOf("")
+            assistantTtsEngineCandidates = listOf("__android_default__")
             assistantTtsEngineAttempt = 0
             initializeNextAssistantTtsEngine()
         }
@@ -1068,58 +1066,63 @@ class RadikControlService : Service() {
         }
         val enginePackage = assistantTtsEngineCandidates[assistantTtsEngineAttempt++]
         try {
-            lateinit var created: TextToSpeech
+            // The TTS init callback may run before its constructor returns. Post it to the
+            // service handler so the instance reference is assigned before it is inspected.
+            val holder = arrayOfNulls<TextToSpeech>(1)
             val listener = TextToSpeech.OnInitListener { status ->
-                if (assistantTts !== created) return@OnInitListener
-                if (status != TextToSpeech.SUCCESS) {
-                    try { created.shutdown() } catch (_: Exception) { }
-                    assistantTts = null
-                    assistantTtsReady = false
-                    initializeNextAssistantTtsEngine()
-                    return@OnInitListener
-                }
-                val tts = created
-                val languageResult = try { tts?.setLanguage(Locale("ru", "RU")) ?: TextToSpeech.LANG_NOT_SUPPORTED }
-                    catch (_: Exception) { TextToSpeech.LANG_NOT_SUPPORTED }
-                if (tts == null || languageResult < TextToSpeech.LANG_AVAILABLE) {
-                    try { tts?.shutdown() } catch (_: Exception) { }
-                    assistantTts = null
-                    assistantTtsReady = false
-                    initializeNextAssistantTtsEngine()
-                    return@OnInitListener
-                }
-                try {
-                    tts.setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_ASSISTANT)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                            .build()
-                    )
-                    val russianVoices = tts.voices.orEmpty().filter { it.locale.language == "ru" }
-                    val preferredVoice = russianVoices.firstOrNull { voice ->
-                        val metadata = (voice.name + " " + voice.features.orEmpty().joinToString(" "))
-                            .lowercase(Locale.ROOT)
-                        listOf("male", "masculine", "man", "муж", "alexander", "aleksandr", "александр")
-                            .any { marker -> metadata.contains(marker) }
+                mainHandler.post init@{
+                    val tts = holder[0] ?: return@init
+                    if (assistantTts !== tts) return@init
+                    if (status != TextToSpeech.SUCCESS) {
+                        try { tts.shutdown() } catch (_: Exception) { }
+                        assistantTts = null
+                        assistantTtsReady = false
+                        initializeNextAssistantTtsEngine()
+                        return@init
                     }
-                    if (preferredVoice != null) tts.voice = preferredVoice
-                    tts.setPitch(0.88f)
-                    tts.setSpeechRate(1.04f)
-                    assistantTtsReady = true
-                    assistantTtsEnginePackage = enginePackage
-                    pendingAssistantSpeech?.let { speakAssistantResponse(it) }
-                } catch (_: Exception) {
-                    try { tts.shutdown() } catch (_: Exception) { }
-                    assistantTts = null
-                    assistantTtsReady = false
-                    initializeNextAssistantTtsEngine()
+                    val languageResult = try { tts.setLanguage(Locale("ru", "RU")) }
+                        catch (_: Exception) { TextToSpeech.LANG_NOT_SUPPORTED }
+                    if (languageResult < TextToSpeech.LANG_AVAILABLE) {
+                        try { tts.shutdown() } catch (_: Exception) { }
+                        assistantTts = null
+                        assistantTtsReady = false
+                        initializeNextAssistantTtsEngine()
+                        return@init
+                    }
+                    try {
+                        tts.setAudioAttributes(
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                .build()
+                        )
+                        val russianVoices = tts.voices.orEmpty().filter { it.locale.language == "ru" }
+                        val preferredVoice = russianVoices.firstOrNull { voice ->
+                            val metadata = (voice.name + " " + voice.features.orEmpty().joinToString(" "))
+                                .lowercase(Locale.ROOT)
+                            listOf("male", "masculine", "man", "муж", "alexander", "aleksandr", "александр")
+                                .any { marker -> metadata.contains(marker) }
+                        }
+                        if (preferredVoice != null) tts.voice = preferredVoice
+                        tts.setPitch(0.88f)
+                        tts.setSpeechRate(1.04f)
+                        assistantTtsReady = true
+                        assistantTtsEnginePackage = enginePackage
+                        pendingAssistantSpeech?.let { speakAssistantResponse(it) }
+                    } catch (_: Exception) {
+                        try { tts.shutdown() } catch (_: Exception) { }
+                        assistantTts = null
+                        assistantTtsReady = false
+                        initializeNextAssistantTtsEngine()
+                    }
                 }
             }
-            created = if (enginePackage.isBlank()) {
+            val created = if (enginePackage == "__android_default__") {
                 TextToSpeech(applicationContext, listener)
             } else {
                 TextToSpeech(applicationContext, listener, enginePackage)
             }
+            holder[0] = created
             assistantTts = created
         } catch (_: Exception) {
             assistantTts = null
