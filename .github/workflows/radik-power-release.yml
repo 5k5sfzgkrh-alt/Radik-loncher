@@ -12,7 +12,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: radik-power-release-${{ github.ref }}
+  group: radik-power-release-v034-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
