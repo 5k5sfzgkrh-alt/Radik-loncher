@@ -264,7 +264,9 @@ class RadikControlService : Service() {
             if (method == "POST" && path == "/apps/launch") {
                 val payload = readJsonBody(reader, headers, 512)
                 val packageName = payload?.optString("package").orEmpty()
-                val ok = launchInstalledApp(packageName)
+                val activityName = payload?.optString("activity").orEmpty()
+                val launchCategory = payload?.optString("category").orEmpty()
+                val ok = launchInstalledApp(packageName, activityName, launchCategory)
                 val result = JSONObject().put("ok", ok).put("message", if (ok) "Приложение запускается" else "Не удалось запустить приложение")
                 respond(client, if (ok) 200 else 400, "application/json; charset=utf-8", result.toString())
                 return
@@ -1091,6 +1093,8 @@ class RadikControlService : Service() {
                         .put("system", system)
                         .put("enabled", true)
                         .put("launchable", true)
+                        .put("activity", activity.name)
+                        .put("category", if (query.hasCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)) Intent.CATEGORY_LEANBACK_LAUNCHER else Intent.CATEGORY_LAUNCHER)
                         .put("favorite", prefs.getBoolean("fav_$pkg", false))
                         .put("hidden", prefs.getBoolean("hidden_$pkg", false))
                         .put("icon", drawableAsBase64(info.loadIcon(packageManager)))
@@ -1103,6 +1107,8 @@ class RadikControlService : Service() {
                 .put("system", false)
                 .put("enabled", true)
                 .put("launchable", true)
+                .put("activity", FileManagerActivity::class.java.name)
+                .put("category", Intent.CATEGORY_LEANBACK_LAUNCHER)
                 .put("favorite", prefs.getBoolean("fav_$fileManagerKey", false))
                 .put("hidden", prefs.getBoolean("hidden_$fileManagerKey", false))
                 .put("icon", drawableAsBase64(getDrawable(R.drawable.ic_file_manager)))
@@ -1146,16 +1152,18 @@ class RadikControlService : Service() {
         }
     }
 
-    private fun launchInstalledApp(packageName: String): Boolean {
+    private fun launchInstalledApp(packageName: String, activityName: String, category: String): Boolean {
         if (!packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))) return false
         return try {
             if (packageName == "${this.packageName}.FileManagerActivity") {
                 startActivity(Intent(this, FileManagerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 return true
             }
-            val intent = packageManager.getLeanbackLaunchIntentForPackage(packageName)
-                ?: packageManager.getLaunchIntentForPackage(packageName) ?: return false
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (!activityName.startsWith(packageName + ".") && activityName != packageName) return false
+            if (category != Intent.CATEGORY_LEANBACK_LAUNCHER && category != Intent.CATEGORY_LAUNCHER) return false
+            val intent = Intent(Intent.ACTION_MAIN).addCategory(category)
+                .setClassName(packageName, activityName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(intent)
             true
         } catch (_: Exception) { false }
