@@ -1181,18 +1181,22 @@ class RadikControlService : Service() {
         }
     }
 
-    private fun launchInstalledApp(packageName: String, activityName: String, category: String): Boolean {
+    private fun launchInstalledApp(packageName: String, activityName: String = "", category: String = ""): Boolean {
         if (!packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))) return false
         return try {
             if (packageName == "${this.packageName}.FileManagerActivity") {
                 startActivity(Intent(this, FileManagerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 return true
             }
-            if (!activityName.startsWith(packageName + ".") && activityName != packageName) return false
-            if (category != Intent.CATEGORY_LEANBACK_LAUNCHER && category != Intent.CATEGORY_LAUNCHER) return false
-            val intent = Intent(Intent.ACTION_MAIN).addCategory(category)
-                .setClassName(packageName, activityName)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val intent = if (activityName.isBlank()) {
+                packageManager.getLeanbackLaunchIntentForPackage(packageName)
+                    ?: packageManager.getLaunchIntentForPackage(packageName) ?: return false
+            } else {
+                if (!activityName.startsWith(packageName + ".") && activityName != packageName) return false
+                if (category != Intent.CATEGORY_LEANBACK_LAUNCHER && category != Intent.CATEGORY_LAUNCHER) return false
+                Intent(Intent.ACTION_MAIN).addCategory(category).setClassName(packageName, activityName)
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(intent)
             true
         } catch (_: Exception) { false }
