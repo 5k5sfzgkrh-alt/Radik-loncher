@@ -35,7 +35,7 @@ jobs:
       - name: Upload isolated debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: radik-0.3.1-assis-voice-debug
+          name: radik-0.3.2-assis-standby-debug
           path: light-tv-launcher/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
