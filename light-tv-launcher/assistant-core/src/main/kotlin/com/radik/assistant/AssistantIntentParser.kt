@@ -75,9 +75,9 @@ class AssistantIntentParser {
             if (query.isNotBlank()) return matched(AssistantIntent.WebSearch(expandSearchQuery(query)))
         }
         if (phrase in setOf("погода", "проверь погоду", "какая погода", "температура")) {
-            return matched(AssistantIntent.WebSearch("погода в Краснодаре"))
+            return matched(AssistantIntent.WebSearch("погода в краснодаре"))
         }
-        val directInfo = Regex("^(?:какая погода|сколько градусов|какая температура|что такое|кто такой|кто такая|где находится|какая версия)\\s+(.+)$").find(phrase)
+        val directInfo = Regex("^(?:погода в|какая погода|сколько градусов|какая температура|что такое|кто такой|кто такая|где находится|какая версия)\\s+(.+)$").find(phrase)
         if (directInfo != null) {
             return matched(AssistantIntent.WebSearch(expandSearchQuery(phrase)))
         }
@@ -100,7 +100,7 @@ class AssistantIntentParser {
     }
 
     private fun expandSearchQuery(query: String): String =
-        if (query == "погоду" || query == "погода") "погода в Краснодаре" else query
+        if (query == "погоду" || query == "погода") "погода в краснодаре" else query
 
     private fun normalize(value: String): String = value.lowercase()
         .replace('ё', 'е')
