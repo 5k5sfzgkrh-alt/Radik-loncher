@@ -22,6 +22,13 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.Handler
 import android.os.PowerManager
+import android.provider.Settings
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.view.Gravity
+import android.view.WindowManager
+import android.view.View
+import android.widget.FrameLayout
 import android.net.wifi.WifiManager
 import java.io.BufferedReader
 import java.io.BufferedWriter
@@ -35,6 +42,8 @@ import java.security.SecureRandom
 import java.util.Collections
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
 import android.util.Base64
 import org.json.JSONObject
 
@@ -64,6 +73,10 @@ class RadikControlService : Service() {
                     acquireRemoteWakeLocks()
                 }
                 Intent.ACTION_SCREEN_ON -> {
+                    if (softStandbyActive) {
+                        hideSoftStandbyOverlay()
+                        softStandbyActive = false
+                    }
                     remoteSleeping = false
                     releaseRemoteWakeLocks()
                 }
@@ -81,6 +94,9 @@ class RadikControlService : Service() {
     private val adbInputLock = Any()
     private val mouseInjectorLock = Any()
     @Volatile private var remoteSleeping = false
+    @Volatile private var softStandbyActive = false
+    @Volatile private var standbyOverlayView: View? = null
+    @Volatile private var standbyWindowManager: WindowManager? = null
     @Volatile private var cachedDisplaySize: Pair<Int, Int>? = null
     @Volatile private var cinemaPackage: String = ""
     @Volatile private var cinemaLastSeenAt: Long = 0L
@@ -96,8 +112,13 @@ class RadikControlService : Service() {
                     if (cpuWakeLock?.isHeld != true || wifiWakeLock?.isHeld != true) acquireRemoteWakeLocks()
                 }
                 true -> {
-                    remoteSleeping = false
-                    if (cpuWakeLock?.isHeld == true || wifiWakeLock?.isHeld == true) releaseRemoteWakeLocks()
+                    if (softStandbyActive) {
+                        remoteSleeping = true
+                        if (cpuWakeLock?.isHeld != true || wifiWakeLock?.isHeld != true) acquireRemoteWakeLocks()
+                    } else {
+                        remoteSleeping = false
+                        if (cpuWakeLock?.isHeld == true || wifiWakeLock?.isHeld == true) releaseRemoteWakeLocks()
+                    }
                 }
                 null -> { }
             }
@@ -662,6 +683,10 @@ class RadikControlService : Service() {
      * The latch is cleared only after Android reports the TV interactive again.
      */
     private fun refreshRemotePowerState(): Boolean {
+        if (softStandbyActive) {
+            remoteSleeping = true
+            return false
+        }
         return when (readWakefulness()) {
             true -> {
                 if (remoteSleeping) {
@@ -678,13 +703,27 @@ class RadikControlService : Service() {
     }
 
     private fun executePowerToggle(): Boolean {
+        // Soft standby is a black overlay, not Android/vendor suspend. The display stays
+        // logically awake so Wi-Fi and this HTTP service remain reachable from Safari.
+        if (softStandbyActive) {
+            val restored = hideSoftStandbyOverlay()
+            if (restored) {
+                softStandbyActive = false
+                remoteSleeping = false
+                releaseRemoteWakeLocks()
+            }
+            return restored
+        }
+
+        // If the TV was put into real standby by its physical remote, try the dedicated
+        // wake key. Never send KEYCODE_POWER because it is a toggle.
         if (remoteSleeping || readWakefulness() == false) {
-            // Wake only with KEYCODE_WAKEUP. Never send KEYCODE_POWER: it is a toggle
-            // and could switch off an already-awake TV or trigger vendor power-off.
             if (cpuWakeLock?.isHeld != true || wifiWakeLock?.isHeld != true) acquireRemoteWakeLocks()
             val woke = wakeTelevision()
             if (woke) {
+                softStandbyActive = false
                 remoteSleeping = false
+                hideSoftStandbyOverlay()
                 releaseRemoteWakeLocks()
             } else {
                 remoteSleeping = true
@@ -694,17 +733,84 @@ class RadikControlService : Service() {
 
         if (readWakefulness() != true) return false
 
-        // KEYCODE_SLEEP requests standby without toggling power.
         mainHandler.removeCallbacks(releaseWakeLocksTask)
         acquireRemoteWakeLocks()
-        remoteSleeping = true
-        val requested = runInputCommand(listOf("keyevent", "223")) // KEYCODE_SLEEP
-        val slept = requested && waitUntilNonInteractive(4_000L)
-        if (!slept) {
+        val blanked = showSoftStandbyOverlay()
+        if (!blanked) {
             remoteSleeping = false
             releaseRemoteWakeLocks()
+            return false
         }
-        return slept
+        softStandbyActive = true
+        remoteSleeping = true
+        return true
+    }
+
+    /**
+     * Draw a non-touchable black application overlay and dim its window to zero.
+     * FLAG_KEEP_SCREEN_ON prevents the vendor from entering deep standby; no system
+     * SLEEP key is sent, so the Safari control service and Wi-Fi stay alive.
+     */
+    private fun runOnMainBlocking(action: () -> Boolean): Boolean {
+        if (Looper.myLooper() == Looper.getMainLooper()) return action()
+        val result = AtomicBoolean(false)
+        val latch = CountDownLatch(1)
+        mainHandler.post {
+            try { result.set(action()) } catch (_: Exception) { result.set(false) }
+            finally { latch.countDown() }
+        }
+        return try { latch.await(3, TimeUnit.SECONDS) && result.get() } catch (_: InterruptedException) { false }
+    }
+
+    private fun showSoftStandbyOverlay(): Boolean {
+        if (standbyOverlayView != null) return true
+        val appOps = runRootOutput("appops set $packageName SYSTEM_ALERT_WINDOW allow")
+        if (appOps == null || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this))) {
+            return false
+        }
+        return runOnMainBlocking {
+            if (standbyOverlayView != null) {
+                true
+            } else {
+                val manager = getSystemService(WINDOW_SERVICE) as WindowManager
+                val overlay = FrameLayout(this).apply {
+                    setBackgroundColor(Color.BLACK)
+                    isFocusable = false
+                    isFocusableInTouchMode = false
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }
+                val params = WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                        WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                        WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+                    PixelFormat.OPAQUE
+                ).apply {
+                    gravity = Gravity.TOP or Gravity.START
+                    screenBrightness = 0.0f
+                    title = "Radik Soft Standby"
+                }
+                manager.addView(overlay, params)
+                standbyWindowManager = manager
+                standbyOverlayView = overlay
+                true
+            }
+        }
+    }
+
+    private fun hideSoftStandbyOverlay(): Boolean {
+        val existing = standbyOverlayView ?: return true
+        return runOnMainBlocking {
+            val current = standbyOverlayView ?: return@runOnMainBlocking true
+            standbyWindowManager?.removeViewImmediate(current)
+            standbyOverlayView = null
+            standbyWindowManager = null
+            true
+        }
     }
 
     /** Wake only through Android's dedicated wake key; do not use the POWER toggle. */
@@ -2087,6 +2193,8 @@ window.addEventListener('pagehide',()=>{
         synchronized(adbInputLock) { stopAdbInputServerLocked() }
         mainHandler.removeCallbacks(releaseWakeLocksTask)
         mainHandler.removeCallbacks(serviceWatchdog)
+        hideSoftStandbyOverlay()
+        softStandbyActive = false
         if (displayPowerReceiverRegistered) {
             try { unregisterReceiver(displayPowerReceiver) } catch (_: Exception) { }
             displayPowerReceiverRegistered = false
