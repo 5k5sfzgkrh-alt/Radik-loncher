@@ -3,6 +3,8 @@ package com.lighttv.launcher
 import com.radik.assistant.AssistantIntent
 import com.radik.assistant.AssistantIntentParser
 import android.media.AudioManager
+import android.speech.tts.TextToSpeech
+import java.util.Locale
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 
@@ -41,6 +43,9 @@ class RadikControlService : Service() {
     private data class PendingAssistantCommand(val intent: AssistantIntent, val resolvedPackage: String?, val expiresAt: Long)
     private val assistantParser = AssistantIntentParser()
     private val pendingAssistantCommands = ConcurrentHashMap<String, PendingAssistantCommand>()
+    @Volatile private var assistantTts: TextToSpeech? = null
+    @Volatile private var assistantTtsReady = false
+    @Volatile private var pendingAssistantSpeech: String? = null
     @Volatile private var serverSocket: ServerSocket? = null
     @Volatile private var worker: Thread? = null
     @Volatile private var token: String = ""
@@ -78,6 +83,7 @@ class RadikControlService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        initializeAssistantSpeech()
         lastCommandSequence = getSharedPreferences("radik_remote_pairing", MODE_PRIVATE)
             .getLong("last_command_sequence", 0L)
         createNotificationChannel()
@@ -806,10 +812,12 @@ class RadikControlService : Service() {
         }
         val parsed = assistantParser.parse(rawText)
         if (parsed is com.radik.assistant.ParseResult.NotRecognized) {
-            return JSONObject().put("ok", false).put("message",
-                "Пока не распознала запрос. Я умею управлять телевизором и открывать поиск. Попробуй: «Открой YouTube» или «Найди погоду в Краснодаре».")
+            val message = "Пока не распознала запрос. Я умею управлять телевизором и открывать поиск. Попробуй: «Открой YouTube» или «Найди погоду в Краснодаре»."
+            speakAssistantResponse(message)
+            return JSONObject().put("ok", false).put("message", message)
         }
         if (parsed is com.radik.assistant.ParseResult.NeedsClarification) {
+            speakAssistantResponse(parsed.prompt)
             return JSONObject().put("ok", false).put("message", parsed.prompt)
         }
         val intent = (parsed as com.radik.assistant.ParseResult.Matched).intent
@@ -835,6 +843,7 @@ class RadikControlService : Service() {
                 val message = if (suggestions.isEmpty()) "Не нашла установленное приложение «" + intent.spokenName +
                     "». Проверь название или установи его на телевизор."
                 else "Уточни приложение: " + suggestions.joinToString(", ") + "."
+                speakAssistantResponse(message)
                 return JSONObject().put("ok", false).put("message", message)
             }
             resolvedPackage = matches[0].first
@@ -889,8 +898,15 @@ class RadikControlService : Service() {
                 details = "После подтверждения откроются результаты поиска в Safari на iPhone. Телевизор не будет менять настройки."
             }
         }
-        return JSONObject().put("ok", true).put("id", id).put("title", title)
-            .put("details", details).put("requiresConfirmation", true)
+        // Only a power/sleep toggle remains gated; routine understood commands run immediately.
+        if (intent is AssistantIntent.KeyCommand && intent.command == "POWER") {
+            return JSONObject().put("ok", true).put("id", id).put("title", title)
+                .put("details", details).put("requiresConfirmation", true)
+        }
+        return executeAssistantCommand(id)
+            .put("executed", true)
+            .put("title", title)
+            .put("details", details)
     }
 
     private fun executeAssistantCommand(id: String): JSONObject {
@@ -903,8 +919,9 @@ class RadikControlService : Service() {
         val intent = pending.intent
         if (intent is AssistantIntent.WebSearch) {
             val url = "https://www.google.com/search?q=" + URLEncoder.encode(intent.query, "UTF-8")
-            return JSONObject().put("ok", true).put("message", "Открыла поиск в интернете на iPhone.")
-                .put("searchUrl", url)
+            val message = "Открыла поиск в интернете на iPhone."
+            speakAssistantResponse(message)
+            return JSONObject().put("ok", true).put("message", message).put("searchUrl", url)
         }
         if (intent !is AssistantIntent.KeyCommand || intent.command != "POWER") {
             if (!refreshRemotePowerState()) {
@@ -943,7 +960,43 @@ class RadikControlService : Service() {
                 message = "Не удалось подготовить поиск."
             }
         }
+        speakAssistantResponse(message)
         return JSONObject().put("ok", ok).put("message", message)
+    }
+
+
+    /** Initialize Russian text-to-speech in the persistent TV service, not in the launcher Activity. */
+    private fun initializeAssistantSpeech() {
+        try {
+            assistantTts = TextToSpeech(applicationContext) { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    val result = assistantTts?.setLanguage(Locale("ru", "RU"))
+                    assistantTtsReady = result != TextToSpeech.LANG_MISSING_DATA &&
+                        result != TextToSpeech.LANG_NOT_SUPPORTED
+                    if (assistantTtsReady) {
+                        assistantTts?.setSpeechRate(1.0f)
+                        pendingAssistantSpeech?.let { speakAssistantResponse(it) }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            assistantTtsReady = false
+        }
+    }
+
+    /** Speak concise assistant replies through the TV's active audio output. */
+    private fun speakAssistantResponse(rawText: String) {
+        val text = rawText.replace(Regex("https?://\\S+"), "").trim().take(700)
+        if (text.isBlank()) return
+        pendingAssistantSpeech = text
+        mainHandler.post {
+            if (assistantTtsReady) {
+                try {
+                    assistantTts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "assis-" + System.currentTimeMillis())
+                    pendingAssistantSpeech = null
+                } catch (_: Exception) { }
+            }
+        }
     }
 
     private fun normalizeAssistantAppName(value: String): String =
@@ -1960,6 +2013,9 @@ window.addEventListener('pagehide',()=>{
         mainHandler.removeCallbacks(releaseWakeLocksTask)
         mainHandler.removeCallbacks(serviceWatchdog)
         releaseRemoteWakeLocks()
+        try { assistantTts?.stop(); assistantTts?.shutdown() } catch (_: Exception) { }
+        assistantTts = null
+        assistantTtsReady = false
         super.onDestroy()
     }
 
