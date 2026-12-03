@@ -2,7 +2,7 @@ name: Radik Assis release build
 
 on:
   push:
-    branches: [assis-release-0.3.1, safari-file-manager-0.1, safari-file-manager-native-0.2, assis-voice-engine-0.4]
+    branches: [assis-release-0.3.1, safari-file-manager-0.1, safari-file-manager-native-0.2, assis-voice-engine-0.4, weather-upload-remote-0.4.1]
     paths:
       - "light-tv-launcher/**"
       - ".github/workflows/assis-isolated-build.yml"
@@ -65,7 +65,7 @@ jobs:
       - name: Upload signed release APK
         uses: actions/upload-artifact@v4
         with:
-          name: Radik-0.4.0-release
+          name: Radik-0.4.1-release
           path: light-tv-launcher/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
