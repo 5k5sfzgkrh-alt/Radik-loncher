@@ -1528,7 +1528,19 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 .tabs .tab{background:#263b4b;min-height:44px;padding:6px 3px;font-size:12px;font-weight:600}
 .tabs .tab.active{background:#087f70}
 .tabs a.tab{display:flex;align-items:center;justify-content:center;text-decoration:none;color:#fff}
-#apk-panel,#apps-panel,#files-panel{display:none}\n.manage-card{background:#172633;border:1px solid #40596b;border-radius:7px;padding:12px;margin:10px 0}\n.manage-card input{width:100%;min-height:46px;border:1px solid #526a7a;border-radius:5px;background:#0c151d;color:#fff;padding:10px;font-size:14px}\n.manage-list{display:grid;gap:7px;margin-top:10px}\n.manage-row{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#0c151d;border:1px solid #304858;border-radius:5px;padding:9px;min-height:52px}\n.manage-row .meta{min-width:0;overflow-wrap:anywhere;font-size:13px}\n.manage-row small{display:block;color:#9fb4c4;font-size:10px;margin-top:3px}\n.manage-row button{min-height:40px;padding:7px 10px;font-size:12px;flex-shrink:0}\n.manage-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}\n.manage-actions button{min-height:44px}
+#apk-panel,#apps-panel,#files-panel{display:none}\n.manage-card{background:#172633;border:1px solid #40596b;border-radius:7px;padding:12px;margin:10px 0}\n.manage-card input{width:100%;min-height:46px;border:1px solid #526a7a;border-radius:5px;background:#0c151d;color:#fff;padding:10px;font-size:14px}\n.manage-list{display:grid;gap:7px;margin-top:10px}\n.manage-row{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#0c151d;border:1px solid #304858;border-radius:5px;padding:9px;min-height:52px}\n.manage-row .meta{min-width:0;overflow-wrap:anywhere;font-size:13px}\n.manage-row small{display:block;color:#9fb4c4;font-size:10px;margin-top:3px}\n.manage-row button{min-height:40px;padding:7px 10px;font-size:12px;flex-shrink:0}
+.apps-switch{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:12px 0 8px}
+.apps-switch button{min-height:44px;background:#263b4b}
+.apps-switch button.active{background:#087f70}
+.app-entry{display:flex;align-items:center;gap:10px;background:#0c151d;border:1px solid #304858;border-radius:8px;padding:9px;min-height:66px}
+.app-entry .app-icon{width:42px;height:42px;object-fit:contain;flex:0 0 42px;border-radius:8px}
+.app-entry .meta{flex:1;min-width:0;overflow-wrap:anywhere}
+.app-entry .meta strong{font-size:13px}
+.app-entry .meta small{display:block;color:#9fb4c4;font-size:10px;margin-top:3px}
+.app-entry .app-favorite{min-width:42px;width:42px;padding:4px;background:#263b4b;font-size:20px}
+.app-entry .app-favorite.is-favorite{color:#ffd45a;background:#3c3521}
+.app-entry .app-launch{min-width:66px;padding:6px 9px}
+.apps-count{font-size:11px;color:#9fb4c4;margin:4px 2px}\n.manage-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}\n.manage-actions button{min-height:44px}
 .files-toolbar{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}
 .files-toolbar button{min-height:42px;padding:8px 12px}
 .files-toolbar .primary{background:#087f70}
@@ -1662,10 +1674,15 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 </section>
 <section id="apps-panel">
 <div class="manage-card">
-<strong>Приложения телевизора</strong>
-<p class="apk-note">Список установленных приложений. Запуск выполняется на телевизоре.</p>
+<strong>Приложения Radik</strong>
+<p class="apk-note">Избранное синхронизируется с главным экраном телевизора. Изменения сохраняются в общих настройках лаунчера.</p>
+<div class="apps-switch">
+<button id="apps-view-favorites" class="active" type="button">★ Избранное</button>
+<button id="apps-view-all" type="button">Все приложения</button>
+</div>
 <input id="apps-search" type="search" placeholder="Поиск приложения">
-<div class="manage-actions"><button id="apps-refresh" type="button">Обновить список</button></div>
+<div class="manage-actions"><button id="apps-refresh" type="button">Обновить</button></div>
+<div id="apps-count" class="apps-count"></div>
 <div class="manage-list" id="apps-list"><div class="apk-note">Загружаю приложения…</div></div>
 </div></section>
 <section id="files-panel">
@@ -2111,30 +2128,57 @@ function selectTab(name){
 }
 tabNames.forEach(name=>document.getElementById('tab-'+name).addEventListener('click',()=>selectTab(name)));
 
-async function loadApps(){
- const list=document.getElementById('apps-list');
- list.textContent='Загружаю список…';
+let remoteApps=[];
+let currentAppsView='favorites';
+async function loadApps(silent=false){
  try{
   const response=await fetch('/apps?k='+encodeURIComponent(token),{cache:'no-store'});
-  const data=await response.json();
-  if(!data.ok)throw new Error(data.message||'Ошибка списка');
-  renderApps(data.apps||[]);
- }catch(error){list.textContent='Не удалось получить список приложений.';}
+  const data=await response.json();if(!data.ok)throw new Error(data.message||'Ошибка списка');
+  const previous=remoteApps;
+  remoteApps=data.apps||[];
+  if(!silent||previous.length!==remoteApps.length||previous.some((app,index)=>app.package!==remoteApps[index]?.package||app.favorite!==remoteApps[index]?.favorite||app.hidden!==remoteApps[index]?.hidden)){
+   const list=document.getElementById('apps-list'),scrollTop=list.scrollTop;
+   renderApps(remoteApps);list.scrollTop=scrollTop;
+  }
+ }catch(error){if(!silent)document.getElementById('apps-list').textContent='Не удалось получить список приложений.';}
+}
+function setAppsView(view){
+ currentAppsView=view;
+ document.getElementById('apps-view-favorites').classList.toggle('active',view==='favorites');
+ document.getElementById('apps-view-all').classList.toggle('active',view==='all');
+ renderApps(remoteApps);
 }
 function renderApps(apps){
  const list=document.getElementById('apps-list'),filter=document.getElementById('apps-search').value.trim().toLowerCase();
  list.replaceChildren();
- const filtered=apps.filter(app=>(app.label+' '+app.package).toLowerCase().includes(filter));
- if(!filtered.length){list.textContent='Ничего не найдено.';return;}
+ const visible=apps.filter(app=>!app.hidden&&app.launchable&&app.enabled);
+ const favorites=visible.filter(app=>app.favorite);
+ const source=currentAppsView==='favorites'?favorites:visible;
+ const filtered=source.filter(app=>(app.label+' '+app.package).toLowerCase().includes(filter));
+ document.getElementById('apps-count').textContent=currentAppsView==='favorites'
+  ?'В избранном: '+favorites.length
+  :'Доступно приложений: '+visible.length;
+ if(!filtered.length){list.textContent=currentAppsView==='favorites'?'В избранном пока пусто. Добавь ★ во вкладке «Все приложения» или на телевизоре.':'Ничего не найдено.';return;}
  filtered.forEach(app=>{
-  const row=document.createElement('div');row.className='manage-row';
+  const row=document.createElement('div');row.className='app-entry';
+  if(app.icon){const icon=document.createElement('img');icon.className='app-icon';icon.alt='';icon.src='data:image/png;base64,'+app.icon;row.append(icon);}
   const meta=document.createElement('div');meta.className='meta';
   const title=document.createElement('strong');title.textContent=app.label||app.package;
-  const detail=document.createElement('small');detail.textContent=app.package+' · '+(app.system?'системное':'пользовательское')+(app.enabled?'':' · выключено');
+  const detail=document.createElement('small');detail.textContent=app.package;
   meta.append(title,detail);row.append(meta);
-  const launch=document.createElement('button');launch.textContent='Открыть';launch.disabled=!app.launchable||!app.enabled;
+  const favorite=document.createElement('button');favorite.className='app-favorite'+(app.favorite?' is-favorite':'');favorite.textContent=app.favorite?'★':'☆';favorite.title=app.favorite?'Убрать из избранного':'Добавить в избранное';favorite.setAttribute('aria-label',favorite.title);
+  favorite.addEventListener('click',()=>setAppFavorite(app.package,!app.favorite));row.append(favorite);
+  const launch=document.createElement('button');launch.className='app-launch';launch.textContent='Открыть';launch.disabled=!app.launchable||!app.enabled;
   launch.addEventListener('click',()=>launchApp(app.package));row.append(launch);list.append(row);
  });
+}
+async function setAppFavorite(packageName,favorite){
+ try{
+  const response=await fetch('/apps/favorite?k='+encodeURIComponent(token),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({package:packageName,favorite})});
+  const result=await response.json();if(!result.ok)throw new Error(result.message||'Не удалось обновить избранное');
+  const app=remoteApps.find(item=>item.package===packageName);if(app)app.favorite=result.favorite;
+  renderApps(remoteApps);status.textContent=result.message;
+ }catch(error){status.textContent=error.message||'Не удалось изменить избранное';}
 }
 async function launchApp(packageName){
  try{
@@ -2142,9 +2186,13 @@ async function launchApp(packageName){
   const result=await response.json();status.textContent=result.message||'Запрос отправлен';
  }catch(error){status.textContent='Не удалось запустить приложение';}
 }
-document.getElementById('apps-refresh').addEventListener('click',loadApps);
-document.getElementById('apps-search').addEventListener('input',loadApps);
-
+document.getElementById('apps-refresh').addEventListener('click',()=>loadApps());
+document.getElementById('apps-search').addEventListener('input',()=>renderApps(remoteApps));
+document.getElementById('apps-view-favorites').addEventListener('click',()=>setAppsView('favorites'));
+document.getElementById('apps-view-all').addEventListener('click',()=>setAppsView('all'));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&document.getElementById('apps-panel').style.display!=='none')loadApps();});
+window.addEventListener('focus',()=>{if(document.getElementById('apps-panel').style.display!=='none')loadApps();});
+setInterval(()=>{if(!document.hidden&&document.getElementById('apps-panel').style.display!=='none')loadApps(true);},8000);
 let currentFilesPath='/storage/emulated/0';
 const selectedFilePaths=new Set();
 let filesDialogConfirm=null;
