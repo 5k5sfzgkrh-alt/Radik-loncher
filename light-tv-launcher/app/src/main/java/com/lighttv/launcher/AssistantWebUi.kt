@@ -14,8 +14,8 @@ object AssistantWebUi {
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#101820">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Радик ИИ">
-<title>Помощница Радик</title>
+<meta name="apple-mobile-web-app-title" content="Асист">
+<title>Асист</title>
 <style>
 :root{color-scheme:dark;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 *{box-sizing:border-box}
@@ -56,11 +56,11 @@ button:disabled{opacity:.5}
 </head>
 <body>
 <header>
- <div class="brand"><div class="logo">Р</div><div><h1>Помощница Радик</h1><div class="sub">Голос · поиск · управление телевизором</div></div></div>
+ <div class="brand"><div class="logo">Р</div><div><h1>Асист</h1><div class="sub">Фильмы · голос · управление телевизором</div></div></div>
  <div id="connection">Проверяю связь…</div>
 </header>
 <main>
- <section class="intro"><strong>Я на связи.</strong><p>Напиши или скажи, что нужно сделать. Перед управлением телевизором я покажу команду и попрошу подтверждение. История диалога хранится в этом браузере.</p></section>
+ <section class="intro"><strong>Я на связи.</strong><p>Помогу выбрать фильм, найти информацию и управлять телевизором. Перед выполнением команды на ТВ покажу её для подтверждения.</p></section>
  <section id="chat" aria-live="polite"></section>
  <section id="pending" class="pending" hidden>
   <strong id="pending-title">Подтвердить действие</strong>
@@ -69,8 +69,8 @@ button:disabled{opacity:.5}
  </section>
  <div id="hint"></div>
  <section class="composer">
-  <div class="entry"><textarea id="message" rows="1" placeholder="Напиши команду или вопрос…" enterkeyhint="send"></textarea><button id="mic" aria-label="Голосовой ввод">🎙</button><button id="send">Отправить</button></div>
-  <div class="tools"><span>Для iPhone можно использовать диктовку клавиатуры</span><button id="clear">Очистить историю</button></div>
+  <div class="entry"><textarea id="message" rows="1" placeholder="Спроси или скажи, что сделать…" enterkeyhint="send"></textarea><button id="mic" aria-label="Голосовой ввод">🎙</button><button id="send">Отправить</button></div>
+  <div class="tools"><span>Можно использовать диктовку iPhone</span><button id="clear">Очистить историю</button></div>
  </section>
 </main>
 <script>
@@ -113,7 +113,7 @@ button:disabled{opacity:.5}
   try{
    const result=await request('/assistant/prepare',{text:text});
    if(!result.ok){
-    addMessage('assistant',result.message||'Пока не удалось понять запрос. Попробуй сформулировать иначе или попроси найти это в интернете.');
+    addMessage('assistant',result.message||'Пока не удалось понять запрос. Попробуй сказать иначе.');
     hint.textContent='';
    }else{
     pendingId=result.id;
@@ -130,7 +130,7 @@ button:disabled{opacity:.5}
   try{
    const result=await request('/assistant/execute',{id:pendingId});
    pendingId=null;pending.hidden=true;
-   if(result.searchUrl)addMessage('assistant',result.message||'Подготовила поиск в интернете.',result.searchUrl);
+   if(result.searchUrl)addMessage('assistant',result.message||'Вот что удалось найти. Открой результаты поиска.',result.searchUrl);
    else addMessage('assistant',result.message||(result.ok?'Готово.':'Не удалось выполнить команду.'));
    hint.textContent=result.ok?'Готово':'Команда не выполнена';
   }catch(e){addMessage('assistant','Не удалось выполнить действие. Проверь соединение и попробуй ещё раз.');hint.textContent='Ошибка выполнения';}
@@ -154,7 +154,7 @@ button:disabled{opacity:.5}
   }catch(e){hint.textContent='Голосовой ввод недоступен. Используй диктовку клавиатуры.';input.focus();}
  });
  renderHistory();
- if(!history.length)addMessage('assistant','Привет! Я помогу управлять телевизором, искать информацию и разбираться с настройками. Например: «Открой YouTube», «Сделай громкость 30 процентов», «Найди погоду в Краснодаре».');
+ if(!history.length)addMessage('assistant','Привет! Я Асист. Помогу подобрать фильмы, найти информацию и управлять телевизором. Например: «Посоветуй фантастику», «Найди фильм с Томом Крузом», «Открой YouTube», «Перемотай назад на 30 секунд».');
  fetch('/health?k='+encodeURIComponent(token),{cache:'no-store'}).then(r=>{document.getElementById('connection').textContent=r.ok?'Телевизор на связи':'Нет связи';}).catch(()=>{document.getElementById('connection').textContent='Нет связи';});
 })();
 </script>
