@@ -2229,7 +2229,20 @@ document.getElementById('apps-view-favorites').addEventListener('click',()=>setA
 document.getElementById('apps-view-all').addEventListener('click',()=>setAppsView('all'));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&document.getElementById('apps-panel').style.display!=='none')loadApps();});
 window.addEventListener('focus',()=>{if(document.getElementById('apps-panel').style.display!=='none')loadApps();});
-setInterval(()=>{if(!document.hidden&&document.getElementById('apps-panel').style.display!=='none')loadApps(true);},8000);
+async function syncFavoriteState(){
+ try{
+  const response=await fetch('/apps/state?k='+encodeURIComponent(token),{cache:'no-store'});
+  const data=await response.json();if(!data.ok)return;
+  const favorites=new Set(data.favorites||[]),hidden=new Set(data.hidden||[]);
+  let changed=false;
+  remoteApps.forEach(app=>{
+   const favorite=favorites.has(app.package),isHidden=hidden.has(app.package);
+   if(app.favorite!==favorite||app.hidden!==isHidden){app.favorite=favorite;app.hidden=isHidden;changed=true;}
+  });
+  if(changed){const list=document.getElementById('apps-list'),scrollTop=list.scrollTop;renderApps(remoteApps);list.scrollTop=scrollTop;}
+ }catch(_){}
+}
+setInterval(()=>{if(!document.hidden&&document.getElementById('apps-panel').style.display!=='none')syncFavoriteState();},4000);
 let currentFilesPath='/storage/emulated/0';
 const selectedFilePaths=new Set();
 let filesDialogConfirm=null;
