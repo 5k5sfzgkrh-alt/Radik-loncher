@@ -1559,10 +1559,16 @@ async function send(command){
  try{
   const r=await fetch('/cmd?k='+encodeURIComponent(token),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command,sequence})});
   const j=await r.json();
-  if(isPower && !j.stale){tvSleeping=!!j.sleeping;lockControls(tvSleeping);}
+  if(isPower){
+   tvSleeping=!!j.sleeping;
+   lockControls(tvSleeping);
+   if(j.ok)status.textContent=tvSleeping?'● Экран погашен · ТВ в сети':'● Пульт подключён';
+   else status.textContent=j.stale?'Команда устарела · нажми ещё раз':'Не удалось изменить режим экрана';
+  }
   return !!j.ok;
  }catch(e){
-  if(!isPower)status.textContent='Нет связи';
+  if(isPower){tvSleeping=false;lockControls(false);status.textContent='Нет связи с ТВ · проверь Wi-Fi';}
+  else status.textContent='Нет связи';
   return false;
  }finally{
   if(isPower){powerBusy=false;powerButton.disabled=false;}
