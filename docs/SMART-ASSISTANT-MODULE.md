@@ -56,7 +56,7 @@ The integration workflow runs:
 
     gradle --no-daemon :assistant-core:test :app:assembleDebug
 
-It uploads a debug APK as a CI artifact for isolated testing. This is not a signed production release and is not intended to replace the installed Radik APK.
+It uploads a debug APK as a CI artifact for isolated testing. The debug variant has application ID `com.radik.launcher.tv.assistantdev` and uses port `8766`, so it can be installed beside production Radik without replacing it or occupying the production remote's port `8765`. This is not a signed production release.
 
 ## Next stages
 
@@ -67,3 +67,11 @@ It uploads a debug APK as a CI artifact for isolated testing. This is not a sign
 5. Add a real web-search retrieval and answer layer, with sources and clear separation between facts and assumptions.
 6. Add safe conversational context handling and controlled memory settings.
 7. Only after user review, decide whether to merge/integrate into the production Radik branch.
+
+
+## Latest integration verification
+
+- GitHub Actions run: https://github.com/5k5sfzgkrh-alt/Radik-loncher/actions/runs/47057533664
+- Result: success (assistant-core tests and Android debug APK compilation).
+- Debug artifact: `radik-assistant-integration-debug`, approximately 2.47 MB.
+- Tested on CI only; physical TV and iPhone Safari behavior still require manual testing.
