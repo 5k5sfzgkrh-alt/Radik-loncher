@@ -1216,7 +1216,7 @@ class RadikControlService : Service() {
             return JSONObject().put("ok", false).put("message", "Неизвестная операция")
         if (op == "rename" && !validName(name))
             return JSONObject().put("ok", false).put("message", "Недопустимое имя")
-        if (op in setOf("move", "copy") && !valid(destination))
+        if (op in setOf("move", "copy") && destination != storageRoot && !valid(destination))
             return JSONObject().put("ok", false).put("message", "Недопустимая папка назначения")
 
         val script = when (op) {
@@ -1455,9 +1455,10 @@ class RadikControlService : Service() {
 .screen-panel{margin:10px 0 16px;padding:10px;background:#172633;border:1px solid #40596b;border-radius:7px}
 button{border:0;border-radius:5px;background:#0078d7;color:#fff;font-size:15px;min-height:52px;padding:10px 12px;touch-action:manipulation}
 button:active{filter:brightness(1.2);transform:scale(.98)}
-.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0 14px}
+.tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:8px 0 14px}
 .tabs .tab{background:#263b4b;min-height:44px;padding:6px 3px;font-size:12px;font-weight:600}
 .tabs .tab.active{background:#087f70}
+.tabs a.tab{display:flex;align-items:center;justify-content:center;text-decoration:none;color:#fff}
 #apk-panel,#apps-panel,#files-panel{display:none}\n.manage-card{background:#172633;border:1px solid #40596b;border-radius:7px;padding:12px;margin:10px 0}\n.manage-card input{width:100%;min-height:46px;border:1px solid #526a7a;border-radius:5px;background:#0c151d;color:#fff;padding:10px;font-size:14px}\n.manage-list{display:grid;gap:7px;margin-top:10px}\n.manage-row{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#0c151d;border:1px solid #304858;border-radius:5px;padding:9px;min-height:52px}\n.manage-row .meta{min-width:0;overflow-wrap:anywhere;font-size:13px}\n.manage-row small{display:block;color:#9fb4c4;font-size:10px;margin-top:3px}\n.manage-row button{min-height:40px;padding:7px 10px;font-size:12px;flex-shrink:0}\n.manage-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}\n.manage-actions button{min-height:44px}
 .files-toolbar{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}
 .files-toolbar button{min-height:42px;padding:8px 12px}
@@ -1541,7 +1542,7 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <div class="status" id="s">● <a href="/assistant?k=$token" style="color:#66d7e8">Ассист</a></div>
 <input class="haptic-switch" id="haptic-switch" type="checkbox" switch aria-hidden="true" tabindex="-1">
 <label class="haptic-label" id="haptic-label" for="haptic-switch" aria-hidden="true"></label>
-<div class="tabs"><button type="button" class="tab active" id="tab-remote">Пульт</button><button type="button" class="tab" id="tab-apps">Приложения</button><button type="button" class="tab" id="tab-files">Файлы</button><button type="button" class="tab" id="tab-apk">APK</button></div>
+<div class="tabs"><button type="button" class="tab active" id="tab-remote">Пульт</button><button type="button" class="tab" id="tab-apps">Приложения</button><button type="button" class="tab" id="tab-files">Файлы</button><button type="button" class="tab" id="tab-apk">APK</button><a class="tab" href="/assistant?k=$token">Ассист</a></div>
 <section id="remote-panel">
 <section class="screen-panel">
 <button id="screen-toggle" class="off" type="button">Показать экран ТВ</button>
@@ -2178,7 +2179,8 @@ async function operateOnFile(payload,refreshPath){
 document.getElementById('files-mkdir').addEventListener('click',()=>textEntryDialog('Новая папка','Название папки','',async name=>operateOnFile({op:'mkdir',path:currentFilesPath,name},currentFilesPath)));
 document.getElementById('files-up').addEventListener('click',()=>{const path=currentFilesPath;loadFiles(path==='/'?'/':path.substring(0,path.lastIndexOf('/'))||'/');});
 document.getElementById('files-select-all').addEventListener('click',()=>{
- const checks=Array.from(document.querySelectorAll('#files-list .file-check')),select=selectedFilePaths.size===0;
+ const checks=Array.from(document.querySelectorAll('#files-list .file-check'));
+ const select=checks.some(check=>!check.checked);
  checks.forEach(check=>{check.checked=select;check.dispatchEvent(new Event('change'));});
 });
 document.getElementById('files-clear-selection').addEventListener('click',()=>{
