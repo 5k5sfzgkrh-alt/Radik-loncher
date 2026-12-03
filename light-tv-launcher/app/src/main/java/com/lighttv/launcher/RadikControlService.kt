@@ -1049,12 +1049,13 @@ class RadikControlService : Service() {
             assistantTtsEngineCandidates = (
                 services.filter { it.contains("rhvoice", ignoreCase = true) } +
                     listOfNotNull(defaultEngine) + services
-                ).distinct()
+                ).distinct().ifEmpty { listOf("") }
             assistantTtsEngineAttempt = 0
             initializeNextAssistantTtsEngine()
         } catch (_: Exception) {
             assistantTtsReady = false
-            assistantTtsEngineCandidates = emptyList()
+            assistantTtsEngineCandidates = listOf("")
+            assistantTtsEngineAttempt = 0
             initializeNextAssistantTtsEngine()
         }
     }
@@ -1067,15 +1068,17 @@ class RadikControlService : Service() {
         }
         val enginePackage = assistantTtsEngineCandidates[assistantTtsEngineAttempt++]
         try {
+            lateinit var created: TextToSpeech
             val listener = TextToSpeech.OnInitListener { status ->
+                if (assistantTts !== created) return@OnInitListener
                 if (status != TextToSpeech.SUCCESS) {
-                    try { assistantTts?.shutdown() } catch (_: Exception) { }
+                    try { created.shutdown() } catch (_: Exception) { }
                     assistantTts = null
                     assistantTtsReady = false
                     initializeNextAssistantTtsEngine()
                     return@OnInitListener
                 }
-                val tts = assistantTts
+                val tts = created
                 val languageResult = try { tts?.setLanguage(Locale("ru", "RU")) ?: TextToSpeech.LANG_NOT_SUPPORTED }
                     catch (_: Exception) { TextToSpeech.LANG_NOT_SUPPORTED }
                 if (tts == null || languageResult < TextToSpeech.LANG_AVAILABLE) {
@@ -1112,7 +1115,11 @@ class RadikControlService : Service() {
                     initializeNextAssistantTtsEngine()
                 }
             }
-            val created = TextToSpeech(applicationContext, listener, enginePackage)
+            created = if (enginePackage.isBlank()) {
+                TextToSpeech(applicationContext, listener)
+            } else {
+                TextToSpeech(applicationContext, listener, enginePackage)
+            }
             assistantTts = created
         } catch (_: Exception) {
             assistantTts = null
