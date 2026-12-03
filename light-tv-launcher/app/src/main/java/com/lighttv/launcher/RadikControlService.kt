@@ -1,6 +1,8 @@
 package com.lighttv.launcher
 
 import android.app.Notification
+import com.radik.assistant.AssistantIntent
+import com.radik.assistant.AssistantIntentParser
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
@@ -21,10 +23,12 @@ import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLDecoder
+import java.net.URLEncoder
 import java.security.SecureRandom
 import java.util.Collections
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ConcurrentHashMap
 import android.util.Base64
 import org.json.JSONObject
 
@@ -33,6 +37,9 @@ import org.json.JSONObject
  * so returning to the launcher home screen does not disconnect the paired iPhone.
  */
 class RadikControlService : Service() {
+    private data class PendingAssistantCommand(val intent: AssistantIntent, val resolvedPackage: String?, val expiresAt: Long)
+    private val assistantParser = AssistantIntentParser()
+    private val pendingAssistantCommands = ConcurrentHashMap<String, PendingAssistantCommand>()
     @Volatile private var serverSocket: ServerSocket? = null
     @Volatile private var worker: Thread? = null
     @Volatile private var token: String = ""
@@ -228,6 +235,22 @@ class RadikControlService : Service() {
             }
             if (method == "GET" && path == "/") {
                 respond(client, 200, "text/html; charset=utf-8", remoteHtml())
+                return
+            }
+            if (method == "GET" && path == "/assistant") {
+                respond(client, 200, "text/html; charset=utf-8", AssistantWebUi.html(token))
+                return
+            }
+            if (method == "POST" && path == "/assistant/prepare") {
+                val payload = readJsonBody(reader, headers, 4096)
+                val result = prepareAssistantCommand(payload?.optString("text").orEmpty())
+                respond(client, if (result.optBoolean("ok")) 200 else 400, "application/json; charset=utf-8", result.toString())
+                return
+            }
+            if (method == "POST" && path == "/assistant/execute") {
+                val payload = readJsonBody(reader, headers, 512)
+                val result = executeAssistantCommand(payload?.optString("id").orEmpty())
+                respond(client, if (result.optBoolean("ok")) 200 else 400, "application/json; charset=utf-8", result.toString())
                 return
             }
             if (method == "GET" && path == "/diagnostics") {
@@ -1298,6 +1321,7 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 
 @media(max-width:360px){body{padding:12px}.controls,.dpad{gap:7px}.controls button,.dpad button{font-size:14px;min-height:56px}}
 </style><body>
+<div style="padding:8px 0;text-align:center"><a href="/assistant?k=$token" style="display:inline-block;padding:10px 18px;border-radius:8px;background:#087f70;color:#fff;text-decoration:none;font-weight:700">Открыть ИИ-помощницу</a></div>
 <div class="status" id="s">●</div>
 <input class="haptic-switch" id="haptic-switch" type="checkbox" switch aria-hidden="true" tabindex="-1">
 <label class="haptic-label" id="haptic-label" for="haptic-switch" aria-hidden="true"></label>
