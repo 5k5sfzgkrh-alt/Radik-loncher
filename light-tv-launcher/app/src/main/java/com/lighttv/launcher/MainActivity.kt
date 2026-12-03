@@ -54,6 +54,15 @@ class MainActivity : Activity() {
     private val tileTeal = Color.rgb(0, 171, 169)
     private val tileRed = Color.rgb(229, 20, 0)
     private val prefs by lazy { getSharedPreferences("radik_launcher", MODE_PRIVATE) }
+    // Safari remote writes favorites into this same preference file. Observe external changes
+    // so the TV home shortcuts and app stars update without restarting the launcher.
+    private val favoritePrefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key?.startsWith("fav_") == true) {
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed && appsLoaded) refreshAppTiles()
+            }
+        }
+    }
     private val tabButtons = mutableListOf<Button>()
     private var currentTab = TAB_HOME
     private var apps: List<LaunchableApp> = emptyList()
@@ -138,6 +147,7 @@ class MainActivity : Activity() {
         window.navigationBarColor = bg
         registerScreenOnReceiver()
         registerPackageChangeReceiver()
+        prefs.registerOnSharedPreferenceChangeListener(favoritePrefsListener)
         ensureRemoteServiceRunning()
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
@@ -220,6 +230,7 @@ class MainActivity : Activity() {
             packageChangeReceiverRegistered = false
         }
         uiHandler.removeCallbacks(packageRefreshRunnable)
+        prefs.unregisterOnSharedPreferenceChangeListener(favoritePrefsListener)
         super.onDestroy()
     }
 
