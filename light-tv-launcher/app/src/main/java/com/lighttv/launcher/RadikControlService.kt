@@ -1172,13 +1172,18 @@ class RadikControlService : Service() {
         fun valid(path: String): Boolean =
             path.length in 2..512 && path.startsWith("/storage/emulated/0/") &&
                 !path.split("/").any { it == ".." || it.isEmpty() } &&
-                path.none { it == '\u0000' || it == '\n' || it == '\r' || it == '\t' }
+                path.none { it.isISOControl() }
+        fun validName(value: String): Boolean =
+            value.isNotBlank() && value.length <= 120 &&
+                value != "." && value != ".." && value.none { it == '/' || it == '\\\\' || it.isISOControl() }
+
         if (op == "mkdir") {
-            val target = source.trimEnd('/') + "/" + name
-            if (!valid(source) || !name.matches(Regex("[^/\\\\\\u0000-\\\\u001F]{1,120}")) || name == "." || name == ".." || !valid(target))
+            val parentOk = source == "/storage/emulated/0" || valid(source)
+            if (!parentOk || !validName(name))
                 return JSONObject().put("ok", false).put("message", "Недопустимое имя или путь")
-            val p = target.replace("'", "'\\''")
-            val ok = runRootShellCapture("p='$p'; [ -d /storage/emulated/0 ] && mkdir -- \"$p\"", 1024) != null
+            val target = source.trimEnd('/') + "/" + name
+            val p = target.replace("'", "'\\\\''")
+            val ok = runRootShellCapture("p='$p'; [ -d /storage/emulated/0 ] && mkdir -- \\"\\$p\\"", 1024) != null
             return JSONObject().put("ok", ok).put("message", if (ok) "Папка создана" else "Не удалось создать папку")
         }
         if (!valid(source) || source == "/storage/emulated/0")
@@ -1186,21 +1191,23 @@ class RadikControlService : Service() {
         if (op !in setOf("rename", "move", "copy", "delete"))
             return JSONObject().put("ok", false).put("message", "Неизвестная операция")
         if (op == "delete") {
-            val p = source.replace("'", "'\\''")
-            val script = "p='$p'; [ ! -L \"$p\" ] && [ -e \"$p\" ] && rm -rf -- \"$p\""
+            val p = source.replace("'", "'\\\\''")
+            val script = "p='$p'; [ ! -L \\"\\$p\\" ] && [ -e \\"\\$p\\" ] && rm -rf -- \\"\\$p\\""
             val ok = runRootShellCapture(script, 1024) != null
             return JSONObject().put("ok", ok).put("message", if (ok) "Удалено" else "Не удалось удалить")
         }
-        val target = if (op == "rename") source.substringBeforeLast('/') + "/" + name else destination.trimEnd('/') + "/" + source.substringAfterLast('/')
-        if (!valid(target) || target == source || target.startsWith(source.trimEnd('/') + "/") ||
-            (op == "rename" && (!name.matches(Regex("[^/\\\\\\u0000-\\\\u001F]{1,120}")) || name == "." || name == "..")))
+        if (op == "rename" && !validName(name))
+            return JSONObject().put("ok", false).put("message", "Недопустимое имя")
+        val target = if (op == "rename") source.substringBeforeLast('/') + "/" + name
+            else destination.trimEnd('/') + "/" + source.substringAfterLast('/')
+        if (!valid(target) || target == source || target.startsWith(source.trimEnd('/') + "/"))
             return JSONObject().put("ok", false).put("message", "Недопустимый путь назначения")
-        val s = source.replace("'", "'\\''")
-        val d = target.replace("'", "'\\''")
+        val s = source.replace("'", "'\\\\''")
+        val d = target.replace("'", "'\\\\''")
         val command = if (op == "copy")
-            "s='$s'; d='$d'; [ ! -L \"$s\" ] && [ -e \"$s\" ] && [ ! -e \"$d\" ] && cp -a -- \"$s\" \"$d\""
+            "s='$s'; d='$d'; [ ! -L \\"\\$s\\" ] && [ -e \\"\\$s\\" ] && [ ! -e \\"\\$d\\" ] && cp -a -- \\"\\$s\\" \\"\\$d\\""
         else
-            "s='$s'; d='$d'; [ ! -L \"$s\" ] && [ -e \"$s\" ] && [ ! -e \"$d\" ] && mv -- \"$s\" \"$d\""
+            "s='$s'; d='$d'; [ ! -L \\"\\$s\\" ] && [ -e \\"\\$s\\" ] && [ ! -e \\"\\$d\\" ] && mv -- \\"\\$s\\" \\"\\$d\\""
         val ok = runRootShellCapture(command, 1024) != null
         return JSONObject().put("ok", ok).put("message", if (ok) "Готово" else "Операция не выполнена: проверь путь и права")
     }
