@@ -888,6 +888,155 @@ class RadikControlService : Service() {
         return body.toString()
     }
 
+    private fun prepareAssistantCommand(rawText: String): JSONObject {
+        if (rawText.isBlank() || rawText.length > 240) {
+            return JSONObject().put("ok", false).put("message", "Напиши короткую команду или запрос (до 240 символов).")
+        }
+        val parsed = assistantParser.parse(rawText)
+        if (parsed is com.radik.assistant.ParseResult.NotRecognized) {
+            return JSONObject().put("ok", false).put("message",
+                "Пока не распознала запрос. Я умею управлять телевизором и открывать поиск. Попробуй: «Открой YouTube» или «Найди погоду в Краснодаре».")
+        }
+        if (parsed is com.radik.assistant.ParseResult.NeedsClarification) {
+            return JSONObject().put("ok", false).put("message", parsed.prompt)
+        }
+        val intent = (parsed as com.radik.assistant.ParseResult.Matched).intent
+        var resolvedPackage: String? = null
+        var resolvedLabel: String? = null
+        if (intent is AssistantIntent.LaunchApp) {
+            val apps = listInstalledApps().optJSONArray("apps") ?: org.json.JSONArray()
+            val wanted = normalizeAssistantAppName(intent.spokenName)
+            val matches = mutableListOf<Pair<String, String>>()
+            for (index in 0 until apps.length()) {
+                val app = apps.optJSONObject(index) ?: continue
+                val label = app.optString("label")
+                val packageName = app.optString("package")
+                if (normalizeAssistantAppName(label) == wanted ||
+                    normalizeAssistantAppName(packageName.substringAfterLast('.')) == wanted) {
+                    matches.add(packageName to label)
+                }
+            }
+            if (matches.size != 1) {
+                val suggestions = (0 until apps.length()).mapNotNull { apps.optJSONObject(it)?.optString("label") }
+                    .filter { normalizeAssistantAppName(it).contains(wanted) || wanted.contains(normalizeAssistantAppName(it)) }
+                    .take(5)
+                val message = if (suggestions.isEmpty()) "Не нашла установленное приложение «" + intent.spokenName +
+                    "». Проверь название или установи его на телевизор."
+                else "Уточни приложение: " + suggestions.joinToString(", ") + "."
+                return JSONObject().put("ok", false).put("message", message)
+            }
+            resolvedPackage = matches[0].first
+            resolvedLabel = matches[0].second
+        }
+
+        val id = ByteArray(16).also { SecureRandom().nextBytes(it) }
+            .joinToString("") { "%02x".format(it) }
+        val now = System.currentTimeMillis()
+        pendingAssistantCommands.entries.removeIf { it.value.expiresAt < now }
+        pendingAssistantCommands[id] = PendingAssistantCommand(intent, resolvedPackage, now + 60_000L)
+
+        val title: String
+        val details: String
+        when (intent) {
+            is AssistantIntent.LaunchApp -> {
+                title = "Открыть " + (resolvedLabel ?: intent.spokenName)
+                details = "На телевизоре будет запущено установленное приложение. Ничего не устанавливается и не удаляется."
+            }
+            is AssistantIntent.KeyCommand -> {
+                title = when (intent.command) {
+                    "HOME" -> "Перейти на главный экран"
+                    "BACK" -> "Вернуться назад"
+                    "PAUSE" -> "Поставить воспроизведение на паузу"
+                    "PLAY" -> "Продолжить воспроизведение"
+                    "NEXT" -> "Перейти к следующему треку или видео"
+                    "PREVIOUS" -> "Вернуться к предыдущему треку или видео"
+                    "VOL_UP" -> "Увеличить громкость"
+                    "VOL_DOWN" -> "Уменьшить громкость"
+                    "POWER" -> "Переключить телевизор: сон или пробуждение"
+                    else -> "Выполнить команду телевизора"
+                }
+                details = if (intent.command == "POWER")
+                    "Команда переключает режим сна/пробуждения. Возможность пробуждения зависит от прошивки телевизора."
+                else "Команда будет отправлена на телевизор."
+            }
+            is AssistantIntent.SetVolume -> {
+                title = "Установить громкость: " + intent.percent + "%"
+                details = "Изменится громкость медиапотока Android."
+            }
+            is AssistantIntent.SetMute -> {
+                title = if (intent.muted) "Выключить звук" else "Включить звук"
+                details = "Изменится режим отключения звука медиапотока Android."
+            }
+            is AssistantIntent.SeekRelative -> {
+                title = "Перемотка " + (if (intent.direction == AssistantIntent.Direction.BACKWARD) "назад" else "вперёд") +
+                    " на " + intent.amount + " " + (if (intent.unit == AssistantIntent.TimeUnit.MINUTES) "мин." else "сек.")
+                details = "Плеер получит один стандартный шаг перемотки. Точное число секунд зависит от приложения и не гарантируется."
+            }
+            is AssistantIntent.WebSearch -> {
+                title = "Найти в интернете: " + intent.query
+                details = "После подтверждения откроются результаты поиска в Safari на iPhone. Телевизор не будет менять настройки."
+            }
+        }
+        return JSONObject().put("ok", true).put("id", id).put("title", title)
+            .put("details", details).put("requiresConfirmation", true)
+    }
+
+    private fun executeAssistantCommand(id: String): JSONObject {
+        if (id.length !in 24..40) return JSONObject().put("ok", false).put("message", "Команда недействительна.")
+        val pending = pendingAssistantCommands.remove(id)
+            ?: return JSONObject().put("ok", false).put("message", "Время подтверждения истекло. Отправь команду ещё раз.")
+        if (pending.expiresAt < System.currentTimeMillis()) {
+            return JSONObject().put("ok", false).put("message", "Время подтверждения истекло. Отправь команду ещё раз.")
+        }
+        val intent = pending.intent
+        if (intent is AssistantIntent.WebSearch) {
+            val url = "https://www.google.com/search?q=" + URLEncoder.encode(intent.query, "UTF-8")
+            return JSONObject().put("ok", true).put("message", "Открыла поиск в интернете на iPhone.")
+                .put("searchUrl", url)
+        }
+        if (intent !is AssistantIntent.KeyCommand || intent.command != "POWER") {
+            if (!refreshRemotePowerState()) {
+                return JSONObject().put("ok", false).put("message", "Телевизор спит или его состояние неизвестно. Сначала разбуди его.")
+            }
+        }
+        val ok: Boolean
+        val message: String
+        when (intent) {
+            is AssistantIntent.LaunchApp -> {
+                ok = pending.resolvedPackage?.let { launchInstalledApp(it) } == true
+                message = if (ok) "Запускаю " + intent.spokenName + "." else "Не удалось запустить приложение."
+            }
+            is AssistantIntent.KeyCommand -> {
+                ok = if (intent.command == "POWER") executePowerToggle()
+                    else keyEvents[intent.command]?.let { executeKey(it) } ?: false
+                message = if (ok) "Команда отправлена телевизору." else "Телевизор не подтвердил выполнение команды."
+            }
+            is AssistantIntent.SetVolume -> {
+                ok = setMediaVolumePercent(intent.percent)
+                message = if (ok) "Громкость установлена на " + intent.percent + "%." else "Не удалось изменить громкость."
+            }
+            is AssistantIntent.SetMute -> {
+                ok = setMediaMuted(intent.muted)
+                message = if (ok) { if (intent.muted) "Звук выключен." else "Звук включён." }
+                    else "Не удалось изменить звук."
+            }
+            is AssistantIntent.SeekRelative -> {
+                val key = if (intent.direction == AssistantIntent.Direction.BACKWARD) keyEvents["SEEK_BACK"] else keyEvents["SEEK_FORWARD"]
+                ok = key?.let { executeKey(it) } == true
+                message = if (ok) "Отправлен один шаг перемотки. Его длительность задаёт сам видеоплеер."
+                    else "Плеер не принял команду перемотки."
+            }
+            is AssistantIntent.WebSearch -> {
+                ok = false
+                message = "Не удалось подготовить поиск."
+            }
+        }
+        return JSONObject().put("ok", ok).put("message", message)
+    }
+
+    private fun normalizeAssistantAppName(value: String): String =
+        value.lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "")
+
     private fun readJsonBody(reader: BufferedReader, headers: Map<String, String>, maxLength: Int): JSONObject? {
         val length = (headers["content-length"] ?: "0").toIntOrNull() ?: return null
         if (length !in 2..maxLength) return null
