@@ -60,7 +60,7 @@ button:disabled{opacity:.5}
  <div id="connection">Проверяю связь…</div>
 </header>
 <main>
- <section class="intro"><strong>Я на связи.</strong><p>Помогу выбрать фильм, найти информацию и управлять телевизором. Перед выполнением команды на ТВ покажу её для подтверждения.</p></section>
+ <section class="intro"><strong>Я на связи.</strong><p>Помогу выбрать фильм, найти информацию и управлять телевизором. Обычные команды выполняю сразу, а включение и выключение ТВ подтверждаю отдельно.</p></section>
  <section id="chat" aria-live="polite"></section>
  <section id="pending" class="pending" hidden>
   <strong id="pending-title">Подтвердить действие</strong>
@@ -119,11 +119,16 @@ button:disabled{opacity:.5}
    if(!result.ok){
     addMessage('assistant',result.message||'Пока не удалось понять запрос. Попробуй сказать иначе.');
     hint.textContent='';
+   }else if(result.executed){
+    pendingId=null;pending.hidden=true;
+    if(result.searchUrl)addMessage('assistant',result.message||'Вот что удалось найти. Открой результаты поиска.',result.searchUrl);
+    else addMessage('assistant',result.message||(result.ok?'Готово.':'Не удалось выполнить команду.'));
+    hint.textContent=result.ok?'Готово':'Команда не выполнена';
    }else{
     pendingId=result.id;
     document.getElementById('pending-title').textContent=result.title||'Подтвердить действие';
     document.getElementById('pending-details').textContent=result.details||'Команда будет выполнена на телевизоре.';
-    pending.hidden=false;hint.textContent='Проверь действие перед выполнением.';
+    pending.hidden=false;hint.textContent='Подтверди переключение питания телевизора.';
    }
   }catch(e){addMessage('assistant','Не удалось связаться с телевизором. Проверь, что Radik включён и iPhone подключён к той же сети Wi-Fi.');hint.textContent='Нет соединения';}
   finally{busy=false;}
