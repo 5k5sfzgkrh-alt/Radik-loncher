@@ -566,6 +566,9 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(-1, 64).apply { setMargins(6, 4, 4, 6) })
         right.addView(metroButton("▣  ПУЛЬТ", tileGreen) { currentTab = TAB_REMOTE; render() },
             LinearLayout.LayoutParams(-1, 64).apply { setMargins(6, 4, 4, 4) })
+        right.addView(metroButton("✦  АСИСТ", tileTeal) {
+            startActivity(Intent(this, AssistantTvActivity::class.java))
+        }, LinearLayout.LayoutParams(-1, 64).apply { setMargins(6, 4, 4, 4) })
         dashboard.addView(right, LinearLayout.LayoutParams(0, -2, 1f))
         parent.addView(dashboard)
         updateClock()
