@@ -1204,7 +1204,7 @@ class RadikControlService : Service() {
                 "parent=\$(readlink -f -- '$parent') || exit 21; " +
                 "[ -d \"\$parent\" ] || exit 22; " +
                 "case \"\$parent/\" in \"\$root/\"*) ;; *) exit 23;; esac; " +
-                "mkdir -- \"\$parent/$child\""
+                "child='$child'; mkdir -- \"\$parent/\$child\""
             val ok = runRootShellCapture(script, 1024) != null
             return JSONObject().put("ok", ok).put("message", if (ok) "Папка создана" else "Не удалось создать папку")
         }
@@ -1227,8 +1227,8 @@ class RadikControlService : Service() {
                 val newName = quote(name)
                 guardedScript(
                     "[ ! -L '$sourceQuoted' ] && [ -e '$sourceQuoted' ] && " +
-                        "[ ! -e \"\$parent/$newName\" ] && " +
-                        "mv -- \"\$parent/\$(basename -- '$sourceQuoted')\" \"\$parent/$newName\""
+                        "newName='$newName'; [ ! -e \"\$parent/\$newName\" ] && " +
+                        "mv -- \"\$parent/\$(basename -- '$sourceQuoted')\" \"\$parent/\$newName\""
                 )
             }
             "move", "copy" -> {
