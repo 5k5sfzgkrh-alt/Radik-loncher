@@ -1,5 +1,5 @@
 name: Build Android TTS Diagnostics APK
-# Re-run after Android TV manifest lint fix
+# Re-run after Android TV manifest and probe timeout fixes
 
 on:
   push:
