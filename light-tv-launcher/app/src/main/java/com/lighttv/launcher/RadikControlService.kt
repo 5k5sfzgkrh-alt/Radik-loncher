@@ -284,8 +284,9 @@ class RadikControlService : Service() {
                 return
             }
             if (method == "POST" && path == "/files/op") {
-                val payload = readJsonBody(reader, headers, 4096) ?: JSONObject()
-                val result = performFileOperation(payload)
+                val payload = readJsonBody(reader, headers, 16_384) ?: JSONObject()
+                val result = if (payload.optString("op") == "batch") performBatchFileOperation(payload)
+                    else performFileOperation(payload)
                 respond(client, if (result.optBoolean("ok")) 200 else 400, "application/json; charset=utf-8", result.toString())
                 return
             }
@@ -1257,6 +1258,33 @@ class RadikControlService : Service() {
         return JSONObject().put("ok", ok).put("message", message)
     }
 
+    /**
+     * Bounded batch operation. Every path is passed through the same single-item
+     * validation and symlink guards before any filesystem mutation.
+     */
+    private fun performBatchFileOperation(payload: JSONObject): JSONObject {
+        val action = payload.optString("action")
+        if (action !in setOf("delete", "copy", "move"))
+            return JSONObject().put("ok", false).put("message", "Групповая операция не поддерживается")
+        val paths = payload.optJSONArray("paths") ?: org.json.JSONArray()
+        if (paths.length() !in 1..50)
+            return JSONObject().put("ok", false).put("message", "Выбери от 1 до 50 объектов")
+        val destination = payload.optString("destination")
+        val results = org.json.JSONArray()
+        var succeeded = 0
+        for (index in 0 until paths.length()) {
+            val itemPath = paths.optString(index)
+            val result = performFileOperation(JSONObject().put("op", action).put("path", itemPath).put("destination", destination))
+            val ok = result.optBoolean("ok")
+            if (ok) succeeded++
+            results.put(JSONObject().put("path", itemPath).put("ok", ok).put("message", result.optString("message")))
+        }
+        val total = paths.length()
+        val verb = when (action) { "delete" -> "Удалено"; "copy" -> "Скопировано"; else -> "Перемещено" }
+        return JSONObject().put("ok", succeeded == total).put("succeeded", succeeded).put("total", total)
+            .put("results", results).put("message", "$verb: $succeeded из $total")
+    }
+
     private fun runRootShellCapture(command: String, maxBytes: Int): String? {
         return try {
             val process = ProcessBuilder("su", "0", "sh", "-c", command).redirectErrorStream(true).start()
@@ -1431,6 +1459,34 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 .tabs .tab{background:#263b4b;min-height:44px;padding:6px 3px;font-size:12px;font-weight:600}
 .tabs .tab.active{background:#087f70}
 #apk-panel,#apps-panel,#files-panel{display:none}\n.manage-card{background:#172633;border:1px solid #40596b;border-radius:7px;padding:12px;margin:10px 0}\n.manage-card input{width:100%;min-height:46px;border:1px solid #526a7a;border-radius:5px;background:#0c151d;color:#fff;padding:10px;font-size:14px}\n.manage-list{display:grid;gap:7px;margin-top:10px}\n.manage-row{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#0c151d;border:1px solid #304858;border-radius:5px;padding:9px;min-height:52px}\n.manage-row .meta{min-width:0;overflow-wrap:anywhere;font-size:13px}\n.manage-row small{display:block;color:#9fb4c4;font-size:10px;margin-top:3px}\n.manage-row button{min-height:40px;padding:7px 10px;font-size:12px;flex-shrink:0}\n.manage-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}\n.manage-actions button{min-height:44px}
+.files-toolbar{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}
+.files-toolbar button{min-height:42px;padding:8px 12px}
+.files-toolbar .primary{background:#087f70}
+.files-toolbar .danger{background:#963e43}
+.files-pathbar{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid #40596b;border-radius:8px;background:#0c151d;overflow-wrap:anywhere;font-size:12px;color:#c5d5df}
+.files-selection{display:none;align-items:center;gap:7px;flex-wrap:wrap;padding:10px;margin:10px 0;background:#163447;border:1px solid #287b91;border-radius:9px}
+.files-selection.visible{display:flex}
+.files-selection strong{margin-right:auto}
+.file-row{display:grid;grid-template-columns:30px minmax(0,1fr) auto;align-items:center;gap:8px;background:#0c151d;border:1px solid #304858;border-radius:8px;padding:9px;min-height:58px}
+.file-row.selected{border-color:#28a9b5;background:#102633}
+.file-check{width:22px;height:22px;accent-color:#13a89b}
+.file-main{min-width:0;background:transparent!important;text-align:left!important;padding:4px!important;white-space:normal;overflow-wrap:anywhere}
+.file-main strong{display:block;font-size:13px}
+.file-main small{display:block;color:#9fb4c4;font-size:10px;margin-top:3px}
+.file-row .file-more{min-width:42px;min-height:42px;font-size:20px;padding:4px}
+.files-dialog{position:fixed;inset:0;z-index:2000;background:#000b;display:flex;align-items:flex-end;justify-content:center;padding:12px}
+.files-dialog[hidden]{display:none}
+.files-dialog-card{width:min(100%,520px);max-height:85dvh;overflow:auto;background:#172633;border:1px solid #526a7a;border-radius:16px;padding:16px;box-shadow:0 12px 40px #0009}
+.files-dialog-card h3{margin:0 0 12px}
+.files-dialog-body{display:grid;gap:8px}
+.files-dialog-body button,.files-dialog-body input{min-height:46px}
+.files-dialog-body input{width:100%;border:1px solid #526a7a;border-radius:7px;background:#0c151d;color:#fff;padding:10px}
+.files-dialog-actions{display:flex;gap:8px;margin-top:14px}
+.files-dialog-actions button{flex:1;min-height:46px}
+.files-dialog-actions .confirm{background:#087f70}
+.files-dialog-actions .cancel{background:#405465}
+.files-dialog-list{display:grid;gap:6px;max-height:42dvh;overflow:auto}
+.files-dialog-list button{text-align:left;background:#0c151d;border:1px solid #40596b}
 .apk-card{background:#172633;border:1px solid #40596b;border-radius:7px;padding:14px}
 .apk-card h3{margin:2px 0 8px;font-size:18px}
 .apk-card p{color:#b7c7d2;font-size:13px;line-height:1.45}
@@ -1545,11 +1601,33 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <section id="files-panel">
 <div class="manage-card">
 <strong>Проводник телевизора</strong>
-<p class="apk-note">Просмотр доступных каталогов. Изменение файлов разрешено только в общей памяти пользователя; системные разделы доступны только для чтения.</p>
-<input id="files-path" type="text" value="/storage/emulated/0" autocapitalize="off" spellcheck="false">
-<div class="manage-actions"><button id="files-go" type="button">Открыть путь</button><button id="files-up" type="button">↑ На уровень выше</button><button id="files-mkdir" type="button">＋ Новая папка</button></div>
-<div class="manage-list" id="files-list"><div class="apk-note">Открой каталог для просмотра.</div></div>
-</div></section>
+<p class="apk-note">Выбирай объекты касанием. Групповые действия доступны после выбора нескольких файлов или папок. Системные каталоги — только для чтения.</p>
+<div class="files-pathbar"><span>📁</span><strong id="files-path-label">Внутренняя память</strong></div>
+<div class="files-toolbar">
+<button id="files-up" type="button">↑ Назад</button>
+<button id="files-mkdir" class="primary" type="button">＋ Папка</button>
+<button id="files-select-all" type="button">Выбрать всё</button>
+</div>
+<div id="files-selection" class="files-selection">
+<strong id="files-selected-count">Выбрано: 0</strong>
+<button id="files-bulk-move" type="button">Переместить</button>
+<button id="files-bulk-copy" type="button">Копировать</button>
+<button id="files-bulk-delete" class="danger" type="button">Удалить</button>
+<button id="files-clear-selection" type="button">Снять</button>
+</div>
+<div class="manage-list" id="files-list"><div class="apk-note">Открываю внутреннюю память…</div></div>
+</div>
+</section>
+<div id="files-dialog" class="files-dialog" hidden>
+<div class="files-dialog-card" role="dialog" aria-modal="true" aria-labelledby="files-dialog-title">
+<h3 id="files-dialog-title">Действие с файлом</h3>
+<div id="files-dialog-body" class="files-dialog-body"></div>
+<div class="files-dialog-actions">
+<button id="files-dialog-cancel" class="cancel" type="button">Отмена</button>
+<button id="files-dialog-confirm" class="confirm" type="button">Готово</button>
+</div>
+</div>
+</div>
 <section id="apk-panel">
 <div class="apk-card">
 <h3>Передача APK на телевизор</h3>
@@ -1997,79 +2075,118 @@ async function launchApp(packageName){
 document.getElementById('apps-refresh').addEventListener('click',loadApps);
 document.getElementById('apps-search').addEventListener('input',loadApps);
 
+let currentFilesPath='/storage/emulated/0';
+const selectedFilePaths=new Set();
+let filesDialogConfirm=null;
+const filesDialog=document.getElementById('files-dialog');
+const filesDialogTitle=document.getElementById('files-dialog-title');
+const filesDialogBody=document.getElementById('files-dialog-body');
+const filesDialogConfirmButton=document.getElementById('files-dialog-confirm');
+function showFilesDialog(title,build,confirmAction){
+ filesDialogTitle.textContent=title;filesDialogBody.replaceChildren();filesDialogConfirm=confirmAction||null;
+ build(filesDialogBody);filesDialogConfirmButton.hidden=!confirmAction;filesDialog.hidden=false;
+}
+function closeFilesDialog(){filesDialog.hidden=true;filesDialogBody.replaceChildren();filesDialogConfirm=null;}
+document.getElementById('files-dialog-cancel').addEventListener('click',closeFilesDialog);
+filesDialog.addEventListener('click',event=>{if(event.target===filesDialog)closeFilesDialog();});
+filesDialogConfirmButton.addEventListener('click',async()=>{if(!filesDialogConfirm)return;const action=filesDialogConfirm;filesDialogConfirm=null;filesDialogConfirmButton.disabled=true;try{await action();}finally{filesDialogConfirmButton.disabled=false;closeFilesDialog();}});
+function updateFileSelection(){
+ const n=selectedFilePaths.size;document.getElementById('files-selection').classList.toggle('visible',n>0);
+ document.getElementById('files-selected-count').textContent='Выбрано: '+n;
+ document.getElementById('files-select-all').textContent=n?'Снять выбор':'Выбрать всё';
+}
+function selectedPaths(){return Array.from(selectedFilePaths);}
+async function chooseDestination(){
+ return await new Promise(resolve=>{
+  let folder=currentFilesPath;
+  const render=async()=>{
+   filesDialogTitle.textContent='Выбрать папку назначения';filesDialogBody.replaceChildren();
+   const where=document.createElement('div');where.className='files-pathbar';where.textContent=folder;filesDialogBody.append(where);
+   const actions=document.createElement('div');actions.className='files-dialog-list';
+   const choose=document.createElement('button');choose.textContent='✓ Выбрать эту папку';choose.addEventListener('click',()=>{resolve(folder);closeFilesDialog();});actions.append(choose);
+   const up=document.createElement('button');up.textContent='↑ На уровень выше';up.addEventListener('click',()=>{folder=folder==='/'?'/':folder.substring(0,folder.lastIndexOf('/'))||'/';render();});actions.append(up);
+   try{const response=await fetch('/files?k='+encodeURIComponent(token)+'&path='+encodeURIComponent(folder),{cache:'no-store'});const data=await response.json();if(!data.ok)throw new Error();
+    (data.entries||[]).filter(e=>e.directory).sort((a,b)=>a.name.localeCompare(b.name,'ru')).forEach(entry=>{const b=document.createElement('button');b.textContent='📁 '+entry.name+'  ›';b.addEventListener('click',()=>{folder=(folder==='/'?'':folder)+'/'+entry.name;render();});actions.append(b);});
+   }catch(_){const err=document.createElement('small');err.textContent='Не удалось прочитать папки';actions.append(err);}
+   filesDialogBody.append(actions);filesDialogConfirmButton.hidden=true;
+  };
+  filesDialog.hidden=false;render();
+  document.getElementById('files-dialog-cancel').onclick=()=>{closeFilesDialog();resolve(null);};
+ });
+}
+async function runBulk(action){
+ const paths=selectedPaths();if(!paths.length)return;
+ if(action==='delete'&&!confirm('Удалить выбранные '+paths.length+' объектов? Это действие нельзя отменить.'))return;
+ let destination='';if(action==='move'||action==='copy'){destination=await chooseDestination();if(!destination)return;}
+ await operateOnFile({op:'batch',action,paths,destination},currentFilesPath);
+ selectedFilePaths.clear();updateFileSelection();
+}
+function textEntryDialog(title,placeholder,initial,onDone){
+ showFilesDialog(title,el=>{const input=document.createElement('input');input.type='text';input.value=initial||'';input.placeholder=placeholder;input.autocapitalize='off';input.spellcheck=false;input.maxLength=120;input.id='files-dialog-input';el.append(input);setTimeout(()=>input.focus(),30);},
+ async()=>{const value=document.getElementById('files-dialog-input')?.value.trim()||'';if(value)await onDone(value);});
+}
+function showFileProperties(entry,fullPath){
+ showFilesDialog('Свойства',el=>{[
+  entry.directory?'Тип: папка':'Тип: файл','Имя: '+entry.name,
+  'Размер: '+(entry.directory?'—':Number(entry.size||0).toLocaleString('ru-RU')+' байт'),'Путь: '+fullPath
+ ].forEach(value=>{const p=document.createElement('div');p.textContent=value;el.append(p);});},null);
+}
+async function showSingleFileMenu(entry,fullPath){
+ showFilesDialog(entry.directory?'Действия с папкой':'Действия с файлом',el=>{
+  const actions=[];
+  if(!entry.directory)actions.push(['Скачать файл',()=>{location.href='/file?k='+encodeURIComponent(token)+'&path='+encodeURIComponent(fullPath);}]);
+  actions.push(['Переименовать',()=>textEntryDialog('Переименовать','Новое имя',entry.name,async name=>operateOnFile({op:'rename',path:fullPath,name},currentFilesPath))]);
+  actions.push(['Переместить',async()=>{const d=await chooseDestination();if(d)await operateOnFile({op:'move',path:fullPath,destination:d},currentFilesPath);}]);
+  actions.push(['Копировать',async()=>{const d=await chooseDestination();if(d)await operateOnFile({op:'copy',path:fullPath,destination:d},currentFilesPath);}]);
+  actions.push(['Удалить',async()=>{if(confirm('Удалить этот объект?'))await operateOnFile({op:'delete',path:fullPath},currentFilesPath);}]);
+  actions.push(['Свойства',()=>showFileProperties(entry,fullPath)]);
+  actions.forEach(([label,run])=>{const b=document.createElement('button');b.textContent=label;b.addEventListener('click',()=>{closeFilesDialog();run();});el.append(b);});
+ },null);
+}
 async function loadFiles(path){
- const list=document.getElementById('files-list'),field=document.getElementById('files-path');
- list.textContent='Читаю каталог…';
+ const list=document.getElementById('files-list'),label=document.getElementById('files-path-label');list.textContent='Читаю каталог…';
  try{
   const response=await fetch('/files?k='+encodeURIComponent(token)+'&path='+encodeURIComponent(path),{cache:'no-store'});
-  const data=await response.json();
-  if(!data.ok)throw new Error(data.message||'Каталог недоступен');
-  field.value=data.path;
-  list.replaceChildren();
-  const entries=data.entries||[];
-  entries.sort((a,b)=>(a.directory===b.directory?0:a.directory?-1:1)||a.name.localeCompare(b.name,'ru'));
-  if(data.path!=='/'){
-   const parent=document.createElement('button');parent.textContent='↑ ..';parent.addEventListener('click',()=>loadFiles(data.parent));list.append(parent);
-  }
-  if(!entries.length){list.textContent='Каталог пуст.';return;}
+  const data=await response.json();if(!data.ok)throw new Error(data.message||'Каталог недоступен');
+  currentFilesPath=data.path;label.textContent=data.path==='/storage/emulated/0'?'Внутренняя память':data.path;
+  selectedFilePaths.clear();updateFileSelection();list.replaceChildren();
+  const entries=data.entries||[];entries.sort((a,b)=>(a.directory===b.directory?0:a.directory?-1:1)||a.name.localeCompare(b.name,'ru'));
+  if(data.path!=='/'){const parent=document.createElement('button');parent.textContent='↑ ..';parent.addEventListener('click',()=>loadFiles(data.parent));list.append(parent);}
+  if(!entries.length){list.textContent='Папка пуста.';return;}
   entries.forEach(entry=>{
    const fullPath=(data.path==='/'?'':data.path)+'/'+entry.name;
-   const row=document.createElement('div');row.className='manage-row';
-   const meta=document.createElement('div');meta.className='meta';
+   const row=document.createElement('div');row.className='file-row';
+   const check=document.createElement('input');check.type='checkbox';check.className='file-check';check.setAttribute('aria-label','Выбрать '+entry.name);
+   check.addEventListener('change',()=>{if(check.checked){selectedFilePaths.add(fullPath);row.classList.add('selected');}else{selectedFilePaths.delete(fullPath);row.classList.remove('selected');}updateFileSelection();});
+   const main=document.createElement('button');main.type='button';main.className='file-main';
    const title=document.createElement('strong');title.textContent=(entry.directory?'📁 ':'📄 ')+entry.name;
-   const detail=document.createElement('small');detail.textContent=entry.directory?'Папка':(Number(entry.size||0).toLocaleString('ru-RU')+' байт');
-   meta.append(title,detail);row.append(meta);
-   if(entry.directory){
-    const open=document.createElement('button');open.textContent='Открыть';
-    open.addEventListener('click',()=>loadFiles(fullPath));row.append(open);
-   }else{
-    const download=document.createElement('button');download.textContent='Скачать';download.disabled=Number(entry.size||0)>5242880;
-    download.addEventListener('click',()=>{location.href='/file?k='+encodeURIComponent(token)+'&path='+encodeURIComponent(fullPath);});
-    row.append(download);
-   }
-   const actions=document.createElement('button');actions.textContent='⋯';actions.setAttribute('aria-label','Действия с файлом');
-   actions.addEventListener('click',async()=>{
-    const choice=prompt('Действие с объектом:\\n1 — Переименовать\\n2 — Переместить\\n3 — Копировать\\n4 — Удалить\\n5 — Свойства','1');
-    if(!choice)return;
-    const selected=choice.trim().toLowerCase();
-    const op=({'1':'rename','2':'move','3':'copy','4':'delete','rename':'rename','move':'move','copy':'copy','delete':'delete'})[selected]||'';
-    if(selected==='5'||selected==='info'){
-     const kind=entry.directory?'Папка':'Файл';
-     const size=entry.directory?'—':(Number(entry.size||0).toLocaleString('ru-RU')+' байт');
-     alert(kind+'\\nИмя: '+entry.name+'\\nРазмер: '+size+'\\nПуть: '+fullPath);
-     return;
-    }
-    if(!op){alert('Неизвестное действие');return;}
-    let payload={op,path:fullPath};
-    if(op==='rename'){payload.name=prompt('Новое имя:',entry.name)||'';if(!payload.name)return;}
-    else if(op==='move'||op==='copy'){payload.destination=prompt('Путь папки назначения (например /storage/emulated/0/Download):',data.path)||'';if(!payload.destination)return;}
-    else if(op==='delete'){if(!confirm('Удалить без возможности отмены?\\n'+fullPath))return;}
-    await operateOnFile(payload,data.path);
-   });
-   row.append(actions);list.append(row);
+   const detail=document.createElement('small');detail.textContent=entry.directory?'Папка':Number(entry.size||0).toLocaleString('ru-RU')+' байт';
+   main.append(title,detail);main.addEventListener('click',()=>entry.directory?loadFiles(fullPath):location.href='/file?k='+encodeURIComponent(token)+'&path='+encodeURIComponent(fullPath));
+   const more=document.createElement('button');more.type='button';more.className='file-more';more.textContent='⋯';more.setAttribute('aria-label','Действия');more.addEventListener('click',()=>showSingleFileMenu(entry,fullPath));
+   row.append(check,main,more);list.append(row);
   });
  }catch(error){list.textContent='Каталог недоступен. Проверь root и путь.';}
 }
 async function operateOnFile(payload,refreshPath){
  try{
   const response=await fetch('/files/op?k='+encodeURIComponent(token),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
-  const result=await response.json();
-  status.textContent=result.message||'Готово';
-  if(!result.ok)alert(result.message||'Операция не выполнена');
+  const result=await response.json();status.textContent=result.message||'Готово';
+  if(!result.ok)alert(result.message||'Операция выполнена не полностью');
   await loadFiles(refreshPath);
  }catch(error){alert('Не удалось выполнить операцию.');}
 }
-document.getElementById('files-mkdir').addEventListener('click',async()=>{
- const name=prompt('Название новой папки:');
- if(!name)return;
- await operateOnFile({op:'mkdir',path:document.getElementById('files-path').value.trim(),name},document.getElementById('files-path').value.trim());
+document.getElementById('files-mkdir').addEventListener('click',()=>textEntryDialog('Новая папка','Название папки','',async name=>operateOnFile({op:'mkdir',path:currentFilesPath,name},currentFilesPath)));
+document.getElementById('files-up').addEventListener('click',()=>{const path=currentFilesPath;loadFiles(path==='/'?'/':path.substring(0,path.lastIndexOf('/'))||'/');});
+document.getElementById('files-select-all').addEventListener('click',()=>{
+ const checks=Array.from(document.querySelectorAll('#files-list .file-check')),select=selectedFilePaths.size===0;
+ checks.forEach(check=>{check.checked=select;check.dispatchEvent(new Event('change'));});
 });
-document.getElementById('files-go').addEventListener('click',()=>loadFiles(document.getElementById('files-path').value.trim()));
-document.getElementById('files-path').addEventListener('keydown',event=>{if(event.key==='Enter')loadFiles(event.currentTarget.value.trim());});
-document.getElementById('files-up').addEventListener('click',()=>{
- const path=document.getElementById('files-path').value||'/';
- loadFiles(path==='/'?'/':path.substring(0,path.lastIndexOf('/'))||'/');
+document.getElementById('files-clear-selection').addEventListener('click',()=>{
+ selectedFilePaths.clear();document.querySelectorAll('#files-list .file-check').forEach(check=>{check.checked=false;check.closest('.file-row')?.classList.remove('selected');});updateFileSelection();
 });
+document.getElementById('files-bulk-delete').addEventListener('click',()=>runBulk('delete'));
+document.getElementById('files-bulk-copy').addEventListener('click',()=>runBulk('copy'));
+document.getElementById('files-bulk-move').addEventListener('click',()=>runBulk('move'));
 const apkUrl=document.getElementById('apk-url');
 const apkSha=document.getElementById('apk-sha');
 const apkResult=document.getElementById('apk-result');
