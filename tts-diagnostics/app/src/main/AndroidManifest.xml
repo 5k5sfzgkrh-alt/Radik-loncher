@@ -6,6 +6,7 @@
     </queries>
     <application
         android:allowBackup="false"
+        android:banner="@mipmap/ic_launcher"
         android:label="Проверка голоса Android"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:supportsRtl="true">
