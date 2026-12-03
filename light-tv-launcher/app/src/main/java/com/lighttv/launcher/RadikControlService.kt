@@ -2450,7 +2450,7 @@ window.addEventListener('pagehide',()=>{
             private set
         private const val CHANNEL_ID = "radik_control_service"
         private const val NOTIFICATION_ID = 2402
-        private const val SERVER_PORT = 8765
+        private val SERVER_PORT = if (BuildConfig.APPLICATION_ID.endsWith(".assistantdev")) 8766 else 8765
         private const val WATCHDOG_INTERVAL_MS = 15_000L
         private val keyEvents = mapOf(
             "UP" to "19", "DOWN" to "20", "LEFT" to "21", "RIGHT" to "22",
