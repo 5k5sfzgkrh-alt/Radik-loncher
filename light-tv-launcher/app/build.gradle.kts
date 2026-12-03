@@ -17,7 +17,7 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = 4
-        versionName = "Radik 0.3.1-assis-voice"
+        versionName = "Radik 0.3.1"
     }
 
     signingConfigs {
@@ -31,7 +31,7 @@ android {
 
     buildTypes {
         debug {
-            // Isolated test build; stable Radik remains installed and untouched.
+            // Debug builds remain isolated and can coexist with stable Radik.
             applicationIdSuffix = ".assisdev"
         }
         release {
