@@ -57,6 +57,7 @@ class RadikControlService : Service() {
     private val pendingAssistantCommands = ConcurrentHashMap<String, PendingAssistantCommand>()
     @Volatile private var assistantTts: TextToSpeech? = null
     @Volatile private var assistantTtsReady = false
+    @Volatile private var assistantTtsInitializing = false
     @Volatile private var pendingAssistantSpeech: String? = null
     @Volatile private var serverSocket: ServerSocket? = null
     @Volatile private var worker: Thread? = null
@@ -133,7 +134,6 @@ class RadikControlService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        initializeAssistantSpeech()
         lastCommandSequence = getSharedPreferences("radik_remote_pairing", MODE_PRIVATE)
             .getLong("last_command_sequence", 0L)
         createNotificationChannel()
@@ -1128,9 +1128,12 @@ class RadikControlService : Service() {
 
 
     /** Initialize Russian text-to-speech in the persistent TV service, not in the launcher Activity. */
-    private fun initializeAssistantSpeech() {
+    @Synchronized private fun initializeAssistantSpeech() {
+        if (assistantTts != null || assistantTtsInitializing) return
+        assistantTtsInitializing = true
         try {
             assistantTts = TextToSpeech(applicationContext) { status ->
+                assistantTtsInitializing = false
                 if (status == TextToSpeech.SUCCESS) {
                     val tts = assistantTts
                     val result = tts?.setLanguage(Locale("ru", "RU"))
@@ -1155,6 +1158,7 @@ class RadikControlService : Service() {
                 }
             }
         } catch (_: Exception) {
+            assistantTtsInitializing = false
             assistantTtsReady = false
         }
     }
@@ -1164,6 +1168,10 @@ class RadikControlService : Service() {
         val text = rawText.replace(Regex("https?://\\S+"), "").trim().take(700)
         if (text.isBlank()) return
         pendingAssistantSpeech = text
+        if (!assistantTtsReady) {
+            initializeAssistantSpeech()
+            return
+        }
         mainHandler.post {
             if (assistantTtsReady) {
                 try {
@@ -2008,7 +2016,7 @@ function requestScreen(){
  screen.onload=()=>{
   screenBusy=false;
   updateScreenPointer();
-  if(screenActive)screenTimer=setTimeout(requestScreen,100);
+  if(screenActive)screenTimer=setTimeout(requestScreen,200);
  };
  screen.onerror=()=>{
   screenBusy=false;
