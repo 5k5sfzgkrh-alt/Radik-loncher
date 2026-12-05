@@ -1960,7 +1960,7 @@ async function pollRemoteState(){
  }finally{stateBusy=false;}
 }
 startStatePolling();
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){startStatePolling();}else{stopStatePolling();if(screenTimer!==null)stopScreen();}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){startStatePolling();}else{stopStatePolling();if(screenActive)stopScreen();}});
 function applyZoom(){
  zoom=Math.max(1,Math.min(4,zoom));
  if(zoom===1){panX=0;panY=0;}
