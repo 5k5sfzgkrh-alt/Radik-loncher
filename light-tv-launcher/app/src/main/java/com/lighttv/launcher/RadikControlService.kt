@@ -1259,7 +1259,7 @@ class RadikControlService : Service() {
     }
 
     private fun launchInstalledApp(packageName: String): Boolean {
-        if (packageName == "$packageName#filemanager") {
+        if (packageName == applicationContext.packageName + "#filemanager") {
             return try {
                 startActivity(Intent(this, FileManagerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 true
