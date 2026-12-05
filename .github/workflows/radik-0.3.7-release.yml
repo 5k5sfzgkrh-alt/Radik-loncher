@@ -1,18 +1,18 @@
-name: Radik 0.3.7 signed release
+name: Radik 0.3.8 signed release
 
 on:
   push:
-    branches: [radik-0.3.7]
+    branches: [radik-0.3.8]
     paths:
       - "light-tv-launcher/**"
-      - ".github/workflows/radik-0.3.7-release.yml"
+      - ".github/workflows/radik-0.3.8-release.yml"
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: radik-0.3.7-release
+  group: radik-0.3.8-release
   cancel-in-progress: false
 
 jobs:
@@ -57,7 +57,7 @@ jobs:
           set -euo pipefail
           APK="light-tv-launcher/app/build/outputs/apk/release/app-release.apk"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee /tmp/radik-badging.txt
-          grep -q "package: name='com.radik.launcher.tv' versionCode='14' versionName='Radik 0.3.7'" /tmp/radik-badging.txt
+          grep -q "package: name='com.radik.launcher.tv' versionCode='15' versionName='Radik 0.3.8'" /tmp/radik-badging.txt
           grep -q "sdkVersion:'26'" /tmp/radik-badging.txt
           grep -q "targetSdkVersion:'34'" /tmp/radik-badging.txt
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
@@ -66,36 +66,36 @@ jobs:
           ACTUAL_CERT="$(awk -F": " '/certificate SHA-256 digest:/ {print tolower($2)}' /tmp/radik-certificate.txt)"
           test "$ACTUAL_CERT" = "$EXPECTED_CERT"
           mkdir -p dist
-          cp "$APK" dist/Radik-0.3.7.apk
+          cp "$APK" dist/Radik-0.3.8.apk
           cp /tmp/radik-badging.txt dist/RADIK-APK-METADATA.txt
           cp /tmp/radik-certificate.txt dist/RADIK-SIGNING-CERTIFICATE.txt
-          sha256sum dist/Radik-0.3.7.apk > dist/SHA256SUMS.txt
+          sha256sum dist/Radik-0.3.8.apk > dist/SHA256SUMS.txt
           cat > dist/INSTALL.txt <<'EOF'
-          Radik 0.3.7
+          Radik 0.3.8
           Package: com.radik.launcher.tv
           Version code: 14
           Minimum Android: API 26. Target SDK: API 34.
           Signed with the existing Radik release key; the certificate fingerprint is included.
           ZRAM setup is guarded: an already active zram0 swap device is never resized or disabled.
-          The 500 MiB configuration is attempted at boot only if zram0 is inactive and at least 256 MiB RAM is available.
+          The 2 GiB configuration is attempted at boot only if zram0 is inactive and at least 256 MiB RAM is available.
           Keep the previous APK and a backup until the update and all TV functions are verified.
           EOF
       - name: Upload signed APK and verification data
         uses: actions/upload-artifact@v4
         with:
-          name: Radik-0.3.7-signed-release
+          name: Radik-0.3.8-signed-release
           path: dist/*
           if-no-files-found: error
           retention-days: 30
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: radik-0.3.7
-          name: Radik 0.3.7
+          tag_name: radik-0.3.8
+          name: Radik 0.3.8
           body: |
-            Radik 0.3.7 signed update.
+            Radik 0.3.8 signed update.
             Package: com.radik.launcher.tv. Version code: 14.
-            Built from the dedicated radik-0.3.7 branch. Signing fingerprint and SHA-256 are attached.
+            Built from the dedicated radik-0.3.8 branch. Signing fingerprint and SHA-256 are attached.
             ZRAM is configured conservatively at boot; active existing swap is left untouched.
             Install as an update over the current Radik. Do not uninstall or clear app data.
           files: dist/*
