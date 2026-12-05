@@ -48,10 +48,10 @@ object RadikZramManager {
             exit 0
         fi
         echo "@SELECTED" > "@Z/comp_algorithm" || { echo "SKIP: cannot select compression algorithm"; exit 0; }
-        echo 524288000 > "@Z/disksize" || { echo "SKIP: cannot set 500 MiB size"; exit 0; }
+        echo 2147483648 > "@Z/disksize" || { echo "SKIP: cannot set 2 GiB size"; exit 0; }
         mkswap "@DEV" >/dev/null 2>&1 || { echo "SKIP: mkswap failed; zram remains inactive"; exit 0; }
         swapon -p 100 "@DEV" || { echo "SKIP: swapon failed; zram remains inactive"; exit 0; }
-        echo "OK: 500 MiB ZRAM enabled; algorithm=@SELECTED; priority=100"
+        echo "OK: 2 GiB ZRAM enabled; algorithm=@SELECTED; priority=100"
     """.trimIndent().replace("@", 36.toChar().toString())
 
     private val statusScript = """
