@@ -1169,7 +1169,7 @@ class RadikControlService : Service() {
         if (text.isBlank()) return
         pendingAssistantSpeech = text
         if (!assistantTtsReady) {
-            initializeAssistantSpeech()
+            mainHandler.post { initializeAssistantSpeech() }
             return
         }
         mainHandler.post {
@@ -1236,11 +1236,11 @@ class RadikControlService : Service() {
             val found = linkedMapOf<String, JSONObject>()
             intents.forEach { query ->
                 packageManager.queryIntentActivities(query, android.content.pm.PackageManager.MATCH_ALL)
-                    .forEach { info ->
+                    .forEach activityLoop@ { info ->
                         val activity = info.activityInfo
                         val pkg = activity.packageName
                         if (pkg == packageName || !activity.enabled || !activity.exported ||
-                            !activity.applicationInfo.enabled || prefs.getBoolean("hidden_$pkg", false)) return@forEach
+                            !activity.applicationInfo.enabled || prefs.getBoolean("hidden_$pkg", false)) return@activityLoop
                         if (!found.containsKey(pkg)) {
                             val label = info.loadLabel(packageManager)?.toString()?.takeIf { it.isNotBlank() } ?: pkg
                             val system = (activity.applicationInfo.flags and
