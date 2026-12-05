@@ -1265,6 +1265,31 @@ class MainActivity : Activity() {
         }
         styleFocusable(optimize, tileTeal)
         parent.addView(optimize, LinearLayout.LayoutParams(-1, 56).apply { setMargins(0, 4, 0, 8) })
+
+        val zramStatus = Button(this).apply {
+            text = "ПРОВЕРИТЬ СОСТОЯНИЕ ZRAM"
+            isAllCaps = false
+            setTextColor(white)
+            background = flat(surface)
+            setOnClickListener {
+                isEnabled = false
+                text = "ПРОВЕРЯЮ ZRAM…"
+                Thread({
+                    val result = RadikZramManager.readStatus() ?: "Не удалось получить данные. Проверь root-доступ."
+                    runOnUiThread {
+                        isEnabled = true
+                        text = "ПРОВЕРИТЬ СОСТОЯНИЕ ZRAM"
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("Состояние ZRAM")
+                            .setMessage(result)
+                            .setPositiveButton("ОК", null)
+                            .show()
+                    }
+                }, "radik-zram-status").start()
+            }
+        }
+        styleFocusable(zramStatus, surface)
+        parent.addView(zramStatus, LinearLayout.LayoutParams(-1, 50).apply { setMargins(0, 2, 0, 8) })
     }
 
 
