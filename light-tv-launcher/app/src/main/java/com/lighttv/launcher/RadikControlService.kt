@@ -1960,7 +1960,7 @@ async function pollRemoteState(){
  }finally{stateBusy=false;}
 }
 startStatePolling();
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')startStatePolling();else stopStatePolling();});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){startStatePolling();}else{stopStatePolling();if(screenTimer!==null)stopScreen();}});
 function applyZoom(){
  zoom=Math.max(1,Math.min(4,zoom));
  if(zoom===1){panX=0;panY=0;}
@@ -2111,7 +2111,7 @@ async function launchApp(packageName){
  }catch(error){status.textContent='Не удалось запустить приложение';}
 }
 document.getElementById('apps-refresh').addEventListener('click',loadApps);
-document.getElementById('apps-search').addEventListener('input',loadApps);
+document.getElementById('apps-search').addEventListener('input',()=>renderApps(remoteAppsCache));
 
 async function loadFiles(path){
  const list=document.getElementById('files-list'),field=document.getElementById('files-path');
