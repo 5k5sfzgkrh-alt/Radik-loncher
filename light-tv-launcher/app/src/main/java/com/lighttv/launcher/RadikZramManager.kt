@@ -36,7 +36,7 @@ object RadikZramManager {
             echo 1 > "$Z/reset" || { echo "SKIP: cannot reset inactive zram"; exit 0; }
         fi
 
-        ALGS=$(cat "$Z/comp_algorithm" 2>/dev/null || echo "")
+        ALGS=$(cat "$Z/comp_algorithm" 2>/dev/null | tr -d "[]" || echo "")
         SELECTED=""
         case " $ALGS " in
             *" lz4 "*) SELECTED=lz4 ;;
