@@ -2,10 +2,10 @@ name: Radik 0.3.8 signed release
 
 on:
   push:
-    branches: [radik-0.3.8]
+    branches: [radik-0.3.7]
     paths:
       - "light-tv-launcher/**"
-      - ".github/workflows/radik-0.3.8-release.yml"
+      - ".github/workflows/radik-0.3.7-release.yml"
   workflow_dispatch:
 
 permissions:
@@ -73,7 +73,7 @@ jobs:
           cat > dist/INSTALL.txt <<'EOF'
           Radik 0.3.8
           Package: com.radik.launcher.tv
-          Version code: 14
+          Version code: 15
           Minimum Android: API 26. Target SDK: API 34.
           Signed with the existing Radik release key; the certificate fingerprint is included.
           ZRAM setup is guarded: an already active zram0 swap device is never resized or disabled.
@@ -94,7 +94,7 @@ jobs:
           name: Radik 0.3.8
           body: |
             Radik 0.3.8 signed update.
-            Package: com.radik.launcher.tv. Version code: 14.
+            Package: com.radik.launcher.tv. Version code: 15.
             Built from the dedicated radik-0.3.8 branch. Signing fingerprint and SHA-256 are attached.
             ZRAM is configured conservatively at boot; active existing swap is left untouched.
             Install as an update over the current Radik. Do not uninstall or clear app data.
