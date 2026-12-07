@@ -58,7 +58,7 @@ jobs:
         run: |
           set -euo pipefail
           git add -N -A
-          git diff --binary HEAD -- . ':!radik-agent.patch' > radik-agent.patch
+          git diff --binary HEAD -- . ':!radik-agent.patch' ':!codex-final-message.md' > radik-agent.patch
           test -s radik-agent.patch
           echo "Codex produced a non-empty patch."
 
@@ -110,7 +110,7 @@ jobs:
           branch: codex/radik-${{ github.run_id }}
           delete-branch: true
           base: main
-          title: "Radik AI: ${{ github.event.inputs.request }}"
+          title: "Radik AI: implement requested TV behavior"
           body: |
             ## Автоматическая разработка Radik
 
