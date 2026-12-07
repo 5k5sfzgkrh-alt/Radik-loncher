@@ -177,6 +177,19 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Merge verified changes into main
+        if: steps.cpr.outputs.pull-request-operation != 'none' && success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ steps.cpr.outputs.pull-request-number }}
+        run: |
+          set -euo pipefail
+          if [ -z "${PR_NUMBER}" ]; then
+            echo "Pull request number was not returned; refusing to merge."
+            exit 1
+          fi
+          gh pr merge "${PR_NUMBER}" --squash --delete-branch
+
       - name: Publish workflow summary
         if: always()
         env:
