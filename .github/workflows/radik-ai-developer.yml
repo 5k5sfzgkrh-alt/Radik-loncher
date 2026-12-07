@@ -1,0 +1,192 @@
+name: Radik AI Developer
+
+on:
+  workflow_dispatch:
+    inputs:
+      request:
+        description: "Опиши или надиктуй, что должен уметь телевизор"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: radik-ai-developer-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  agent:
+    name: Codex — разработка по описанию
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      summary: ${{ steps.codex.outputs.final-message }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Run OpenAI Codex
+        id: codex
+        uses: openai/codex-action@v1
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          prompt: |
+            Ты — автономный разработчик Radik. Выполни пользовательское задание в этом репозитории.
+            Сначала прочитай AGENTS.md и .github/codex/RADIK_AGENT.md, затем изучи затронутые исходники.
+            Реализуй задачу полностью, не ограничивайся планом. Самостоятельно принимай безопасные технические решения.
+            Сохраняй существующие функции и не переписывай несвязанные компоненты.
+            Не меняй main напрямую. Не добавляй секреты. Не выполняй опасные системные операции.
+            Внеси изменения в рабочее дерево. Не создавай коммиты и не пытайся публиковать изменения.
+            В конце создай или обнови docs/AI_LAST_RUN.md с кратким русским отчётом:
+            задача, архитектурное решение, изменённые компоненты, проверки, риски и ручные проверки на ТВ.
+            Пользовательское задание:
+            ${{ inputs.request }}
+          output-file: codex-final-message.md
+          sandbox: workspace-write
+          safety-strategy: drop-sudo
+
+      - name: Export agent patch
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add -N -A
+          git diff --binary HEAD -- . ':!radik-agent.patch' > radik-agent.patch
+          test -s radik-agent.patch
+          echo "Codex produced a non-empty patch."
+
+      - name: Upload proposed source changes
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: radik-agent-patch
+          path: |
+            radik-agent.patch
+            codex-final-message.md
+          if-no-files-found: error
+          retention-days: 2
+
+  integrate-and-build:
+    name: PR и сборка APK
+    needs: agent
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout base branch
+        uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Download agent changes
+        uses: actions/download-artifact@v4
+        with:
+          name: radik-agent-patch
+          path: agent-output
+
+      - name: Apply proposed changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s agent-output/radik-agent.patch
+          git apply --binary --check agent-output/radik-agent.patch
+          git apply --binary agent-output/radik-agent.patch
+
+      - name: Create isolated pull request
+        id: cpr
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          branch: codex/radik-${{ github.run_id }}
+          delete-branch: true
+          base: main
+          title: "Radik AI: ${{ github.event.inputs.request }}"
+          body: |
+            ## Автоматическая разработка Radik
+
+            Изменения подготовлены OpenAI Codex по голосовому/текстовому заданию владельца репозитория.
+
+            ### Задание
+            ${{ github.event.inputs.request }}
+
+            ### Отчёт агента
+            См. файл `docs/AI_LAST_RUN.md` и артефакт запуска Actions.
+
+            Изменения находятся в отдельной ветке. `main` не изменяется напрямую.
+          draft: false
+          commit-message: "feat(ai): implement requested Radik TV behavior"
+
+      - name: Set up JDK 21
+        if: steps.cpr.outputs.pull-request-operation != 'none'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        if: steps.cpr.outputs.pull-request-operation != 'none'
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK packages
+        if: steps.cpr.outputs.pull-request-operation != 'none'
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        if: steps.cpr.outputs.pull-request-operation != 'none'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build and lint Radik
+        if: steps.cpr.outputs.pull-request-operation != 'none'
+        working-directory: light-tv-launcher
+        run: gradle --no-daemon lintDebug assembleDebug
+
+      - name: Verify APK and checksum
+        if: steps.cpr.outputs.pull-request-operation != 'none'
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="light-tv-launcher/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee RADIK-APK-METADATA.txt
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          sha256sum "$APK" | tee RADIK-APK-SHA256.txt
+          mkdir -p dist
+          cp "$APK" dist/Radik-AI-build.apk
+          cp RADIK-APK-METADATA.txt RADIK-APK-SHA256.txt dist/
+
+      - name: Upload installable test APK
+        if: steps.cpr.outputs.pull-request-operation != 'none' && success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Radik-AI-APK-${{ github.run_number }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish workflow summary
+        if: always()
+        env:
+          PR_URL: ${{ steps.cpr.outputs.pull-request-url }}
+          PR_OPERATION: ${{ steps.cpr.outputs.pull-request-operation }}
+        run: |
+          {
+            echo "## Radik AI Developer"
+            echo "- PR operation: ${PR_OPERATION:-not-created}"
+            echo "- Pull request: ${PR_URL:-not-created}"
+            echo "- APK: attached as a workflow artifact only if build and verification passed."
+            echo "- Debug APK is suitable for fresh installation/testing; updating an existing installation requires the same permanent signing key."
+          } >> "$GITHUB_STEP_SUMMARY"
