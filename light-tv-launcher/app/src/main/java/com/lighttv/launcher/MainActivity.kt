@@ -853,78 +853,109 @@ class MainActivity : Activity() {
 
     private fun loadWeather(force: Boolean = false) {
         val city = prefs.getString("weather_city", "Краснодар").orEmpty().trim().ifBlank { "Краснодар" }
-        if (weatherBusy) { if (force) weatherRefreshPending = true; updateWeatherTile(); return }
-        val last = prefs.getLong("weather_updated", 0L)
+        if (weatherBusy) {
+            if (force) weatherRefreshPending = true
+            updateWeatherTile()
+            return
+        }
+
+        val now = System.currentTimeMillis()
+        val lastSuccess = prefs.getLong("weather_updated", 0L)
         val cachedCity = prefs.getString("weather_city_resolved", "")
-        if (!force && cachedCity == city && System.currentTimeMillis() - last < WEATHER_REFRESH_INTERVAL_MS) {
+        val lastError = prefs.getString("weather_error", "").orEmpty()
+        if (!force && lastError.isBlank() && cachedCity == city &&
+            lastSuccess > 0L && now - lastSuccess < WEATHER_REFRESH_INTERVAL_MS
+        ) {
             updateWeatherTile()
             scheduleWeatherRefresh()
             return
         }
+
         weatherBusy = true
-        prefs.edit().putLong("weather_last_attempt", System.currentTimeMillis()).apply()
-        Thread {
-            var message = "Нет данных"
+        prefs.edit().putLong("weather_last_attempt", now).remove("weather_error").apply()
+        updateWeatherTile()
+
+        Thread({
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+            var failure: String? = null
             try {
-                val coordinates = resolveWeatherCoordinates(city)
-                val forecast = fetchEolForecast(coordinates.first, coordinates.second)
-                val tempKelvin = findNumber(forecast, listOf(
-                    "surface.air_temperature_2m", "air_temperature_2m", "temperature_2m",
-                    "temperature", "temp"
-                )) ?: throw IllegalStateException("В ответе ProjectEOL нет surface.air_temperature_2m")
-                // ProjectEOL publishes this field in kelvin; convert explicitly to Celsius.
-                val tempCelsius = if (tempKelvin > 150.0) tempKelvin - 273.15 else tempKelvin
-                val temp = tempCelsius.roundToInt().toString() + "°"
-                val desc = describeEolForecast(forecast)
-                if (prefs.getString("weather_city", "Краснодар").orEmpty().trim().ifBlank { "Краснодар" } == city) {
-                    prefs.edit().putString("weather_temp", temp).putString("weather_desc", desc)
-                        .putString("weather_source", "ProjectEOL")
-                        .putString("weather_city_resolved", city)
-                        .putLong("weather_updated", System.currentTimeMillis()).apply()
+                // Open-Meteo is the sole forecast source: no MCP handshake, extra
+                // network round-trips, or long ProjectEOL timeout on this low-RAM TV.
+                val cachedLat = prefs.getString("weather_latitude", null)?.toDoubleOrNull()
+                val cachedLon = prefs.getString("weather_longitude", null)?.toDoubleOrNull()
+                val coordinates = if (prefs.getString("weather_coordinates_city", "") == city &&
+                    cachedLat != null && cachedLon != null
+                ) Pair(cachedLat, cachedLon) else resolveWeatherCoordinates(city)
+
+                if (prefs.getString("weather_city", "Краснодар").orEmpty().trim().ifBlank { "Краснодар" } != city) {
+                    throw InterruptedException("Город изменён")
                 }
-                message = desc
+
+                val address = "https://api.open-meteo.com/v1/forecast?latitude=${coordinates.first}" +
+                    "&longitude=${coordinates.second}&current=temperature_2m,weather_code&timezone=auto"
+                val data = fetchJson(address)
+                val current = data.optJSONObject("current")
+                    ?: throw IllegalStateException("Сервис погоды не вернул текущие данные")
+                if (!current.has("temperature_2m") || !current.has("weather_code")) {
+                    throw IllegalStateException("В ответе погоды отсутствует температура или описание")
+                }
+
+                val tempValue = current.getDouble("temperature_2m")
+                val temp = (if (tempValue >= 0) (tempValue + 0.5).toInt() else (tempValue - 0.5).toInt()).toString() + "°"
+                val desc = weatherDescription(current.getInt("weather_code"))
+                if (prefs.getString("weather_city", "Краснодар").orEmpty().trim().ifBlank { "Краснодар" } == city) {
+                    prefs.edit()
+                        .putString("weather_temp", temp)
+                        .putString("weather_desc", desc)
+                        .putString("weather_source", "Open-Meteo")
+                        .putString("weather_city_resolved", city)
+                        .putString("weather_latitude", coordinates.first.toString())
+                        .putString("weather_longitude", coordinates.second.toString())
+                        .putString("weather_coordinates_city", city)
+                        .putLong("weather_updated", System.currentTimeMillis())
+                        .remove("weather_error")
+                        .apply()
+                }
             } catch (e: Exception) {
-                message = e.message ?: "Нет соединения"
-                // Open-Meteo remains a fallback if ProjectEOL is unavailable.
-                try {
-                    if (prefs.getString("weather_city", "Краснодар").orEmpty().trim().ifBlank { "Краснодар" } != city) throw InterruptedException("Город изменён")
-                    val coordinates = resolveWeatherCoordinates(city)
-                    val data = fetchJson("https://api.open-meteo.com/v1/forecast?latitude=${coordinates.first}&longitude=${coordinates.second}&current=temperature_2m,weather_code&timezone=auto")
-                    val current = data.getJSONObject("current")
-                    val temp = current.getDouble("temperature_2m").toInt().toString() + "°"
-                    val desc = weatherDescription(current.getInt("weather_code"))
-                    if (prefs.getString("weather_city", "Краснодар").orEmpty().trim().ifBlank { "Краснодар" } == city) {
-                        prefs.edit().putString("weather_temp", temp).putString("weather_desc", desc)
-                            .putString("weather_source", "Open-Meteo (резерв)")
-                            .putString("weather_city_resolved", city)
-                            .putLong("weather_updated", System.currentTimeMillis()).apply()
-                    }
-                    message = desc
-                } catch (_: Exception) { }
+                if (e !is InterruptedException) {
+                    failure = e.message?.take(160)?.ifBlank { "Нет соединения" } ?: "Нет соединения"
+                    Log.w("RadikWeather", "Weather refresh failed for $city: $failure", e)
+                }
             }
+
             runOnUiThread {
                 weatherBusy = false
                 if (isFinishing || isDestroyed) return@runOnUiThread
+
                 val currentCity = prefs.getString("weather_city", "Краснодар").orEmpty().trim().ifBlank { "Краснодар" }
                 if (currentCity != city) {
-                    prefs.edit().remove("weather_temp")
+                    prefs.edit()
+                        .remove("weather_temp")
                         .remove("weather_desc")
                         .remove("weather_source")
                         .remove("weather_updated")
                         .remove("weather_city_resolved")
+                        .remove("weather_latitude")
+                        .remove("weather_longitude")
+                        .remove("weather_coordinates_city")
+                        .remove("weather_error")
                         .apply()
                     loadWeather(force = true)
                     return@runOnUiThread
                 }
-                if (prefs.getString("weather_city_resolved", null) != city) {
-                    prefs.edit().putString("weather_temp", "—")
-                        .putString("weather_desc", message)
-                        .putString("weather_source", "Нет данных")
-                        .remove("weather_updated")
-                        .remove("weather_city_resolved")
-                        .apply()
+
+                if (failure != null) {
+                    prefs.edit().putString("weather_error", failure).apply()
+                    if (prefs.getString("weather_city_resolved", null) != city) {
+                        prefs.edit()
+                            .putString("weather_temp", "—")
+                            .putString("weather_desc", "Нет соединения")
+                            .putString("weather_source", "Open-Meteo")
+                            .apply()
+                    }
                 }
                 updateWeatherTile()
+
                 if (weatherRefreshPending) {
                     weatherRefreshPending = false
                     loadWeather(force = true)
@@ -932,16 +963,22 @@ class MainActivity : Activity() {
                     scheduleWeatherRefresh()
                 }
             }
-        }.start()
+        }, "radik-weather").apply {
+            isDaemon = true
+            start()
+        }
     }
 
     private fun scheduleWeatherRefresh() {
         uiHandler.removeCallbacks(weatherTick)
         if (!activityResumed || isFinishing || isDestroyed) return
-        val lastSuccess = prefs.getLong("weather_updated", 0L)
+
         val lastAttempt = prefs.getLong("weather_last_attempt", 0L)
-        val anchor = maxOf(lastSuccess, lastAttempt)
-        val nextAt = if (anchor > 0L) anchor + WEATHER_REFRESH_INTERVAL_MS else System.currentTimeMillis() + WEATHER_REFRESH_INTERVAL_MS
+        val lastSuccess = prefs.getLong("weather_updated", 0L)
+        val failed = !prefs.getString("weather_error", "").isNullOrBlank()
+        val interval = if (failed) 5L * 60L * 1000L else WEATHER_REFRESH_INTERVAL_MS
+        val anchor = if (failed) lastAttempt else maxOf(lastSuccess, lastAttempt)
+        val nextAt = if (anchor > 0L) anchor + interval else System.currentTimeMillis() + interval
         val delay = (nextAt - System.currentTimeMillis()).coerceAtLeast(1_000L)
         uiHandler.postDelayed(weatherTick, delay)
     }
@@ -962,162 +999,6 @@ class MainActivity : Activity() {
             throw IllegalStateException("Геокодер не вернул координаты города «$city»")
         }
         return Pair(place.getDouble("latitude"), place.getDouble("longitude"))
-    }
-
-    // ProjectEOL is a Russian weather-data service. Its public MCP endpoint is available
-    // without an API key; calls are deliberately infrequent and cached by the launcher.
-    private fun fetchEolForecast(lat: Double, lon: Double): JSONObject {
-        val endpoint = "https://weatherapi.projecteol.ru/mcp/"
-        var sessionId: String? = null
-
-        fun postMcp(payload: JSONObject, protocolVersion: String? = null): String {
-            val connection = URL(endpoint).openConnection() as HttpURLConnection
-            connection.requestMethod = "POST"
-            connection.doOutput = true
-            connection.setRequestProperty("Content-Type", "application/json")
-            connection.setRequestProperty("Accept", "application/json, text/event-stream")
-            if (protocolVersion != null) connection.setRequestProperty("MCP-Protocol-Version", protocolVersion)
-            sessionId?.let { connection.setRequestProperty("Mcp-Session-Id", it) }
-            connection.connectTimeout = 10000
-            connection.readTimeout = 20000
-            return try {
-                connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
-                val code = connection.responseCode
-                if (code !in 200..299) {
-                    val error = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                    throw IllegalStateException("ProjectEOL HTTP $code: ${error.take(300)}")
-                }
-                connection.getHeaderField("Mcp-Session-Id")?.let { sessionId = it }
-                connection.inputStream.bufferedReader().use { it.readText() }
-            } finally {
-                connection.disconnect()
-            }
-        }
-
-        fun parseRpc(raw: String): JSONObject {
-            val data = raw.lineSequence()
-                .filter { it.startsWith("data:") }
-                .map { it.removePrefix("data:").trim() }
-                .lastOrNull { it.isNotBlank() }
-            return JSONObject(data ?: raw.trim())
-        }
-
-        // Complete the MCP lifecycle before calling a tool.
-        val initialize = JSONObject()
-            .put("jsonrpc", "2.0")
-            .put("id", 1)
-            .put("method", "initialize")
-            .put("params", JSONObject()
-                .put("protocolVersion", "2024-11-05")
-                .put("capabilities", JSONObject())
-                .put("clientInfo", JSONObject().put("name", "Радик Launcher").put("version", "1.8")))
-        val initResponse = parseRpc(postMcp(initialize))
-        if (initResponse.has("error")) {
-            throw IllegalStateException("ProjectEOL MCP initialize: " + initResponse.optJSONObject("error")?.optString("message"))
-        }
-
-        postMcp(JSONObject()
-            .put("jsonrpc", "2.0")
-            .put("method", "notifications/initialized"), "2024-11-05")
-
-        val call = JSONObject()
-            .put("jsonrpc", "2.0")
-            .put("id", 2)
-            .put("method", "tools/call")
-            .put("params", JSONObject()
-                .put("name", "get_weather_forecast")
-                .put("arguments", JSONObject()
-                    .put("latitude", lat)
-                    .put("longitude", lon)
-                    .put("hours", 1)))
-        val callResponse = parseRpc(postMcp(call, "2024-11-05"))
-        if (callResponse.has("error")) {
-            throw IllegalStateException("ProjectEOL MCP: " + callResponse.optJSONObject("error")?.optString("message"))
-        }
-        val result = callResponse.optJSONObject("result")
-            ?: throw IllegalStateException("ProjectEOL вернул пустой ответ")
-        if (result.optBoolean("isError")) {
-            val content = result.optJSONArray("content")
-            val detail = content?.optJSONObject(0)?.optString("text").orEmpty()
-            throw IllegalStateException("ProjectEOL: ${detail.ifBlank { "ошибка инструмента" }}")
-        }
-        result.optJSONObject("structuredContent")?.let { return it }
-        val content = result.optJSONArray("content")
-        val text = content?.optJSONObject(0)?.optString("text")
-        if (text.isNullOrBlank()) return result
-        try {
-            return JSONObject(text)
-        } catch (_: Exception) {
-            val start = text.indexOf('{')
-            val end = text.lastIndexOf('}')
-            if (start >= 0 && end > start) {
-                try { return JSONObject(text.substring(start, end + 1)) } catch (_: Exception) { }
-            }
-            return JSONObject().put("forecast_text", text)
-        }
-    }
-
-    private fun findNumber(root: JSONObject, keys: List<String>): Double? {
-        val wanted = keys.flatMap {
-            listOf(it.lowercase(Locale.ROOT), it.substringAfterLast('.').lowercase(Locale.ROOT))
-        }.toSet()
-        fun visit(value: Any?): Double? {
-            when (value) {
-                is JSONObject -> {
-                    val iterator = value.keys()
-                    while (iterator.hasNext()) {
-                        val key = iterator.next()
-                        val child = value.opt(key)
-                        if (key.lowercase(Locale.ROOT) in wanted) {
-                            when (child) {
-                                is Number -> return child.toDouble()
-                                is JSONObject -> {
-                                    val nested = child.opt("value")
-                                    if (nested is Number) return nested.toDouble()
-                                }
-                                is String -> child.toDoubleOrNull()?.let { return it }
-                            }
-                        }
-                        visit(child)?.let { return it }
-                    }
-                }
-                is org.json.JSONArray -> {
-                    for (index in 0 until value.length()) {
-                        visit(value.opt(index))?.let { return it }
-                    }
-                }
-                is String -> {
-                    val match = Regex("(?:air_temperature_2m|temperature_2m|temperature|temp)[^0-9-]{0,32}(-?\\d+(?:\\.\\d+)?)", RegexOption.IGNORE_CASE).find(value)
-                    match?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.let { return it }
-                }
-            }
-            return null
-        }
-        return visit(root)
-    }
-
-    private fun describeEolForecast(root: JSONObject): String {
-        val text = root.optString("forecast_text", "").lowercase(Locale.ROOT)
-        val cloud = findNumber(root, listOf("cloud_area_fraction"))
-        val rain = findNumber(root, listOf("precipitation_amount", "precipitation_flux"))
-        return when {
-            text.contains("snow") || text.contains("снег") -> "Снег"
-            text.contains("rain") || text.contains("дожд") || (rain != null && rain > 0.0) -> "Осадки"
-            cloud != null && cloud < 20 -> "Ясно"
-            cloud != null && cloud < 70 -> "Облачно"
-            cloud != null -> "Пасмурно"
-            else -> "Прогноз получен"
-        }
-    }
-
-    private fun fetchJson(address: String): JSONObject {
-        val c = URL(address).openConnection() as HttpURLConnection
-        c.connectTimeout = 7000
-        c.readTimeout = 7000
-        return try {
-            if (c.responseCode !in 200..299) throw IllegalStateException("HTTP " + c.responseCode)
-            JSONObject(c.inputStream.bufferedReader().use { it.readText() })
-        } finally { c.disconnect() }
     }
 
     private fun weatherDescription(code: Int): String = when (code) {
