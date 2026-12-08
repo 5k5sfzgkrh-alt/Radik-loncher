@@ -16,8 +16,8 @@ android {
         applicationId = "com.radik.launcher.tv"
         minSdk = 26
         targetSdk = 34
-        versionCode = 21
-        versionName = "Radik 0.3.14"
+        versionCode = 22
+        versionName = "Radik 0.3.15"
     }
 
     signingConfigs {
@@ -53,4 +53,6 @@ dependencies {
     implementation(project(":assistant-core"))
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("com.google.zxing:core:3.5.3")
+    // Hardware-first WebRTC build without software video codecs to limit TV CPU/RAM load.
+    implementation("io.github.webrtc-sdk:android-prefixed-stripped:150.7871.09")
 }
