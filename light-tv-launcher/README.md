@@ -47,3 +47,8 @@ This branch contains Android 14 pointer-injection fallback, acknowledged input e
 ### Radik 0.3.10 — Safari file manager
 
 Adds low-memory, chunked uploads from iPhone Safari, download, folder creation, rename, copy, move and reversible trash. File changes are restricted to `/storage/emulated/0`; system and vendor partitions remain read-only. Uploads are streamed in 48 KiB chunks and capped at 128 MiB.
+
+
+### Radik 0.3.11 — weather refresh
+
+Open-Meteo is the direct forecast source. Coordinates are cached per selected city; successful data refreshes every 30 minutes, failed requests retry after 5 minutes, and queued manual refreshes run after any active request. Previous weather values remain visible but are marked stale when a refresh fails.
