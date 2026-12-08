@@ -2004,7 +2004,7 @@ async function flushPointerMove(){
  if(point&&controlMode==='mouse')await sendPointer('move',point.x,point.y);
 }
 function updateScreenPointer(){
- const nw=screen.naturalWidth,nh=screen.naturalHeight,fw=screenFrame.clientWidth,fh=screenFrame.clientHeight;
+ const nw=(screenVideo.videoWidth||screen.naturalWidth),nh=(screenVideo.videoHeight||screen.naturalHeight),fw=screenFrame.clientWidth,fh=screenFrame.clientHeight;
  if(!nw||!nh||!fw||!fh)return;
  const fit=Math.min(fw/nw,fh/nh),imageW=nw*fit,imageH=nh*fit;
  const left=(fw-imageW)/2+pointerX*fit,top=(fh-imageH)/2+pointerY*fit;
@@ -2021,8 +2021,8 @@ function cancelPendingSingleClick(){
  if(pendingClickTimer!==null){clearTimeout(pendingClickTimer);pendingClickTimer=null;}
 }
 function screenPointToDisplay(point){
- if(!point||!screen.naturalWidth||!screen.naturalHeight)return null;
- return {x:Math.round(point.x*displayWidth/screen.naturalWidth),y:Math.round(point.y*displayHeight/screen.naturalHeight)};
+ if(!point||!(screenVideo.videoWidth||screen.naturalWidth)||!(screenVideo.videoHeight||screen.naturalHeight))return null;
+ return {x:Math.round(point.x*displayWidth/(screenVideo.videoWidth||screen.naturalWidth)),y:Math.round(point.y*displayHeight/(screenVideo.videoHeight||screen.naturalHeight))};
 }
 function moveScreenPointer(clientX,clientY){
  const point=sourcePoint(clientX,clientY),mapped=screenPointToDisplay(point);
@@ -2198,6 +2198,7 @@ function applyZoom(){
  panX=Math.max(-maxX,Math.min(maxX,panX));
  panY=Math.max(-maxY,Math.min(maxY,panY));
  screen.style.transform='translate3d('+panX+'px,'+panY+'px,0) scale('+zoom+')';
+ screenVideo.style.transform='translate3d('+panX+'px,'+panY+'px,0) scale('+zoom+')';
  screenPointerLayer.style.transform='translate3d('+panX+'px,'+panY+'px,0) scale('+zoom+')';
  zoomReset.textContent=Math.round(zoom*100)+'%';
 }
@@ -2262,7 +2263,7 @@ async function startVideoStream(){
   pc.addTransceiver('video',{direction:'recvonly'});
   pc.ontrack=event=>{
    const stream=event.streams&&event.streams[0];
-   if(stream){screenVideo.srcObject=stream;screenVideo.style.display='block';screen.style.display='none';screenVideo.play().catch(()=>{});updateScreenPointer();}
+   if(stream){screenVideo.srcObject=stream;screenVideo.style.display='block';screen.style.display='none';screenVideo.onloadedmetadata=updateScreenPointer;screenVideo.play().catch(()=>{});updateScreenPointer();}
   };
   pc.onconnectionstatechange=()=>{
    if(pc.connectionState==='failed'||pc.connectionState==='disconnected'){
@@ -2322,7 +2323,7 @@ function startScreen(){
 function sourcePoint(clientX,clientY){
  const rect=screenFrame.getBoundingClientRect();
  const fw=screenFrame.clientWidth,fh=screenFrame.clientHeight;
- const nw=screenVideo.videoWidth||screen.naturalWidth,nh=screenVideo.videoHeight||screen.naturalHeight;
+ const nw=screenVideo.videoWidth||(screenVideo.videoWidth||screen.naturalWidth),nh=screenVideo.videoHeight||(screenVideo.videoHeight||screen.naturalHeight);
  if(!nw||!nh||!fw||!fh)return null;
  const fit=Math.min(fw/nw,fh/nh);
  const imageW=nw*fit,imageH=nh*fit;
