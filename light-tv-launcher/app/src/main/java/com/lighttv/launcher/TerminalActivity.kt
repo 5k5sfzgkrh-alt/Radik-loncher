@@ -1,6 +1,10 @@
 package com.lighttv.launcher
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.Color
 import android.os.Bundle
 import android.view.KeyEvent
@@ -8,162 +12,282 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONArray
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-/** Explicit, user-driven shell for diagnostics. */
+/**
+ * On-device Android shell. This does not start an ADB client or expose a network
+ * endpoint: it runs the TV's own /system/bin/sh, optionally through su.
+ */
 class TerminalActivity : Activity() {
     private val bg = Color.rgb(9, 15, 22)
     private val panel = Color.rgb(18, 27, 36)
     private val textColor = Color.rgb(220, 240, 230)
     private val accent = Color.rgb(70, 218, 211)
+    private val history = mutableListOf<String>()
     private lateinit var output: TextView
     private lateinit var input: EditText
     private lateinit var runButton: Button
+    private lateinit var rootButton: Button
     private var workingDirectory = "/"
-    private var rootReady = false
+    private var rootAvailable = false
+    private var rootMode = false
     private var busy = false
+    private var historyPosition = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = bg
         window.navigationBarColor = bg
         @Suppress("DEPRECATION")
-        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        window.decorView.systemUiVisibility =
+            View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
 
+        loadHistory()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(22, 16, 22, 14)
+            setPadding(22, 12, 22, 10)
             setBackgroundColor(bg)
         }
         root.addView(TextView(this).apply {
-            text = "ТЕРМИНАЛ"
-            textSize = 24f
+            text = "ADB SHELL  /  RADIK"
+            textSize = 23f
             setTextColor(Color.WHITE)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         })
         root.addView(TextView(this).apply {
-            text = "Команды выполняются только после нажатия «Выполнить». ROOT используется через su 0."
+            text = "Локальная командная строка телевизора. Обычный shell работает без ROOT; ROOT включается отдельно."
             textSize = 12f
             setTextColor(accent)
-            setPadding(0, 4, 0, 8)
+            setPadding(0, 3, 0, 7)
         })
+
+        val toolbar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        rootButton = makeButton("ROOT: ВЫКЛ", Color.rgb(74, 83, 94)) { requestRootMode() }
+        rootButton.isEnabled = false
+        toolbar.addView(rootButton, LinearLayout.LayoutParams(0, 46, 1.2f))
+        toolbar.addView(makeButton("ИСТОРИЯ ↑", Color.rgb(45, 70, 86)) { showPreviousCommand() },
+            LinearLayout.LayoutParams(0, 46, 1f))
+        toolbar.addView(makeButton("ИСТОРИЯ ↓", Color.rgb(45, 70, 86)) { showNextCommand() },
+            LinearLayout.LayoutParams(0, 46, 1f))
+        toolbar.addView(makeButton("КОПИРОВАТЬ", Color.rgb(0, 105, 125)) { copyOutput() },
+            LinearLayout.LayoutParams(0, 46, 1f))
+        root.addView(toolbar)
+
         output = TextView(this).apply {
-            text = "Проверка доступа ROOT…\n"
+            text = "Проверка shell и ROOT…\n"
             textSize = 13f
             typeface = android.graphics.Typeface.MONOSPACE
             setTextColor(textColor)
-            setPadding(12, 12, 12, 12)
+            setPadding(12, 10, 12, 10)
             setTextIsSelectable(true)
             setBackgroundColor(panel)
         }
-        val scroll = ScrollView(this).apply { isFillViewport = true }
-        scroll.addView(output)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val outputScroll = ScrollView(this).apply {
+            isFillViewport = true
+            isFocusable = false
+        }
+        outputScroll.addView(output)
+        root.addView(outputScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val shortcuts = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            isFocusable = false
+        }
+        val shortcutRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf(
+            "id" to "id",
+            "getprop" to "getprop",
+            "ПАМЯТЬ" to "cat /proc/meminfo",
+            "CPU" to "cat /proc/cpuinfo",
+            "ДИСКИ" to "df -h",
+            "ПАКЕТЫ" to "pm list packages -3",
+            "ПЛАТА" to "getprop ro.board.platform"
+        ).forEach { (label, command) ->
+            shortcutRow.addView(makeButton(label, Color.rgb(35, 83, 100)) {
+                input.setText(command)
+                input.setSelection(input.text.length)
+                executeInput()
+            }, LinearLayout.LayoutParams(-2, 42).apply { setMargins(0, 4, 6, 4) })
+        }
+        shortcuts.addView(shortcutRow)
+        root.addView(shortcuts)
 
         input = EditText(this).apply {
-            hint = "Введите команду, например: cat /proc/driver/rtc"
+            hint = "Введите команду…"
             setSingleLine(true)
             textSize = 15f
             setTextColor(Color.WHITE)
             setHintTextColor(Color.GRAY)
             imeOptions = EditorInfo.IME_ACTION_GO
-            setPadding(12, 8, 12, 8)
+            setPadding(12, 5, 12, 5)
+            isFocusable = true
+            isFocusableInTouchMode = true
             setOnEditorActionListener { _, actionId, event ->
-                if (actionId == EditorInfo.IME_ACTION_GO || (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)) {
+                if (actionId == EditorInfo.IME_ACTION_GO ||
+                    (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
+                ) {
                     executeInput()
                     true
                 } else false
             }
         }
-        root.addView(input, LinearLayout.LayoutParams(-1, 54))
+        root.addView(input, LinearLayout.LayoutParams(-1, 52))
+
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        runButton = Button(this).apply {
-            text = "Выполнить"
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.rgb(0, 105, 125))
-            isEnabled = false
-            setOnClickListener { executeInput() }
-        }
+        runButton = makeButton("ВЫПОЛНИТЬ  ▶", Color.rgb(0, 105, 125)) { executeInput() }
         actions.addView(runButton, LinearLayout.LayoutParams(0, 50, 2f))
-        actions.addView(Button(this).apply {
-            text = "Очистить"
-            isAllCaps = false
-            setOnClickListener { output.text = "" }
-        }, LinearLayout.LayoutParams(0, 50, 1f))
-        actions.addView(Button(this).apply {
-            text = "Назад"
-            isAllCaps = false
-            setOnClickListener { finish() }
-        }, LinearLayout.LayoutParams(0, 50, 1f))
+        actions.addView(makeButton("ОЧИСТИТЬ", Color.rgb(70, 70, 70)) { output.text = "" },
+            LinearLayout.LayoutParams(0, 50, 1f))
+        actions.addView(makeButton("НАЗАД", Color.rgb(70, 70, 70)) { finish() },
+            LinearLayout.LayoutParams(0, 50, 1f))
         root.addView(actions)
         root.addView(TextView(this).apply {
-            text = "Каталог: $workingDirectory\nВнимание: ROOT-команды могут менять систему. Для диагностики используй только команды, назначение которых понятно."
-            textSize = 11f
+            text = "Каталог: $workingDirectory   •   Тайм-аут команды: 30 сек.\nИзменяющие систему команды потребуют отдельного подтверждения."
+            textSize = 10f
             setTextColor(Color.LTGRAY)
-            setPadding(0, 6, 0, 0)
+            setPadding(0, 5, 0, 0)
         })
         setContentView(root)
-        verifyRoot()
+        verifyShellAndRoot()
     }
 
-    private fun verifyRoot() {
-        runShell("id") { code, result ->
-            rootReady = code == 0 && result.contains("uid=0")
-            append("\n" + result.trim() + "\n")
-            if (rootReady) {
-                append("ROOT подтверждён. Текущий каталог: $workingDirectory\n")
-                runButton.isEnabled = true
-            } else {
-                append("ROOT не подтверждён. Терминал не будет выполнять команды.\n")
-                Toast.makeText(this, "ROOT недоступен", Toast.LENGTH_LONG).show()
+    private fun makeButton(label: String, color: Int, action: () -> Unit) = Button(this).apply {
+        text = label
+        isAllCaps = false
+        textSize = 12f
+        minHeight = 0
+        setTextColor(Color.WHITE)
+        backgroundTintList = null
+        background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = 3f
+        }
+        stateListAnimator = null
+        isFocusable = true
+        isFocusableInTouchMode = false
+        setOnFocusChangeListener { view, focused ->
+            view.alpha = if (focused) 1f else 0.88f
+            view.scaleX = if (focused) 1.035f else 1f
+            view.scaleY = if (focused) 1.035f else 1f
+            view.elevation = if (focused) 8f else 0f
+        }
+        setOnClickListener { action() }
+    }
+
+    private fun verifyShellAndRoot() {
+        runShell("id", false) { shellCode, shellResult ->
+            if (shellCode == 0) append("ОБЫЧНЫЙ SHELL: ДОСТУПЕН\n$shellResult")
+            else append("ОШИБКА: обычный shell недоступен ($shellCode)\n$shellResult")
+            runShell("id", true) { rootCode, rootResult ->
+                rootAvailable = rootCode == 0 && rootResult.contains("uid=0")
+                rootButton.isEnabled = rootAvailable
+                append(if (rootAvailable) "ROOT: подтверждён. По умолчанию выключен.\n"
+                    else "ROOT: не обнаружен. Обычный shell остаётся доступен.\n")
             }
         }
     }
 
+    private fun requestRootMode() {
+        if (!rootAvailable || busy) return
+        if (!rootMode) {
+            AlertDialog.Builder(this)
+                .setTitle("Включить ROOT shell?")
+                .setMessage("Команды получат права суперпользователя и смогут изменять системные файлы и настройки. Опасные команды всё равно будут требовать отдельного подтверждения.")
+                .setPositiveButton("Включить ROOT") { _, _ ->
+                    rootMode = true
+                    rootButton.text = "ROOT: ВКЛ"
+                    rootButton.setBackgroundColor(Color.rgb(160, 45, 35))
+                    append("\n[ROOT SHELL ВКЛЮЧЁН]\n")
+                }
+                .setNegativeButton("Отмена", null)
+                .show()
+        } else {
+            rootMode = false
+            rootButton.text = "ROOT: ВЫКЛ"
+            rootButton.setBackgroundColor(Color.rgb(74, 83, 94))
+            append("\n[ROOT SHELL ВЫКЛЮЧЁН]\n")
+        }
+    }
+
     private fun executeInput() {
-        if (!rootReady || busy) return
+        if (busy) return
         val command = input.text.toString().trim()
         if (command.isBlank()) return
         input.setText("")
-        append("\n\\$ $command\n")
-        if (command == "clear") { output.text = ""; return }
-        if (command == "exit") { finish(); return }
-        if (command == "pwd") { append("$workingDirectory\n"); return }
-        if (command == "cd" || command.startsWith("cd ")) {
-            val argument = command.removePrefix("cd").trim().trim('"', '\'')
-            val target = try {
-                if (argument.isBlank()) "/" else File(if (argument.startsWith("/")) argument else "$workingDirectory/$argument").canonicalPath
-            } catch (_: Exception) { "" }
-            if (target.isNotBlank() && File(target).isDirectory) {
-                workingDirectory = target
-                append("$workingDirectory\n")
-            } else append("cd: каталог не найден или недоступен\n")
-            return
+        rememberCommand(command)
+        append("\n${if (rootMode) "root" else "shell"}@$workingDirectory$ $command\n")
+
+        when {
+            command == "clear" -> { output.text = ""; return }
+            command == "exit" -> { finish(); return }
+            command == "pwd" -> { append("$workingDirectory\n"); return }
+            command == "cd" || command.startsWith("cd ") -> {
+                val argument = command.removePrefix("cd").trim().trim('"', '\'')
+                val target = try {
+                    if (argument.isBlank()) "/" else File(
+                        if (argument.startsWith("/")) argument else "$workingDirectory/$argument"
+                    ).canonicalPath
+                } catch (_: Exception) { "" }
+                if (target.isNotBlank() && File(target).isDirectory) {
+                    workingDirectory = target
+                    append("$workingDirectory\n")
+                } else append("cd: каталог не найден\n")
+                return
+            }
         }
+
+        val dangerousReason = dangerousCommandReason(command)
+        if (dangerousReason != null) {
+            AlertDialog.Builder(this)
+                .setTitle("Подтверждение команды")
+                .setMessage("$dangerousReason\n\nКоманда:\n$command\n\nРежим: ${if (rootMode) "ROOT" else "обычный shell"}\n\nВыполнить именно эту команду?")
+                .setPositiveButton("Выполнить") { _, _ -> runCommand(command) }
+                .setNegativeButton("Отмена") { _, _ -> append("[Команда отменена пользователем]\n") }
+                .show()
+        } else runCommand(command)
+    }
+
+    private fun dangerousCommandReason(command: String): String? {
+        val c = command.lowercase()
+        val markers = listOf(
+            "rm ", "rm\t", "reboot", "shutdown", "poweroff", "dd ", "flash", "erase",
+            "wipe", "format", "mkfs", "mount ", "umount", "setprop", "pm disable",
+            "pm uninstall", "pm clear", "settings put", "svc power", "kill ", "killall",
+            "chmod ", "chown ", "mv ", ">/dev/block", "of=/dev/", "if=/dev/"
+        )
+        return if (markers.any { c.contains(it) }) {
+            "Команда может удалить данные, изменить системные параметры, остановить телевизор или повлиять на загрузку системы."
+        } else null
+    }
+
+    private fun runCommand(command: String) {
         busy = true
         runButton.isEnabled = false
         val fullCommand = "cd " + quote(workingDirectory) + " && " + command
-        runShell(fullCommand) { code, result ->
-            append(result.ifBlank { "(нет вывода)" } + "\n[код завершения: $code]\n")
+        runShell(fullCommand, rootMode) { code, result ->
+            append((result.ifBlank { "(нет вывода)" }) + "\n[код завершения: $code]\n")
             busy = false
-            runButton.isEnabled = rootReady
+            runButton.isEnabled = true
             input.requestFocus()
         }
     }
 
-    private fun runShell(command: String, callback: (Int, String) -> Unit) {
-        Thread {
+    private fun runShell(command: String, useRoot: Boolean = false, callback: (Int, String) -> Unit) {
+        Thread({
             var code = -1
             var result = ""
             var process: Process? = null
             try {
-                val proc = ProcessBuilder("su", "0", "sh", "-c", command).redirectErrorStream(true).start()
+                val args = if (useRoot) listOf("su", "0", "sh", "-c", command)
+                    else listOf("sh", "-c", command)
+                val proc = ProcessBuilder(args).redirectErrorStream(true).start()
                 process = proc
                 val buffer = StringBuilder()
                 val reader = Thread {
@@ -180,6 +304,7 @@ class TerminalActivity : Activity() {
                     result = buffer.toString().take(24000)
                 } else {
                     proc.destroyForcibly()
+                    code = 124
                     result = "Команда остановлена: превышено ограничение 30 секунд."
                 }
             } catch (e: Exception) {
@@ -189,13 +314,57 @@ class TerminalActivity : Activity() {
             runOnUiThread {
                 if (!isFinishing && !isDestroyed) callback(code, result)
             }
-        }.start()
+        }, "radik-terminal-shell").start()
+    }
+
+    private fun rememberCommand(command: String) {
+        if (history.lastOrNull() != command) history.add(command)
+        while (history.size > 50) history.removeAt(0)
+        historyPosition = history.size
+        val json = JSONArray()
+        history.forEach { json.put(it) }
+        getSharedPreferences("radik_terminal", MODE_PRIVATE).edit()
+            .putString("command_history", json.toString()).apply()
+    }
+
+    private fun loadHistory() {
+        try {
+            val raw = getSharedPreferences("radik_terminal", MODE_PRIVATE)
+                .getString("command_history", "[]") ?: "[]"
+            val json = JSONArray(raw)
+            for (i in 0 until json.length()) history.add(json.optString(i))
+        } catch (_: Exception) { history.clear() }
+        historyPosition = history.size
+    }
+
+    private fun showPreviousCommand() {
+        if (history.isEmpty()) return
+        historyPosition = (historyPosition - 1).coerceAtLeast(0)
+        input.setText(history[historyPosition])
+        input.setSelection(input.text.length)
+        input.requestFocus()
+    }
+
+    private fun showNextCommand() {
+        if (history.isEmpty()) return
+        historyPosition = (historyPosition + 1).coerceAtMost(history.size)
+        input.setText(if (historyPosition == history.size) "" else history[historyPosition])
+        input.setSelection(input.text.length)
+        input.requestFocus()
+    }
+
+    private fun copyOutput() {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Radik terminal output", output.text))
+        Toast.makeText(this, "Вывод скопирован", Toast.LENGTH_SHORT).show()
     }
 
     private fun quote(value: String) = "'" + value.replace("'", "'\\''") + "'"
 
     private fun append(value: String) {
-        output.append(value)
-        (output.parent as? ScrollView)?.post { (output.parent as? ScrollView)?.fullScroll(View.FOCUS_DOWN) }
+        val combined = output.text.toString() + value
+        output.text = if (combined.length > 80000) combined.takeLast(80000) else combined
+        val parent = output.parent as? ScrollView
+        parent?.post { parent.fullScroll(View.FOCUS_DOWN) }
     }
 }
