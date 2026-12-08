@@ -365,7 +365,7 @@ class RadikControlService : Service() {
                 return
             }
             if (method == "POST" && path.startsWith("/files/")) {
-                val payload = readJsonBody(reader, headers, 100_000)
+                val payload = readJsonBody(reader, headers, 400_000)
                 val result = when (path) {
                     "/files/folder" -> RadikWebFileManager.createFolder(payload?.optString("parent").orEmpty(), payload?.optString("name").orEmpty())
                     "/files/rename" -> RadikWebFileManager.rename(payload?.optString("path").orEmpty(), payload?.optString("name").orEmpty())
@@ -2522,7 +2522,7 @@ filesUploadInput.addEventListener('change',async()=>{
   if(file.size<1||file.size>128*1024*1024)throw new Error('Максимальный размер файла — 128 МБ');
   statusEl.textContent='Подготавливаю загрузку…';
   const start=await filesPost('/files/upload/start',{parent:filesCurrentPath,name:file.name,size:file.size});uploadId=start.uploadId;
-  const chunkSize=48*1024;
+  const chunkSize=256*1024;
   for(let offset=0;offset<file.size;offset+=chunkSize){
    const buffer=await file.slice(offset,Math.min(file.size,offset+chunkSize)).arrayBuffer();const bytes=new Uint8Array(buffer);let binary='';
    for(let i=0;i<bytes.length;i+=1)binary+=String.fromCharCode(bytes[i]);
