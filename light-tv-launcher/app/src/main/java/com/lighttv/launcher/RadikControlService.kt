@@ -57,7 +57,7 @@ class RadikControlService : Service() {
     private val serviceWatchdog = object : Runnable {
         override fun run() {
             if (worker?.isAlive != true) startServerIfNeeded()
-            if (cpuWakeLock?.isHeld != true || wifiWakeLock?.isHeld != true) acquireRemoteWakeLocks()
+            syncRemoteWakeLocksWithDisplayState()
             val host = localIpv4()
             if (host != "127.0.0.1" && serverSocket?.isClosed == false) {
                 serverUrl = "http://$host:$SERVER_PORT/?k=$token"
@@ -83,15 +83,16 @@ class RadikControlService : Service() {
             startForeground(NOTIFICATION_ID, notification)
         }
         startServerIfNeeded()
-        // Keep the foreground remote reachable while the TV display is asleep.
-        acquireRemoteWakeLocks()
+        // Hold CPU/Wi-Fi only while the display is actually asleep. Keeping these
+        // locks while the TV is awake wastes power and can worsen playback latency.
+        syncRemoteWakeLocksWithDisplayState()
         mainHandler.removeCallbacks(serviceWatchdog)
         mainHandler.postDelayed(serviceWatchdog, WATCHDOG_INTERVAL_MS)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startServerIfNeeded()
-        acquireRemoteWakeLocks()
+        syncRemoteWakeLocksWithDisplayState()
         mainHandler.removeCallbacks(serviceWatchdog)
         mainHandler.postDelayed(serviceWatchdog, WATCHDOG_INTERVAL_MS)
         return START_STICKY
@@ -591,67 +592,112 @@ class RadikControlService : Service() {
     private fun refreshRemotePowerState(): Boolean {
         return when (readWakefulness()) {
             true -> {
-                if (remoteSleeping) {
-                    remoteSleeping = false
-                }
+                remoteSleeping = false
+                mainHandler.removeCallbacks(releaseWakeLocksTask)
+                mainHandler.postDelayed(releaseWakeLocksTask, 1_000L)
                 true
             }
             false -> {
                 remoteSleeping = true
+                acquireRemoteWakeLocks()
                 false
             }
             null -> false
         }
     }
 
+    /**
+     * The cached latch is advisory only. Vendor firmware can ignore/delay KEYCODE_POWER,
+     * so always prefer Android's real interactive state. This prevents a failed first
+     * press from making the next press incorrectly behave as a wake request.
+     */
     private fun executePowerToggle(): Boolean {
-        if (remoteSleeping) {
-            // While asleep, POWER is the only accepted command and means wake.
+        val actualState = readWakefulness()
+        val shouldWake = actualState == false || (actualState == null && remoteSleeping)
+        if (shouldWake) {
+            mainHandler.removeCallbacks(releaseWakeLocksTask)
+            acquireRemoteWakeLocks()
             val woke = wakeTelevision()
+            remoteSleeping = !woke
             if (woke) {
-                remoteSleeping = false
+                mainHandler.postDelayed(releaseWakeLocksTask, 1_500L)
+            } else {
+                acquireRemoteWakeLocks()
             }
             return woke
         }
 
-        return when (readWakefulness()) {
-            true, null -> {
-                // Acquire locks and latch BEFORE sending POWER, so subsequent requests are rejected.
-                mainHandler.removeCallbacks(releaseWakeLocksTask)
-                acquireRemoteWakeLocks()
-                remoteSleeping = true
-                val slept = runInputCommand(listOf("keyevent", "26")) // KEYCODE_POWER
-                if (!slept) {
-                    remoteSleeping = false
-                    releaseRemoteWakeLocks()
-                }
-                slept
-            }
+        mainHandler.removeCallbacks(releaseWakeLocksTask)
+        acquireRemoteWakeLocks()
+        val sent = runInputCommand(listOf("keyevent", "26")) // KEYCODE_POWER
+        if (!sent) {
+            remoteSleeping = false
+            releaseRemoteWakeLocks()
+            return false
+        }
+        val after = waitForWakefulness(expectedInteractive = false, timeoutMs = 2_500L)
+        return when (after) {
             false -> {
-                // TV was put to sleep by its physical remote; this command should wake it.
+                remoteSleeping = true
                 acquireRemoteWakeLocks()
-                val woke = wakeTelevision()
-                remoteSleeping = !woke
-                woke
+                true
+            }
+            true -> {
+                remoteSleeping = false
+                releaseRemoteWakeLocks()
+                false
+            }
+            null -> {
+                // Some vendor firmwares do not expose the state transition reliably.
+                // Keep the wake locks only in this uncertain/off assumption; watchdog
+                // will reconcile them as soon as PowerManager reports a real state.
+                remoteSleeping = true
+                acquireRemoteWakeLocks()
+                true
             }
         }
     }
 
-    /** Wake using Android's wake key, then fall back to POWER for vendor TV firmware. */
+    /** Wake using Android's wake key, then fall back to POWER only if still asleep. */
     private fun wakeTelevision(): Boolean {
+        if (readWakefulness() == true) return true
         runInputCommand(listOf("keyevent", "224")) // KEYCODE_WAKEUP
         if (waitUntilInteractive(3_000L)) return true
-        runInputCommand(listOf("keyevent", "26")) // KEYCODE_POWER fallback
+        if (readWakefulness() == false || readWakefulness() == null) {
+            runInputCommand(listOf("keyevent", "26")) // KEYCODE_POWER fallback
+        }
         return waitUntilInteractive(2_000L)
     }
 
-    private fun waitUntilInteractive(timeoutMs: Long): Boolean {
+    private fun waitUntilInteractive(timeoutMs: Long): Boolean =
+        waitForWakefulness(expectedInteractive = true, timeoutMs = timeoutMs) == true
+
+    /** Returns the observed state, or null when the vendor does not report it in time. */
+    private fun waitForWakefulness(expectedInteractive: Boolean, timeoutMs: Long): Boolean? {
         val deadline = System.currentTimeMillis() + timeoutMs
+        var lastKnown: Boolean? = readWakefulness()
         while (System.currentTimeMillis() < deadline) {
-            if (readWakefulness() == true) return true
-            try { Thread.sleep(100L) } catch (_: InterruptedException) { return false }
+            val current = readWakefulness()
+            if (current != null) lastKnown = current
+            if (current == expectedInteractive) return current
+            try { Thread.sleep(100L) } catch (_: InterruptedException) { return lastKnown }
         }
-        return readWakefulness() == true
+        return readWakefulness() ?: lastKnown
+    }
+
+    /** Keep the local remote reachable in standby, but release expensive locks when awake. */
+    private fun syncRemoteWakeLocksWithDisplayState() {
+        when (readWakefulness()) {
+            false -> {
+                remoteSleeping = true
+                acquireRemoteWakeLocks()
+            }
+            true -> {
+                remoteSleeping = false
+                releaseRemoteWakeLocks()
+            }
+            null -> Unit
+        }
     }
 
     /** true = interactive display, false = screen off/dozing, null = state unavailable. */
@@ -915,14 +961,22 @@ class RadikControlService : Service() {
             writer.write(command)
             writer.newLine()
             writer.flush()
-            val response = adbInputResponses?.poll(40, TimeUnit.MILLISECONDS)
-            if (response != null && response.startsWith("ERR")) {
-                lastAdbInputError = response.take(200)
-                false
-            } else if (lastAdbInputError.isNotBlank()) {
-                lastAdbInputError = ""
-                false
-            } else adbInputProcess?.isAlive == true
+            val response = adbInputResponses?.poll(700, TimeUnit.MILLISECONDS)
+            when {
+                response == "OK" -> {
+                    lastAdbInputError = ""
+                    true
+                }
+                response != null && response.startsWith("ERR") -> {
+                    lastAdbInputError = response.take(200)
+                    false
+                }
+                else -> {
+                    lastAdbInputError = if (adbInputProcess?.isAlive == true) "ADB_INPUT_ACK_TIMEOUT" else "ADB_INPUT_PROCESS_EXITED"
+                    stopAdbInputServerLocked()
+                    false
+                }
+            }
         } catch (_: Exception) {
             stopAdbInputServerLocked()
             false
@@ -1224,17 +1278,33 @@ async function send(command){
  if(powerBusy || (tvSleeping && command!=='POWER'))return;
  hapticTick();
  const isPower=command==='POWER';
- if(isPower){powerBusy=true;tvSleeping=!tvSleeping;lockControls(tvSleeping);powerButton.disabled=true;}
+ const controller=new AbortController();
+ let timeout=null;
+ if(isPower){powerBusy=true;powerButton.disabled=true;}
  const sequence=nextSequence();
  try{
-  const r=await fetch('/cmd?k='+encodeURIComponent(token),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command,sequence})});
+  if(isPower)timeout=setTimeout(()=>controller.abort(),8000);
+  const r=await fetch('/cmd?k='+encodeURIComponent(token),{
+   method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({command,sequence}),signal:controller.signal
+  });
   const j=await r.json();
-  if(isPower && !j.stale){tvSleeping=!!j.sleeping;lockControls(tvSleeping);}
+  if(isPower && !j.stale && typeof j.sleeping==='boolean'){
+   tvSleeping=j.sleeping;
+   lockControls(tvSleeping);
+  }
+  if(!j.ok && !isPower)status.textContent=j.stale?'Команда устарела — повтори нажатие':'Команда не выполнена';
   return !!j.ok;
  }catch(e){
-  if(!isPower)status.textContent='Нет связи';
+  if(isPower){
+   // A timed-out request must not leave the Safari UI permanently locked.
+   // The next POWER request is resolved against PowerManager's actual state on the TV.
+   tvSleeping=false;lockControls(false);
+   status.textContent='Нет ответа от ТВ · можно повторить питание';
+  }else status.textContent='Нет связи';
   return false;
  }finally{
+  if(timeout!==null)clearTimeout(timeout);
   if(isPower){powerBusy=false;powerButton.disabled=false;}
  }
 }

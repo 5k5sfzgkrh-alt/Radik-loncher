@@ -34,13 +34,28 @@ public final class RootMouseInjector {
     public static void main(String[] args) {
         try {
             Class<?> managerClass = Class.forName("android.hardware.input.InputManager");
-            Method getInstance = managerClass.getDeclaredMethod("getInstance");
-            getInstance.setAccessible(true);
+            Method getInstance;
+            try {
+                getInstance = managerClass.getDeclaredMethod("getInstance");
+                getInstance.setAccessible(true);
+            } catch (NoSuchMethodException missingDeclared) {
+                getInstance = managerClass.getMethod("getInstance");
+            }
             inputManager = getInstance.invoke(null);
-            injectMethod = managerClass.getDeclaredMethod("injectInputEvent", InputEvent.class, int.class);
-            injectMethod.setAccessible(true);
-            setDisplayIdMethod = MotionEvent.class.getDeclaredMethod("setDisplayId", int.class);
-            setDisplayIdMethod.setAccessible(true);
+            try {
+                injectMethod = managerClass.getDeclaredMethod("injectInputEvent", InputEvent.class, int.class);
+                injectMethod.setAccessible(true);
+            } catch (NoSuchMethodException missingDeclared) {
+                injectMethod = managerClass.getMethod("injectInputEvent", InputEvent.class, int.class);
+            }
+            // setDisplayId is hidden/absent on some vendor Android 14 builds. It is
+            // an optional enhancement, never a reason for the injector process to die.
+            try {
+                setDisplayIdMethod = MotionEvent.class.getDeclaredMethod("setDisplayId", int.class);
+                setDisplayIdMethod.setAccessible(true);
+            } catch (Throwable unavailable) {
+                setDisplayIdMethod = null;
+            }
             System.out.println("RADIQ_READY");
             System.out.flush();
 
@@ -205,7 +220,10 @@ public final class RootMouseInjector {
         try {
             // Android's input dispatcher needs pointer events assigned to the default display.
             // Leaving displayId as INVALID_DISPLAY makes some vendor builds reject injected mice.
-            setDisplayIdMethod.invoke(event, 0);
+            if (setDisplayIdMethod != null) {
+                try { setDisplayIdMethod.invoke(event, 0); }
+                catch (Throwable ignored) { /* Default display is used when vendor API rejects reflection. */ }
+            }
             boolean accepted = Boolean.TRUE.equals(injectMethod.invoke(
                     inputManager, event, INJECT_INPUT_EVENT_MODE_WAIT_FOR_FINISH));
             lastError = accepted ? "" : "INJECTION_REJECTED display=0 source=SOURCE_MOUSE deviceId=" + deviceId + " action=" + action;

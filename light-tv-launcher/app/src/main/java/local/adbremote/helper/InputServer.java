@@ -46,7 +46,7 @@ final class InputServer {
             if (line.equals("Q")) break;
             try {
                 String[] f = line.split(" ");
-                if (f[0].equals("K")) {
+                if (f[0].equals("K") && f.length >= 3) {
                     key(Integer.parseInt(f[1]), Integer.parseInt(f[2]), f.length > 3 && f[3].equals("1"));
                 } else if (f[0].equals("P") && f.length >= 4) {
                     touch(Integer.parseInt(f[1]), Float.parseFloat(f[2]), Float.parseFloat(f[3]));
@@ -54,7 +54,11 @@ final class InputServer {
                     scroll(Float.parseFloat(f[1]), Float.parseFloat(f[2]), Float.parseFloat(f[3]), Float.parseFloat(f[4]));
                 } else if (f[0].equals("T") && f.length > 1) {
                     text(new String(Base64.decode(f[1], Base64.DEFAULT), "UTF-8"));
+                } else {
+                    throw new IllegalArgumentException("Invalid input command");
                 }
+                out.println("OK");
+                out.flush();
             } catch (Throwable t) {
                 out.println("ERR " + t);
                 out.flush();
@@ -84,8 +88,13 @@ final class InputServer {
         if (action == MotionEvent.ACTION_DOWN) touchDown = now;
         MotionEvent event = MotionEvent.obtain(touchDown, now, action, x, y, 0);
         event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-        inject.invoke(inputManager, event, 0);
-        event.recycle();
+        try {
+            if (!Boolean.TRUE.equals(inject.invoke(inputManager, event, 0))) {
+                throw new IllegalStateException("Touch event rejected");
+            }
+        } finally {
+            event.recycle();
+        }
     }
 
     /** Wheel scroll at (x, y), like a mouse wheel over that spot. */
@@ -101,8 +110,13 @@ final class InputServer {
         coords[0].setAxisValue(MotionEvent.AXIS_VSCROLL, vertical);
         MotionEvent event = MotionEvent.obtain(now, now, MotionEvent.ACTION_SCROLL, 1, props, coords,
                 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_MOUSE, 0);
-        inject.invoke(inputManager, event, 0);
-        event.recycle();
+        try {
+            if (!Boolean.TRUE.equals(inject.invoke(inputManager, event, 0))) {
+                throw new IllegalStateException("Scroll event rejected");
+            }
+        } finally {
+            event.recycle();
+        }
     }
 
     /** Same approach as `input text`: map characters to key events with the virtual keyboard map. */
@@ -121,6 +135,8 @@ final class InputServer {
     private void send(KeyEvent event) throws Exception {
         if (event.getSource() == InputDevice.SOURCE_UNKNOWN) event.setSource(InputDevice.SOURCE_KEYBOARD);
         // 0 = INJECT_INPUT_EVENT_MODE_ASYNC
-        inject.invoke(inputManager, event, 0);
+        if (!Boolean.TRUE.equals(inject.invoke(inputManager, event, 0))) {
+            throw new IllegalStateException("Key event rejected");
+        }
     }
 }
