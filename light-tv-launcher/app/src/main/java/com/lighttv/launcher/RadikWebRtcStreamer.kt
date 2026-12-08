@@ -46,6 +46,10 @@ class RadikWebRtcStreamer(private val context: Context) {
     }
 
     private fun initializeLocked() {
+        PeerConnectionFactory.initialize(
+            PeerConnectionFactory.InitializationOptions.builder(context.applicationContext)
+                .createInitializationOptions()
+        )
         val encoderFactory = DefaultVideoEncoderFactory(egl.eglBaseContext, false, false)
         val decoderFactory = DefaultVideoDecoderFactory(egl.eglBaseContext)
         factory = PeerConnectionFactory.builder()
@@ -60,6 +64,7 @@ class RadikWebRtcStreamer(private val context: Context) {
         }
         textureHelper = SurfaceTextureHelper.create("RadikWebRtcCapture", egl.eglBaseContext)
         source = factory!!.createVideoSource(true)
+        source!!.adaptOutputFormat(1280, 720, 20)
         capturer!!.initialize(textureHelper, context, source!!.capturerObserver)
         track = factory!!.createVideoTrack("radik-screen-track", source)
         initialized = true
@@ -108,7 +113,14 @@ class RadikWebRtcStreamer(private val context: Context) {
             val pc = factory!!.createPeerConnection(configuration, observer)
                 ?: return error("Не удалось создать WebRTC-соединение")
             peer = pc
-            pc.addTrack(track, listOf("radik-screen-stream"))
+            val sender = pc.addTrack(track, listOf("radik-screen-stream"))
+                ?: return error("Не удалось добавить видеодорожку")
+            val senderParameters = sender.parameters
+            senderParameters.encodings.forEach { encoding ->
+                encoding.maxBitrateBps = 700_000
+                encoding.maxFramerate = 20
+            }
+            sender.setParameters(senderParameters)
             val remoteSet = CountDownLatch(1)
             val remoteError = AtomicReference<String?>(null)
             pc.setRemoteDescription(object : SdpObserver {
