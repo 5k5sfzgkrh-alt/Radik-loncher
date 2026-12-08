@@ -12,6 +12,7 @@ import android.view.Surface
 import livekit.org.webrtc.CapturerObserver
 import livekit.org.webrtc.SurfaceTextureHelper
 import livekit.org.webrtc.VideoCapturer
+import livekit.org.webrtc.VideoSink
 import livekit.org.webrtc.VideoFrame
 
 /**
@@ -23,7 +24,7 @@ internal class RadikScreenCapturer(
     private val context: Context,
     private val permissionData: Intent,
     private val onProjectionStopped: () -> Unit
-) : VideoCapturer {
+) : VideoCapturer, VideoSink {
     private var textureHelper: SurfaceTextureHelper? = null
     private var observer: CapturerObserver? = null
     private var projection: MediaProjection? = null
@@ -70,8 +71,7 @@ internal class RadikScreenCapturer(
             projection!!.registerCallback(projectionCallback, helper.handler)
         }
 
-        val outputSurface = Surface(helper.surfaceTexture)
-        surface = outputSurface
+        val outputSurface = surface ?: Surface(helper.surfaceTexture).also { surface = it }
         val display = virtualDisplay
         if (display == null) {
             virtualDisplay = projection!!.createVirtualDisplay(
@@ -88,7 +88,7 @@ internal class RadikScreenCapturer(
             display.resize(this.width, this.height, context.resources.displayMetrics.densityDpi)
             display.setSurface(outputSurface)
         }
-        helper.startListening { frame -> sink.onFrameCaptured(frame) }
+        helper.startListening(this)
         started = true
         sink.onCapturerStarted(true)
     }
