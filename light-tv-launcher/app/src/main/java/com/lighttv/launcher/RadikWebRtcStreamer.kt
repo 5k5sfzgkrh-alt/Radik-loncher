@@ -2,8 +2,6 @@ package com.lighttv.launcher
 
 import android.content.Context
 import android.content.Intent
-import android.media.projection.MediaProjection
-import android.media.projection.MediaProjectionManager
 import android.os.Handler
 import android.os.Looper
 import livekit.org.webrtc.*
@@ -20,7 +18,7 @@ import java.util.concurrent.atomic.AtomicReference
 class RadikWebRtcStreamer(private val context: Context) {
     private val egl = EglBase.create()
     private var factory: PeerConnectionFactory? = null
-    private var projection: MediaProjection? = null
+    @Volatile private var projectionGranted = false
     private var capturer: ScreenCapturerAndroid? = null
     private var textureHelper: SurfaceTextureHelper? = null
     private var source: VideoSource? = null
@@ -35,10 +33,11 @@ class RadikWebRtcStreamer(private val context: Context) {
         return try {
             stopPeerLocked()
             stopCaptureLocked()
-            val manager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            projection = manager.getMediaProjection(resultCode, data)
-                ?: return fail("Android не выдал MediaProjection")
+            // Do not call getMediaProjection() here: ScreenCapturerAndroid consumes
+            // the one-time Android consent token itself on Android 14.
+            permissionData = data
             if (!initialized) initializeLocked()
+            projectionGranted = true
             lastError = ""
             true
         } catch (e: Exception) {
@@ -53,13 +52,11 @@ class RadikWebRtcStreamer(private val context: Context) {
             .setVideoEncoderFactory(encoderFactory)
             .setVideoDecoderFactory(decoderFactory)
             .createPeerConnectionFactory()
-        val mediaProjection = projection ?: throw IllegalStateException("Нет разрешения MediaProjection")
-        capturer = ScreenCapturerAndroid(mediaProjection.let { current ->
-            // ScreenCapturerAndroid requires the original permission result Intent.
-            permissionData ?: throw IllegalStateException("Нет данных разрешения")
-        }, object : MediaProjection.Callback() {
+        val permission = permissionData ?: throw IllegalStateException("Нет данных разрешения")
+        capturer = ScreenCapturerAndroid(permission, object : android.media.projection.MediaProjection.Callback() {
             override fun onStop() {
                 captureStarted = false
+                projectionGranted = false
                 lastError = "Система остановила захват экрана"
             }
         })
@@ -80,7 +77,7 @@ class RadikWebRtcStreamer(private val context: Context) {
 
     @Synchronized
     fun createAnswer(offerSdp: String): JSONObject {
-        if (projection == null || !initialized) return error("Сначала разреши захват экрана на телевизоре")
+        if (!projectionGranted || !initialized) return error("Сначала разреши захват экрана на телевизоре")
         if (offerSdp.length !in 20..200_000) return error("Некорректное SDP-предложение")
         return try {
             stopPeerLocked()
@@ -188,11 +185,10 @@ class RadikWebRtcStreamer(private val context: Context) {
         try { source?.dispose() } catch (_: Exception) {}
         try { track?.dispose() } catch (_: Exception) {}
         try { textureHelper?.dispose() } catch (_: Exception) {}
-        try { projection?.stop() } catch (_: Exception) {}
         try { factory?.dispose() } catch (_: Exception) {}
         try { egl.release() } catch (_: Exception) {}
         capturer = null; source = null; track = null; textureHelper = null
-        projection = null; factory = null; initialized = false; permissionData = null
+        factory = null; initialized = false; projectionGranted = false; permissionData = null
     }
 
     private fun fail(message: String): Boolean { lastError = message; return false }
