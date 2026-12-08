@@ -2333,7 +2333,7 @@ async function filesAction(route,payload,refreshPath){
  catch(error){statusEl.textContent=error.message||'Ошибка операции';}
 }
 function filesShowInfo(entry){
- filesSelected=entry;const panel=document.getElementById('files-info');panel.replaceChildren();
+ filesSelected=entry;document.querySelectorAll('#files-list .manage-row').forEach(row=>row.classList.toggle('selected',row.getAttribute('aria-label')===entry.name));const panel=document.getElementById('files-info');panel.replaceChildren();
  const icon=document.createElement('div');icon.className='files-info-icon';icon.textContent=filesIcon(entry);
  const title=document.createElement('h3');title.textContent=entry.name;
  const type=document.createElement('p');type.textContent='Тип: '+(entry.directory?'Папка':filesType(entry).toUpperCase());
@@ -2368,12 +2368,12 @@ function filesRender(){
   const detail=document.createElement('small');detail.textContent=entry.directory?'ПАПКА':filesSize(entry.size);
   meta.append(title,detail);row.append(meta);
   const actions=document.createElement('div');actions.className='files-context';
-  const select=document.createElement('button');select.type='button';select.textContent='Сведения';select.addEventListener('click',event=>{event.stopPropagation();filesShowInfo(entry);filesRender();});actions.append(select);
-  const open=document.createElement('button');open.type='button';open.textContent=entry.directory?'Открыть':'Действия';open.addEventListener('click',event=>{event.stopPropagation();if(entry.directory)loadFiles(filesFullPath(entry));else{filesShowInfo(entry);filesRender();}});actions.append(open);
+  const select=document.createElement('button');select.type='button';select.textContent='Сведения';select.addEventListener('click',event=>{event.stopPropagation();filesShowInfo(entry);});actions.append(select);
+  const open=document.createElement('button');open.type='button';open.textContent=entry.directory?'Открыть':'Действия';open.addEventListener('click',event=>{event.stopPropagation();if(entry.directory)loadFiles(filesFullPath(entry));else filesShowInfo(entry);});actions.append(open);
   row.append(actions);
-  row.addEventListener('click',()=>{filesShowInfo(entry);filesRender();});
+  row.addEventListener('click',()=>filesShowInfo(entry));
   row.addEventListener('dblclick',()=>{if(entry.directory)loadFiles(filesFullPath(entry));else filesShowInfo(entry);});
-  row.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();if(entry.directory)loadFiles(filesFullPath(entry));else filesShowInfo(entry);}});
+  row.addEventListener('keydown',event=>{if(event.target!==row)return;if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();const rows=Array.from(document.querySelectorAll('#files-list .manage-row'));const index=rows.indexOf(row);rows[Math.max(0,Math.min(rows.length-1,index+(event.key==='ArrowDown'?1:-1))) ]?.focus();}else if(event.key==='Enter'||event.key===' '){event.preventDefault();if(entry.directory)loadFiles(filesFullPath(entry));else filesShowInfo(entry);}});
   list.append(row);
  });
 }
