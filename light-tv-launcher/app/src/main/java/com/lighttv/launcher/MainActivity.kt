@@ -345,6 +345,7 @@ class MainActivity : Activity() {
         addTab(tabs, "Приложения", TAB_APPS)
         addTab(tabs, "Пульт", TAB_REMOTE)
         addTab(tabs, "Настройки", TAB_SETTINGS)
+        // Keep the on-device shell directly accessible from the primary navigation.
         addTab(tabs, "Терминал", TAB_TERMINAL)
         root.addView(tabs)
 
