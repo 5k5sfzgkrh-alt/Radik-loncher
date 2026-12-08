@@ -2,7 +2,7 @@ name: Radik 0.3.11 signed release
 
 on:
   push:
-    branches: [radik-0.3.11-lite-file-manager]
+    branches: [radik-0.3.11-weather-fix]
     paths:
       - "light-tv-launcher/**"
       - ".github/workflows/radik-0.3.11-release.yml"
@@ -12,7 +12,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: radik-0.3.11-lite-file-manager-release
+  group: radik-0.3.11-weather-fix-release
   cancel-in-progress: true
 
 jobs:
@@ -73,7 +73,7 @@ jobs:
           cat > dist/INSTALL.txt <<'EOF'
           Radik 0.3.11
           Package: com.radik.launcher.tv
-          Version code: 16
+          Version code: 18
           Minimum Android: API 26. Target SDK: API 34.
           Signed with the existing Radik release key; the certificate fingerprint is included.
           ZRAM setup is guarded: an already active zram0 swap device is never resized or disabled.
@@ -83,7 +83,7 @@ jobs:
       - name: Upload signed APK and verification data
         uses: actions/upload-artifact@v4
         with:
-          name: Radik-0.3.10-signed-release
+          name: Radik-0.3.11-signed-release
           path: dist/*
           if-no-files-found: error
           retention-days: 30
@@ -95,7 +95,7 @@ jobs:
           body: |
             Radik 0.3.11 signed update.
             Package: com.radik.launcher.tv. Version code: 16.
-            Built from the dedicated radik-0.3.11-fixes branch. Signing fingerprint and SHA-256 are attached.
+            Built from the dedicated radik-0.3.11-weather-fix branch. Signing fingerprint and SHA-256 are attached.
             ZRAM is configured conservatively at boot; active existing swap is left untouched.
             Install as an update over the current Radik. Do not uninstall or clear app data.
           files: dist/*
