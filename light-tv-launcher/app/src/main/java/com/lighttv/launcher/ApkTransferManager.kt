@@ -1,20 +1,26 @@
 package com.lighttv.launcher
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import androidx.core.content.FileProvider
 import org.json.JSONObject
 import java.io.File
+import java.io.FileInputStream
+import java.io.IOException
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.URL
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 /** HTTPS-only APK download, hash/signature inspection, and explicit installer hand-off. */
 object ApkTransferManager {
@@ -175,41 +181,123 @@ object ApkTransferManager {
         }
     }
 
-    /** Install a user-selected APK from the TV file manager through Android's package installer. */
-    fun requestInstallFile(context: Context, candidate: File): String {
-        return try {
-            val file = candidate.canonicalFile
-            val externalRoot = Environment.getExternalStorageDirectory().canonicalFile.path
-            if (!file.path.startsWith(externalRoot + File.separator) || !file.isFile ||
-                !file.name.endsWith(".apk", true)) {
-                return "APK должен находиться в пользовательском хранилище телевизора"
+    /**
+     * Stage a user-selected APK in Radik-owned cache before handing it to Android.
+     *
+     * The TV file manager can enumerate protected/shared-storage paths through ROOT,
+     * while this app process may not be allowed to read those same files under scoped
+     * storage. Copying through a root pipe avoids passing an unreadable original path
+     * to PackageManager/FileProvider. The original user file is never modified.
+     */
+    fun requestInstallFile(context: Context, candidate: File, onResult: (String) -> Unit) {
+        val appContext = context.applicationContext
+        Thread {
+            val result = try {
+                val file = candidate.canonicalFile
+                val externalRoot = Environment.getExternalStorageDirectory().canonicalFile.path
+                if (!file.path.startsWith(externalRoot + File.separator) || !file.isFile ||
+                    !file.name.endsWith(".apk", true)) {
+                    throw IllegalArgumentException("APK должен находиться в пользовательском хранилище телевизора")
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                    !appContext.packageManager.canRequestPackageInstalls()) {
+                    val settings = Intent(
+                        android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + appContext.packageName)
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    appContext.startActivity(settings)
+                    "Разреши Radik устанавливать приложения, затем снова выбери APK в проводнике."
+                } else {
+                    val staged = stageApkForInstall(appContext, file)
+
+                    // Preflight signature comparison is useful when Android's archive
+                    // parser can read the staged APK. If it cannot, do not reject a
+                    // potentially valid APK here: Android's own installer remains the
+                    // authoritative parser and always enforces signing compatibility.
+                    val packageInfo = try { readApkPackageInfo(appContext, staged) } catch (_: Exception) { null }
+                    if (packageInfo != null) {
+                        val signers = signerDigests(packageInfo)
+                        if (signers.isNotEmpty() &&
+                            installedSignerMatch(appContext, packageInfo.packageName, signers) == false) {
+                            throw SecurityException("Подпись APK отличается от установленного приложения. Установка поверх запрещена.")
+                        }
+                    }
+
+                    val uri = FileProvider.getUriForFile(
+                        appContext, appContext.packageName + ".fileprovider", staged
+                    )
+                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, "application/vnd.android.package-archive")
+                        clipData = ClipData.newUri(appContext.contentResolver, "APK", uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    appContext.startActivity(intent)
+                    "APK подготовлен в хранилище Radik и передан системному установщику Android. Подтверди установку на телевизоре."
+                }
+            } catch (error: Exception) {
+                "Не удалось подготовить APK для установки: " + (error.message ?: "неизвестная ошибка")
             }
-            val packageInfo = readApkPackageInfo(context, file)
-                ?: return "Android не распознал APK или его подпись"
-            val signers = signerDigests(packageInfo)
-            if (signers.isEmpty()) return "Не удалось проверить подпись APK"
-            if (installedSignerMatch(context, packageInfo.packageName, signers) == false) {
-                return "Подпись APK отличается от установленного приложения. Установка поверх запрещена."
+            Handler(Looper.getMainLooper()).post { onResult(result) }
+        }.start()
+    }
+
+    /**
+     * Copy the APK into app-owned cache. Try normal access first, then stream it
+     * through su for devices where the file manager can list a file but scoped
+     * storage prevents the app process from reading it.
+     */
+    private fun stageApkForInstall(context: Context, source: File): File {
+        val directory = File(context.cacheDir, "installer")
+        if (!directory.exists() && !directory.mkdirs()) {
+            throw IOException("Не удалось создать временную папку установщика")
+        }
+        val safeName = source.name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(100)
+        val staged = File(directory, "radik-${System.currentTimeMillis()}-${safeName}")
+        val temporary = File(directory, staged.name + ".part")
+        try {
+            try {
+                FileInputStream(source).use { input ->
+                    FileOutputStream(temporary).use { output ->
+                        input.copyTo(output, 128 * 1024)
+                        output.fd.sync()
+                    }
+                }
+            } catch (directError: Exception) {
+                temporary.delete()
+                copyApkThroughRoot(source, temporary)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
-                val settings = Intent(
-                    android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:" + context.packageName)
-                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(settings)
-                return "Разреши Radik устанавливать приложения, затем снова выбери APK в проводнике."
+            if (temporary.length() < 8L || !isZipApk(temporary)) {
+                throw IOException("Файл пустой, повреждён или не является APK")
             }
-            val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-            "Открыт системный установщик Android. Подтверди установку на телевизоре."
-        } catch (error: Exception) {
-            "Не удалось открыть установщик: " + (error.message ?: "неизвестная ошибка")
+            if (!temporary.renameTo(staged)) throw IOException("Не удалось завершить подготовку APK")
+            return staged
+        } finally {
+            try { temporary.delete() } catch (_: Exception) { }
         }
     }
+
+    private fun copyApkThroughRoot(source: File, destination: File) {
+        val command = "cat ${shellQuote(source.absolutePath)} 2>/dev/null"
+        val process = ProcessBuilder("su", "-c", command).start()
+        try {
+            process.inputStream.use { input ->
+                FileOutputStream(destination).use { output ->
+                    input.copyTo(output, 128 * 1024)
+                    output.fd.sync()
+                }
+            }
+            if (!process.waitFor(5, TimeUnit.MINUTES)) {
+                process.destroyForcibly()
+                throw IOException("Превышено время копирования APK")
+            }
+            if (process.exitValue() != 0) throw IOException("ROOT не смог прочитать выбранный APK")
+        } finally {
+            try { process.errorStream.close() } catch (_: Exception) { }
+            if (process.isAlive) process.destroyForcibly()
+        }
+    }
+
+    private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
     /** Called only after the user presses the separate Install button in the remote UI. */
     fun requestInstall(context: Context): String {
