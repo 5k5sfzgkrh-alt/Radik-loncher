@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: radik-0.3.10-lite-file-manager-release
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   release:
