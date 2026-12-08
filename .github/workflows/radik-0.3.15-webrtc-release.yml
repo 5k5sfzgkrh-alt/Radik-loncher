@@ -2,17 +2,17 @@ name: Radik 0.3.15 WebRTC signed release
 
 on:
   push:
-    branches: [radik-0.3.15-metro-file-manager]
+    branches: [radik-0.3.15-webrtc-remote]
     paths:
       - "light-tv-launcher/**"
-      - ".github/workflows/radik-0.3.15-release.yml"
+      - ".github/workflows/radik-0.3.15-webrtc-release.yml"
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: radik-0.3.15-metro-file-manager-release
+  group: radik-0.3.15-webrtc-release
   cancel-in-progress: true
 
 jobs:
@@ -95,7 +95,7 @@ jobs:
           body: |
             Radik 0.3.15 signed update.
             Package: com.radik.launcher.tv. Version code: 22.
-            Built from the dedicated radik-0.3.15-metro-file-manager branch. Signing fingerprint and SHA-256 are attached.
+            Built from the dedicated radik-0.3.15-webrtc-remote branch. Signing fingerprint and SHA-256 are attached.
             ZRAM settings are not changed by this release. WebRTC video uses the hardware-first encoder path and stops capture when the remote view closes.
             Install as an update over the current Radik. Do not uninstall or clear app data.
           files: dist/*
