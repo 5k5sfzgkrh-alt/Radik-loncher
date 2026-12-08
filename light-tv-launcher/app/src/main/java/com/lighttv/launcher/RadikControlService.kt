@@ -2343,6 +2343,7 @@ window.addEventListener('pagehide',()=>{
 """.trimIndent()
 
     override fun onDestroy() {
+        RadikWebFileManager.clearPendingUploads()
         serverReady = false
         serverUrl = ""
         try { serverSocket?.close() } catch (_: Exception) { }
