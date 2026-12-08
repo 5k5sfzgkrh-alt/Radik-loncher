@@ -1,0 +1,68 @@
+name: Radik Android PR Validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "light-tv-launcher/**"
+      - ".github/workflows/radik-android-pr-validation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: radik-android-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout pull request
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Run lint and build
+        working-directory: light-tv-launcher
+        run: gradle --no-daemon lintDebug assembleDebug
+
+      - name: Verify APK identity and signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="light-tv-launcher/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee RADIK-APK-METADATA.txt
+          grep -q "package: name='com.radik.launcher.tv'" RADIK-APK-METADATA.txt
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          sha256sum "$APK" | tee RADIK-APK-SHA256.txt
+          mkdir -p dist
+          cp "$APK" dist/Radik-PR-validation.apk
+          cp RADIK-APK-METADATA.txt RADIK-APK-SHA256.txt dist/
+
+      - name: Upload validation APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Radik-PR-validation-${{ github.event.pull_request.number }}-${{ github.run_number }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
