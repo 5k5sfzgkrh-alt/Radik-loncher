@@ -2102,7 +2102,7 @@ screenFrame.addEventListener('pointermove',event=>{
  const dx=event.clientX-touchStart.lastX,dy=event.clientY-touchStart.lastY;
  if(Math.abs(event.clientX-touchStart.x)+Math.abs(event.clientY-touchStart.y)>5){
   touchStart.moved=true;
-  if(panGesture){panX+=dx;panY+=dy;applyZoom();}
+  if(panGesture){doubleTapCandidate=false;panX+=dx;panY+=dy;applyZoom();}
   else{
    if(doubleTapCandidate){doubleTapCandidate=false;sendPointer('click',pointerX,pointerY);}
    if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
