@@ -105,7 +105,7 @@ class RadikControlService : Service() {
     @Volatile private var cinemaLastSeenAt: Long = 0L
     @Volatile private var lastCommandSequence: Long = 0L
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val releaseWakeLocksTask = Runnable { releaseRemoteWakeLocks() }
+    private val releaseWakeLocksTask = Runnable { releaseCpuWakeLock() }
     private val serviceWatchdog = object : Runnable {
         override fun run() {
             if (worker?.isAlive != true) startServerIfNeeded()
