@@ -224,7 +224,16 @@ class FileManagerActivity : Activity() {
                 setOnFocusChangeListener { view, focused ->
                     view.background = tile(if (focused) Color.rgb(0, 94, 160) else Color.rgb(26, 38, 51))
                 }
-                setOnClickListener { if (entry.directory) navigate(entry.path) else preview(entry) }
+                setOnClickListener {
+                    if (entry.directory) {
+                        navigate(entry.path)
+                    } else if (entry.name.endsWith(".apk", true)) {
+                        val result = ApkTransferManager.requestInstallFile(this@FileManagerActivity, File(entry.path))
+                        Toast.makeText(this@FileManagerActivity, result, Toast.LENGTH_LONG).show()
+                    } else {
+                        preview(entry)
+                    }
+                }
             }
             content.addView(button, LinearLayout.LayoutParams(-1, 46).apply { setMargins(0, 2, 0, 2) })
         }
