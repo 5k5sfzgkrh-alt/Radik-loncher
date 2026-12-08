@@ -3,6 +3,7 @@ package com.lighttv.launcher
 import android.app.Activity
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
+import android.media.projection.MediaProjectionConfig
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Build
@@ -90,8 +91,13 @@ class RadikControlPairingActivity : Activity() {
             isAllCaps = false
             setOnClickListener {
                 val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                val captureIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+                } else {
+                    manager.createScreenCaptureIntent()
+                }
                 @Suppress("DEPRECATION")
-                startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_SCREEN_CAPTURE)
+                startActivityForResult(captureIntent, REQUEST_SCREEN_CAPTURE)
             }
         })
         root.addView(Button(this).apply {
