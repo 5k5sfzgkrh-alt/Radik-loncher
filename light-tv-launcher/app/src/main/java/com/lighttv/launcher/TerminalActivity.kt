@@ -287,7 +287,7 @@ class TerminalActivity : Activity() {
             try {
                 val args = if (useRoot) listOf("su", "0", "sh", "-c", command)
                     else listOf("sh", "-c", command)
-                val proc = ProcessBuilder(args).redirectErrorStream(true).start()
+                val proc = ProcessBuilder(*args.toTypedArray()).redirectErrorStream(true).start()
                 process = proc
                 val buffer = StringBuilder()
                 val reader = Thread {
