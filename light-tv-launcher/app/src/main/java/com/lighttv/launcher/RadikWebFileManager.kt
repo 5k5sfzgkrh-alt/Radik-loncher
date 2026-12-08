@@ -1,0 +1,177 @@
+package com.lighttv.launcher
+
+import android.util.Base64
+import org.json.JSONObject
+import java.io.File
+import java.security.SecureRandom
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+
+/**
+ * Small, demand-driven file operations for the paired Safari remote.
+ *
+ * Mutations are intentionally restricted to shared internal storage. System/vendor
+ * partitions remain browse/download-only. Uploads are written in small chunks so a
+ * large file is never buffered in TV RAM.
+ */
+object RadikWebFileManager {
+    private const val STORAGE_ROOT = "/storage/emulated/0"
+    private const val MAX_UPLOAD_BYTES = 128L * 1024L * 1024L
+    private const val MAX_CHUNK_BYTES = 48 * 1024
+    private val uploads = ConcurrentHashMap<String, UploadSession>()
+
+    private data class UploadSession(
+        val temp: File,
+        val target: File,
+        val expectedBytes: Long,
+        @Volatile var writtenBytes: Long = 0L,
+        val createdAt: Long = System.currentTimeMillis()
+    )
+
+    private fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+
+    private fun root(command: String, timeoutMs: Long = 5000L): Boolean {
+        return try {
+            val process = ProcessBuilder("su", "0", "sh", "-c", command)
+                .redirectErrorStream(true).start()
+            val output = process.inputStream
+            val drain = Thread { try { val buffer = ByteArray(1024); while (output.read(buffer) >= 0) { } } catch (_: Exception) { } }
+                .apply { isDaemon = true; start() }
+            val finished = process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
+            if (!finished) process.destroyForcibly()
+            drain.join(100)
+            finished && process.exitValue() == 0
+        } catch (_: Exception) { false }
+    }
+
+    private fun safeName(value: String): Boolean =
+        value.length in 1..128 && value != "." && value != ".." &&
+            value.none { it == '/' || it == '\\' || it.isISOControl() }
+
+    private fun insideStorage(file: File): Boolean {
+        val root = File(STORAGE_ROOT).canonicalFile.path
+        val path = file.canonicalFile.path
+        return path == root || path.startsWith(root + File.separator)
+    }
+
+    private fun existing(raw: String): File? {
+        if (raw.length !in 2..512 || raw.any { it.isISOControl() }) return null
+        return try {
+            val file = File(raw)
+            if (!file.exists() || !insideStorage(file) || java.nio.file.Files.isSymbolicLink(file.toPath())) null else file.canonicalFile
+        } catch (_: Exception) { null }
+    }
+
+    private fun target(parentRaw: String, name: String): File? {
+        if (!safeName(name)) return null
+        val parent = existing(parentRaw) ?: return null
+        if (!parent.isDirectory) return null
+        val result = File(parent, name)
+        return try {
+            if (!insideStorage(result) || result.exists()) null else result
+        } catch (_: Exception) { null }
+    }
+
+    fun createFolder(parentPath: String, name: String): JSONObject {
+        val folder = target(parentPath, name) ?: return error("Папка недоступна или имя занято")
+        val ok = root("mkdir " + quote(folder.path))
+        return result(ok, if (ok) "Папка создана" else "Не удалось создать папку")
+    }
+
+    fun rename(path: String, newName: String): JSONObject {
+        val source = existing(path) ?: return error("Файл недоступен")
+        if (source.path == File(STORAGE_ROOT).canonicalPath) return error("Корневую папку переименовывать нельзя")
+        val destination = target(source.parentFile?.path ?: return error("Недопустимый путь"), newName)
+            ?: return error("Новое имя недопустимо или уже занято")
+        val ok = root("mv " + quote(source.path) + " " + quote(destination.path))
+        return result(ok, if (ok) "Переименовано" else "Не удалось переименовать")
+    }
+
+    fun move(path: String, destinationDirectory: String): JSONObject {
+        val source = existing(path) ?: return error("Источник недоступен")
+        val destinationParent = existing(destinationDirectory) ?: return error("Папка назначения недоступна")
+        if (!destinationParent.isDirectory || source.path == File(STORAGE_ROOT).canonicalPath ||
+            destinationParent.path == source.path || destinationParent.path.startsWith(source.path + File.separator)) {
+            return error("Недопустимое перемещение")
+        }
+        val destination = File(destinationParent, source.name)
+        if (destination.exists() || !insideStorage(destination)) return error("Файл с таким именем уже существует")
+        val ok = root("mv " + quote(source.path) + " " + quote(destination.path))
+        return result(ok, if (ok) "Перемещено" else "Не удалось переместить")
+    }
+
+    fun copy(path: String, destinationDirectory: String): JSONObject {
+        val source = existing(path) ?: return error("Источник недоступен")
+        val destinationParent = existing(destinationDirectory) ?: return error("Папка назначения недоступна")
+        if (!destinationParent.isDirectory || destinationParent.path == source.path ||
+            destinationParent.path.startsWith(source.path + File.separator)) return error("Недопустимое копирование")
+        val destination = File(destinationParent, source.name)
+        if (destination.exists() || !insideStorage(destination)) return error("Файл с таким именем уже существует")
+        val ok = root("cp -R " + quote(source.path) + " " + quote(destination.path), 30_000L)
+        return result(ok, if (ok) "Копия создана" else "Не удалось скопировать")
+    }
+
+    /** Move to a recoverable hidden folder instead of permanently deleting. */
+    fun moveToTrash(path: String): JSONObject {
+        val source = existing(path) ?: return error("Файл недоступен")
+        if (source.path == File(STORAGE_ROOT).canonicalPath) return error("Нельзя переместить корневую папку")
+        val trash = File(STORAGE_ROOT, ".RadikTrash")
+        val destination = File(trash, System.currentTimeMillis().toString() + "_" + source.name)
+        val ok = root("mkdir -p " + quote(trash.path) + " && mv " + quote(source.path) + " " + quote(destination.path))
+        return result(ok, if (ok) "Перемещено в корзину Radik" else "Не удалось переместить в корзину")
+    }
+
+    @Synchronized fun beginUpload(parentPath: String, name: String, expectedBytes: Long): JSONObject {
+        expireUploads()
+        if (expectedBytes !in 1..MAX_UPLOAD_BYTES) return error("Размер файла должен быть не более 128 МБ")
+        if (uploads.size >= 2) return error("Уже выполняются две загрузки")
+        val destination = target(parentPath, name) ?: return error("Папка недоступна или файл с таким именем уже существует")
+        val id = ByteArray(12).also { SecureRandom().nextBytes(it) }
+            .joinToString("") { "%02x".format(it) }
+        val temp = File(destination.parentFile, ".radik-upload-$id.part")
+        if (!root(": > " + quote(temp.path))) return error("Не удалось подготовить временный файл")
+        uploads[id] = UploadSession(temp, destination, expectedBytes)
+        return JSONObject().put("ok", true).put("uploadId", id).put("chunkBytes", MAX_CHUNK_BYTES)
+    }
+
+    fun appendUploadChunk(id: String, encoded: String): JSONObject {
+        val session = uploads[id] ?: return error("Загрузка не найдена или истекла")
+        if (encoded.length !in 4..(MAX_CHUNK_BYTES * 4 / 3 + 16)) return error("Некорректный размер блока")
+        val bytes = try { Base64.decode(encoded, Base64.DEFAULT) } catch (_: Exception) { return error("Некорректные данные блока") }
+        if (bytes.isEmpty() || bytes.size > MAX_CHUNK_BYTES || session.writtenBytes + bytes.size > session.expectedBytes) {
+            return error("Превышен допустимый размер загрузки")
+        }
+        val payload = Base64.encodeToString(bytes, Base64.NO_WRAP)
+        val ok = root("printf '%s' " + quote(payload) + " | base64 -d >> " + quote(session.temp.path))
+        if (!ok) return error("Ошибка записи блока")
+        session.writtenBytes += bytes.size
+        return JSONObject().put("ok", true).put("writtenBytes", session.writtenBytes)
+    }
+
+    fun finishUpload(id: String): JSONObject {
+        val session = uploads[id] ?: return error("Загрузка не найдена или истекла")
+        if (session.writtenBytes != session.expectedBytes) return error("Файл загружен не полностью")
+        if (session.target.exists()) return error("Файл с таким именем уже появился")
+        val ok = root("mv " + quote(session.temp.path) + " " + quote(session.target.path))
+        if (ok) uploads.remove(id)
+        return result(ok, if (ok) "Файл загружен" else "Не удалось завершить загрузку")
+    }
+
+    fun cancelUpload(id: String) {
+        val session = uploads.remove(id) ?: return
+        root("rm -f " + quote(session.temp.path))
+    }
+
+    private fun expireUploads() {
+        val now = System.currentTimeMillis()
+        uploads.entries.removeIf { entry ->
+            if (now - entry.value.createdAt > 10 * 60 * 1000L) {
+                root("rm -f " + quote(entry.value.temp.path))
+                true
+            } else false
+        }
+    }
+
+    private fun error(message: String) = JSONObject().put("ok", false).put("message", message)
+    private fun result(ok: Boolean, message: String) = JSONObject().put("ok", ok).put("message", message)
+}
