@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: radik-0.3.15-webrtc-release
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   release:
