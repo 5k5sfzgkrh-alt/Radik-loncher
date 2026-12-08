@@ -2,28 +2,33 @@ package com.lighttv.launcher
 
 import android.util.Base64
 import org.json.JSONObject
+import java.io.BufferedOutputStream
 import java.io.File
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
- * Small, demand-driven file operations for the paired Safari remote.
+ * File operations for the paired Safari remote.
  *
- * Mutations are intentionally restricted to shared internal storage. System/vendor
- * partitions remain browse/download-only. Uploads are written in small chunks so a
- * large file is never buffered in TV RAM.
+ * Uploads use one persistent root-owned cat process per file. Safari sends larger
+ * Base64 chunks; Android decodes each chunk once and streams the raw bytes directly
+ * into the process stdin. This avoids starting su/base64 for every tiny chunk and
+ * avoids building a second encoded shell command for every write.
  */
 object RadikWebFileManager {
     private const val STORAGE_ROOT = "/storage/emulated/0"
     private const val MAX_UPLOAD_BYTES = 128L * 1024L * 1024L
-    private const val MAX_CHUNK_BYTES = 48 * 1024
+    private const val MAX_CHUNK_BYTES = 256 * 1024
+    private const val UPLOAD_BUFFER_BYTES = 256 * 1024
     private val uploads = ConcurrentHashMap<String, UploadSession>()
 
     private data class UploadSession(
         val temp: File,
         val target: File,
         val expectedBytes: Long,
+        val process: Process,
+        val output: BufferedOutputStream,
         @Volatile var writtenBytes: Long = 0L,
         val createdAt: Long = System.currentTimeMillis()
     )
@@ -126,11 +131,31 @@ object RadikWebFileManager {
         if (expectedBytes !in 1..MAX_UPLOAD_BYTES) return error("Размер файла должен быть не более 128 МБ")
         if (uploads.size >= 2) return error("Уже выполняются две загрузки")
         val destination = target(parentPath, name) ?: return error("Папка недоступна или файл с таким именем уже существует")
+        if (destination.parentFile.usableSpace < expectedBytes + (8L * 1024L * 1024L)) {
+            return error("Недостаточно свободного места для загрузки")
+        }
         val id = ByteArray(12).also { SecureRandom().nextBytes(it) }
             .joinToString("") { "%02x".format(it) }
         val temp = File(destination.parentFile, ".radik-upload-$id.part")
-        if (!root(": > " + quote(temp.path))) return error("Не удалось подготовить временный файл")
-        uploads[id] = UploadSession(temp, destination, expectedBytes)
+        val process = try {
+            ProcessBuilder("su", "0", "sh", "-c", "cat > " + quote(temp.path))
+                .redirectOutput(ProcessBuilder.Redirect.to(File("/dev/null")))
+                .redirectError(ProcessBuilder.Redirect.to(File("/dev/null")))
+                .start()
+        } catch (_: Exception) {
+            return error("Не удалось открыть быстрый поток записи")
+        }
+        if (!process.isAlive) {
+            process.destroy()
+            return error("Не удалось запустить поток записи с ROOT")
+        }
+        uploads[id] = UploadSession(
+            temp = temp,
+            target = destination,
+            expectedBytes = expectedBytes,
+            process = process,
+            output = BufferedOutputStream(process.outputStream, UPLOAD_BUFFER_BYTES)
+        )
         return JSONObject().put("ok", true).put("uploadId", id).put("chunkBytes", MAX_CHUNK_BYTES)
     }
 
@@ -139,26 +164,62 @@ object RadikWebFileManager {
         if (encoded.length !in 4..(MAX_CHUNK_BYTES * 4 / 3 + 16)) return error("Некорректный размер блока")
         val bytes = try { Base64.decode(encoded, Base64.DEFAULT) } catch (_: Exception) { return error("Некорректные данные блока") }
         if (bytes.isEmpty() || bytes.size > MAX_CHUNK_BYTES || session.writtenBytes + bytes.size > session.expectedBytes) {
-            return error("Превышен допустимый размер загрузки")
+            return error("Превышен допустимый размер блока")
         }
-        val payload = Base64.encodeToString(bytes, Base64.NO_WRAP)
-        val ok = root("printf '%s' " + quote(payload) + " | base64 -d >> " + quote(session.temp.path))
-        if (!ok) return error("Ошибка записи блока")
-        session.writtenBytes += bytes.size
-        return JSONObject().put("ok", true).put("writtenBytes", session.writtenBytes)
+        if (!session.process.isAlive) {
+            uploads.remove(id)
+            return error("Поток записи завершился преждевременно")
+        }
+        return try {
+            session.output.write(bytes)
+            session.output.flush()
+            session.writtenBytes += bytes.size
+            JSONObject().put("ok", true).put("writtenBytes", session.writtenBytes)
+        } catch (_: Exception) {
+            cancelUpload(id)
+            error("Ошибка потоковой записи файла")
+        }
     }
 
     @Synchronized fun finishUpload(id: String): JSONObject {
         val session = uploads[id] ?: return error("Загрузка не найдена или истекла")
         if (session.writtenBytes != session.expectedBytes) return error("Файл загружен не полностью")
-        if (session.target.exists()) return error("Файл с таким именем уже появился")
-        val ok = root("mv " + quote(session.temp.path) + " " + quote(session.target.path))
-        if (ok) uploads.remove(id)
-        return result(ok, if (ok) "Файл загружен" else "Не удалось завершить загрузку")
+        return try {
+            session.output.close()
+            if (!session.process.waitFor(20, TimeUnit.SECONDS)) {
+                session.process.destroyForcibly()
+                uploads.remove(id)
+                root("rm -f " + quote(session.temp.path))
+                return error("Истекло время завершения записи")
+            }
+            if (session.process.exitValue() != 0 || !session.temp.isFile || session.temp.length() != session.expectedBytes) {
+                uploads.remove(id)
+                root("rm -f " + quote(session.temp.path))
+                return error("Записанный файл не прошёл проверку размера")
+            }
+            if (session.target.exists()) {
+                uploads.remove(id)
+                root("rm -f " + quote(session.temp.path))
+                return error("Файл с таким именем уже появился")
+            }
+            val ok = root("mv " + quote(session.temp.path) + " " + quote(session.target.path))
+            if (ok) uploads.remove(id)
+            else root("rm -f " + quote(session.temp.path))
+            result(ok, if (ok) "Файл загружен" else "Не удалось завершить загрузку")
+        } catch (_: Exception) {
+            uploads.remove(id)
+            try { session.process.destroyForcibly() } catch (_: Exception) { }
+            root("rm -f " + quote(session.temp.path))
+            error("Не удалось завершить потоковую запись")
+        }
     }
 
     @Synchronized fun cancelUpload(id: String) {
         val session = uploads.remove(id) ?: return
+        try { session.output.close() } catch (_: Exception) { }
+        try {
+            if (!session.process.waitFor(250, TimeUnit.MILLISECONDS)) session.process.destroyForcibly()
+        } catch (_: Exception) { session.process.destroyForcibly() }
         root("rm -f " + quote(session.temp.path))
     }
 
@@ -168,11 +229,8 @@ object RadikWebFileManager {
 
     private fun expireUploads() {
         val now = System.currentTimeMillis()
-        uploads.entries.removeIf { entry ->
-            if (now - entry.value.createdAt > 10 * 60 * 1000L) {
-                root("rm -f " + quote(entry.value.temp.path))
-                true
-            } else false
+        uploads.entries.toList().forEach { entry ->
+            if (now - entry.value.createdAt > 10 * 60 * 1000L) cancelUpload(entry.key)
         }
     }
 
