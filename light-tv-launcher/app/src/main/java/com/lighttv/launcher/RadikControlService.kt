@@ -1064,7 +1064,7 @@ class RadikControlService : Service() {
             "enabled=\$(settings get secure enabled_input_methods 2>/dev/null); " +
             "[ \"\$enabled\" = 'null' ] && enabled=''; " +
             "case \":\$enabled:\" in *\":\$component:\"*) ;; " +
-            "*) settings put secure enabled_input_methods \"\$\{enabled:+\$enabled:\}\$component\" || exit 1;; esac; " +
+            "*) settings put secure enabled_input_methods \"\${enabled:+\$enabled:}\$component\" || exit 1;; esac; " +
             "settings put secure default_input_method \"\$component\" || exit 1; " +
             "[ \"\$(settings get secure default_input_method 2>/dev/null)\" = \"\$component\" ]"
         return runRootShellCommand(script)
