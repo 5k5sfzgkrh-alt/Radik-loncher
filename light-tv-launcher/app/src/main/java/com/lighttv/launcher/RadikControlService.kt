@@ -2260,7 +2260,15 @@ async function startVideoStream(){
  try{
   pc=new RTCPeerConnection({iceServers:[]});
   videoPeer=pc;
-  pc.addTransceiver('video',{direction:'recvonly'});
+  const videoTransceiver=pc.addTransceiver('video',{direction:'recvonly'});
+  try{
+   const capabilities=RTCRtpReceiver.getCapabilities('video');
+   if(videoTransceiver.setCodecPreferences&&capabilities&&capabilities.codecs){
+    const h264=capabilities.codecs.filter(codec=>codec.mimeType.toLowerCase()==='video/h264');
+    const other=capabilities.codecs.filter(codec=>codec.mimeType.toLowerCase()!=='video/h264');
+    if(h264.length)videoTransceiver.setCodecPreferences(h264.concat(other));
+   }
+  }catch(e){}
   pc.ontrack=event=>{
    const stream=event.streams&&event.streams[0];
    if(stream){screenVideo.srcObject=stream;screenVideo.style.display='block';screen.style.display='none';screenVideo.onloadedmetadata=updateScreenPointer;screenVideo.play().catch(()=>{});updateScreenPointer();}
