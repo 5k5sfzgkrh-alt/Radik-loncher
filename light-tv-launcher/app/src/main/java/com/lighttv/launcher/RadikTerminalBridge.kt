@@ -10,6 +10,8 @@ object RadikTerminalBridge {
         private set
     @Volatile var outputText: String = ""
         private set
+    @Volatile var outputRevision: Long = 0L
+        private set
     @Volatile var active: Boolean = false
         private set
     @Volatile private var remoteInputListener: ((String, Boolean) -> Unit)? = null
@@ -29,7 +31,11 @@ object RadikTerminalBridge {
     }
 
     fun updateOutputFromTv(value: String) {
-        outputText = value.takeLast(80000)
+        val next = value.takeLast(80000)
+        if (next != outputText) {
+            outputText = next
+            outputRevision += 1L
+        }
     }
 
     fun receiveRemoteInput(value: String, submit: Boolean): Boolean {
