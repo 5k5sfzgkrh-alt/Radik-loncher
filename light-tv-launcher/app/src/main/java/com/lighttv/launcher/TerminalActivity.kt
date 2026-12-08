@@ -172,6 +172,11 @@ class TerminalActivity : Activity() {
             override fun afterTextChanged(s: Editable?) = Unit
         })
         RadikTerminalBridge.updateOutputFromTv(output.text.toString())
+        verifyShellAndRoot()
+    }
+
+    override fun onStart() {
+        super.onStart()
         RadikTerminalBridge.attach { text, submit ->
             runOnUiThread {
                 if (!isFinishing && !isDestroyed) {
@@ -183,12 +188,11 @@ class TerminalActivity : Activity() {
                 }
             }
         }
-        verifyShellAndRoot()
     }
 
-    override fun onDestroy() {
+    override fun onStop() {
         RadikTerminalBridge.detach()
-        super.onDestroy()
+        super.onStop()
     }
 
     private fun makeButton(label: String, color: Int, action: () -> Unit) = Button(this).apply {
