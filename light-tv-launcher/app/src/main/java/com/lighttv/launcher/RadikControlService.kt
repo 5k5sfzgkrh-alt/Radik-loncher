@@ -2337,7 +2337,7 @@ function startScreen(){
 function sourcePoint(clientX,clientY){
  const rect=screenFrame.getBoundingClientRect();
  const fw=screenFrame.clientWidth,fh=screenFrame.clientHeight;
- const nw=screenVideo.videoWidth||(screenVideo.videoWidth||screen.naturalWidth),nh=screenVideo.videoHeight||(screenVideo.videoHeight||screen.naturalHeight);
+ const nw=screenVideo.videoWidth||screen.naturalWidth,nh=screenVideo.videoHeight||screen.naturalHeight;
  if(!nw||!nh||!fw||!fh)return null;
  const fit=Math.min(fw/nw,fh/nh);
  const imageW=nw*fit,imageH=nh*fit;
