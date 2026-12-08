@@ -5,6 +5,9 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
@@ -54,6 +57,14 @@ class RadikControlService : Service() {
     @Volatile private var lastCommandSequence: Long = 0L
     private val mainHandler = Handler(Looper.getMainLooper())
     private val releaseWakeLocksTask = Runnable { releaseRemoteWakeLocks() }
+    private var screenStateReceiverRegistered = false
+    private val screenStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_SCREEN_ON || intent?.action == Intent.ACTION_SCREEN_OFF) {
+                syncRemoteWakeLocksWithDisplayState()
+            }
+        }
+    }
     private val serviceWatchdog = object : Runnable {
         override fun run() {
             if (worker?.isAlive != true) startServerIfNeeded()
@@ -83,6 +94,7 @@ class RadikControlService : Service() {
             startForeground(NOTIFICATION_ID, notification)
         }
         startServerIfNeeded()
+        registerScreenStateReceiver()
         // Hold CPU/Wi-Fi only while the display is actually asleep. Keeping these
         // locks while the TV is awake wastes power and can worsen playback latency.
         syncRemoteWakeLocksWithDisplayState()
@@ -96,6 +108,25 @@ class RadikControlService : Service() {
         mainHandler.removeCallbacks(serviceWatchdog)
         mainHandler.postDelayed(serviceWatchdog, WATCHDOG_INTERVAL_MS)
         return START_STICKY
+    }
+
+    private fun registerScreenStateReceiver() {
+        if (screenStateReceiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(screenStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                registerReceiver(screenStateReceiver, filter)
+            }
+            screenStateReceiverRegistered = true
+        } catch (_: Exception) {
+            screenStateReceiverRegistered = false
+        }
     }
 
     private fun createNotificationChannel() {
@@ -1855,6 +1886,10 @@ window.addEventListener('pagehide',()=>{
         synchronized(adbInputLock) { stopAdbInputServerLocked() }
         mainHandler.removeCallbacks(releaseWakeLocksTask)
         mainHandler.removeCallbacks(serviceWatchdog)
+        if (screenStateReceiverRegistered) {
+            try { unregisterReceiver(screenStateReceiver) } catch (_: IllegalArgumentException) { }
+            screenStateReceiverRegistered = false
+        }
         releaseRemoteWakeLocks()
         super.onDestroy()
     }
