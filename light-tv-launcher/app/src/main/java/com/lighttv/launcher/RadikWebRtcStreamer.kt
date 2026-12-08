@@ -14,6 +14,10 @@ import java.util.concurrent.atomic.AtomicReference
  * WebRTC's default encoder factory prefers hardware codecs; software fallback is disabled.
  */
 class RadikWebRtcStreamer(private val context: Context) {
+    companion object {
+        private val nativeInitLock = Any()
+        @Volatile private var nativeInitialized = false
+    }
     private var egl: EglBase? = null
     private var factory: PeerConnectionFactory? = null
     @Volatile private var projectionGranted = false
@@ -54,10 +58,17 @@ class RadikWebRtcStreamer(private val context: Context) {
     }
 
     private fun initializeLocked() {
-        PeerConnectionFactory.initialize(
-            PeerConnectionFactory.InitializationOptions.builder(context.applicationContext)
-                .createInitializationOptions()
-        )
+        if (!nativeInitialized) {
+            synchronized(nativeInitLock) {
+                if (!nativeInitialized) {
+                    PeerConnectionFactory.initialize(
+                        PeerConnectionFactory.InitializationOptions.builder(context.applicationContext)
+                            .createInitializationOptions()
+                    )
+                    nativeInitialized = true
+                }
+            }
+        }
         val rootEgl = EglBase.create()
         egl = rootEgl
         val encoderFactory = DefaultVideoEncoderFactory(rootEgl.eglBaseContext, false, false)
