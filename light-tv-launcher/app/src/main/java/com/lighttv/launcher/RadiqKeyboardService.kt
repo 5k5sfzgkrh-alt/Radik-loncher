@@ -44,7 +44,7 @@ class RadiqKeyboardService : InputMethodService() {
 
         /** Deliver iPhone text to the currently focused Android editor on the main thread. */
         fun submitRemoteText(text: String): Boolean {
-            if (text.isEmpty() || text.length > 80) return false
+            if (text.isEmpty() || text.length > 512) return false
             val service = activeService ?: return false
             val delivered = AtomicBoolean(false)
             val completed = CountDownLatch(1)

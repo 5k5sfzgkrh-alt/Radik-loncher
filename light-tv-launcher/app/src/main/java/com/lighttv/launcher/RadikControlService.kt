@@ -1040,11 +1040,34 @@ class RadikControlService : Service() {
         // Prefer the active Radiq InputConnection (full Unicode, including Cyrillic).
         if (RadiqKeyboardService.submitRemoteText(normalized)) return true
 
-        // Fallback for TVs where Radiq IME is not selected or the focused app has
-        // not opened an InputConnection. Base64 keeps user text out of shell syntax.
+        // The hidden Radiq IME is the reliable Unicode path. If the stock keyboard is
+        // selected, enable/select Radiq through the already-confirmed ROOT channel,
+        // then retry once after Android binds the input method to the focused editor.
+        if (ensureRadiqKeyboardSelected()) {
+            try { Thread.sleep(350L) } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return false
+            }
+            if (RadiqKeyboardService.submitRemoteText(normalized)) return true
+        }
+
+        // Last-resort key injection for apps that do not expose an InputConnection.
+        // Base64 keeps user text out of shell syntax.
         val encoded = Base64.encodeToString(normalized.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
         val shell = "input text \"$(printf '%s' '$encoded' | base64 -d)\""
         return sendAdbInputCommand("T $encoded") || runRootShellCommand(shell)
+    }
+
+    private fun ensureRadiqKeyboardSelected(): Boolean {
+        val component = "com.radik.launcher.tv/com.lighttv.launcher.RadiqKeyboardService"
+        val script = "component='$component'; " +
+            "enabled=\$(settings get secure enabled_input_methods 2>/dev/null); " +
+            "[ \"\$enabled\" = 'null' ] && enabled=''; " +
+            "case \":\$enabled:\" in *\":\$component:\"*) ;; " +
+            "*) settings put secure enabled_input_methods \"\$\{enabled:+\$enabled:\}\$component\" || exit 1;; esac; " +
+            "settings put secure default_input_method \"\$component\" || exit 1; " +
+            "[ \"\$(settings get secure default_input_method 2>/dev/null)\" = \"\$component\" ]"
+        return runRootShellCommand(script)
     }
 
     private fun runRootShellCommand(command: String): Boolean {
