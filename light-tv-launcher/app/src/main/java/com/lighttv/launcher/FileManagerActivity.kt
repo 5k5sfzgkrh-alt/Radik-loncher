@@ -228,8 +228,10 @@ class FileManagerActivity : Activity() {
                     if (entry.directory) {
                         navigate(entry.path)
                     } else if (entry.name.endsWith(".apk", true)) {
-                        val result = ApkTransferManager.requestInstallFile(this@FileManagerActivity, File(entry.path))
-                        Toast.makeText(this@FileManagerActivity, result, Toast.LENGTH_LONG).show()
+                        Toast.makeText(this@FileManagerActivity, "Подготовка APK…", Toast.LENGTH_SHORT).show()
+                        ApkTransferManager.requestInstallFile(this@FileManagerActivity, File(entry.path)) { result ->
+                            if (!isFinishing) Toast.makeText(this@FileManagerActivity, result, Toast.LENGTH_LONG).show()
+                        }
                     } else {
                         preview(entry)
                     }
