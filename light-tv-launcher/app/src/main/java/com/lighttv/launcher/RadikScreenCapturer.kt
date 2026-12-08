@@ -40,6 +40,7 @@ internal class RadikScreenCapturer(
             synchronized(this@RadikScreenCapturer) {
                 started = false
                 virtualDisplay = null
+                observer?.onCapturerStopped()
                 onProjectionStopped()
             }
         }
@@ -88,9 +89,9 @@ internal class RadikScreenCapturer(
             display.resize(this.width, this.height, context.resources.displayMetrics.densityDpi)
             display.setSurface(outputSurface)
         }
-        helper.startListening(this)
         started = true
         sink.onCapturerStarted(true)
+        helper.startListening(this)
     }
 
     @Synchronized
