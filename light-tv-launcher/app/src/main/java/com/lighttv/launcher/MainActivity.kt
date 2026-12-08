@@ -1008,6 +1008,20 @@ class MainActivity : Activity() {
         return Pair(place.getDouble("latitude"), place.getDouble("longitude"))
     }
 
+    private fun fetchJson(address: String): JSONObject {
+        val connection = URL(address).openConnection() as HttpURLConnection
+        connection.connectTimeout = 7000
+        connection.readTimeout = 7000
+        return try {
+            if (connection.responseCode !in 200..299) {
+                throw IllegalStateException("HTTP " + connection.responseCode)
+            }
+            JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     private fun weatherDescription(code: Int): String = when (code) {
         0 -> "Ясно"
         1, 2 -> "Переменная облачность"
