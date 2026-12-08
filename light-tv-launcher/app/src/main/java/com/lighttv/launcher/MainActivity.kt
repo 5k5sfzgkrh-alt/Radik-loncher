@@ -28,7 +28,6 @@ import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.roundToInt
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
@@ -988,7 +987,7 @@ class MainActivity : Activity() {
 
     // Resolve the user-selected city instead of silently using fixed Krasnodar coordinates.
     // Open-Meteo's public geocoding endpoint is used only for place-name lookup; weather
-    // values still come from ProjectEOL, with Open-Meteo retained as a forecast fallback.
+    // values come directly from Open-Meteo to keep refresh predictable and lightweight.
     private fun resolveWeatherCoordinates(city: String): Pair<Double, Double> {
         val encoded = URLEncoder.encode(city, "UTF-8")
         val geocoding = fetchJson(
@@ -1040,6 +1039,10 @@ class MainActivity : Activity() {
                         .remove("weather_desc")
                         .remove("weather_source")
                         .remove("weather_city_resolved")
+                        .remove("weather_latitude")
+                        .remove("weather_longitude")
+                        .remove("weather_coordinates_city")
+                        .remove("weather_error")
                         .apply()
                     loadWeather(force = true)
                     updateWeatherTile()
