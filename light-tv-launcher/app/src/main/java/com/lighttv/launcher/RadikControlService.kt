@@ -68,11 +68,7 @@ class RadikControlService : Service() {
     private val displayPowerReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
-                Intent.ACTION_SCREEN_OFF -> {
-                    remoteSleeping = true
-                    mainHandler.removeCallbacks(releaseWakeLocksTask)
-                    acquireRemoteWakeLocks()
-                }
+                Intent.ACTION_SCREEN_OFF -> enterPhysicalStandby()
                 Intent.ACTION_SCREEN_ON -> {
                     if (softStandbyActive) {
                         hideSoftStandbyOverlay()
@@ -108,10 +104,7 @@ class RadikControlService : Service() {
         override fun run() {
             if (worker?.isAlive != true) startServerIfNeeded()
             when (readWakefulness()) {
-                false -> {
-                    remoteSleeping = true
-                    if (cpuWakeLock?.isHeld != true || wifiWakeLock?.isHeld != true) acquireRemoteWakeLocks()
-                }
+                false -> enterPhysicalStandby()
                 true -> {
                     if (softStandbyActive) {
                         remoteSleeping = true
@@ -149,11 +142,9 @@ class RadikControlService : Service() {
         }
         registerDisplayPowerReceiver()
         startServerIfNeeded()
-        // Hold CPU/Wi-Fi only when Android reports standby; avoid permanent wake locks.
-        if (readWakefulness() == false) {
-            remoteSleeping = true
-            acquireRemoteWakeLocks()
-        }
+        // A real physical standby must be allowed to suspend; Safari soft standby
+        // keeps the display interactive and holds locks through its overlay instead.
+        if (readWakefulness() == false) enterPhysicalStandby()
         mainHandler.removeCallbacks(serviceWatchdog)
         mainHandler.postDelayed(serviceWatchdog, WATCHDOG_INTERVAL_MS)
     }
@@ -161,10 +152,7 @@ class RadikControlService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         registerDisplayPowerReceiver()
         startServerIfNeeded()
-        if (readWakefulness() == false) {
-            remoteSleeping = true
-            acquireRemoteWakeLocks()
-        }
+        if (readWakefulness() == false) enterPhysicalStandby()
         mainHandler.removeCallbacks(serviceWatchdog)
         mainHandler.postDelayed(serviceWatchdog, WATCHDOG_INTERVAL_MS)
         return START_STICKY
@@ -898,6 +886,18 @@ class RadikControlService : Service() {
         } catch (_: Exception) { }
         cpuWakeLock = null
         wifiWakeLock = null
+    }
+
+    /**
+     * A physical SCREEN_OFF is a real standby request from the TV/remote.
+     * Acquiring PARTIAL_WAKE_LOCK here prevents the vendor power manager from
+     * suspending the CPU and can delay the physical power-off transition.
+     * Only Radik's explicit Safari soft-standby overlay should keep the device awake.
+     */
+    private fun enterPhysicalStandby() {
+        remoteSleeping = true
+        mainHandler.removeCallbacks(releaseWakeLocksTask)
+        releaseRemoteWakeLocks()
     }
 
 
