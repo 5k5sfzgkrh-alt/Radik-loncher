@@ -167,7 +167,7 @@ object RadikWebFileManager {
             return error("Превышен допустимый размер блока")
         }
         if (!session.process.isAlive) {
-            uploads.remove(id)
+            cancelUpload(id)
             return error("Поток записи завершился преждевременно")
         }
         return try {
