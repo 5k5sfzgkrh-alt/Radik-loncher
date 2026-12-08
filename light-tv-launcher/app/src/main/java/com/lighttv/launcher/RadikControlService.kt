@@ -1724,23 +1724,32 @@ async function send(command){
  if(powerBusy || (tvSleeping && command!=='POWER'))return;
  hapticTick();
  const isPower=command==='POWER';
- if(isPower){powerBusy=true;tvSleeping=!tvSleeping;lockControls(tvSleeping);powerButton.disabled=true;}
+ const controller=new AbortController();
+ let timeout=null;
+ if(isPower){powerBusy=true;powerButton.disabled=true;}
  const sequence=nextSequence();
  try{
-  const r=await fetch('/cmd?k='+encodeURIComponent(token),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command,sequence})});
+  if(isPower)timeout=setTimeout(()=>controller.abort(),8000);
+  const r=await fetch('/cmd?k='+encodeURIComponent(token),{
+   method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({command,sequence}),signal:controller.signal
+  });
   const j=await r.json();
-  if(isPower){
-   tvSleeping=!!j.sleeping;
+  if(isPower && !j.stale && typeof j.sleeping==='boolean'){
+   tvSleeping=j.sleeping;
    lockControls(tvSleeping);
+  }
+  if(isPower){
    if(j.ok)status.textContent=tvSleeping?'● Экран погашен · ТВ в сети':'● Пульт подключён';
    else status.textContent=j.stale?'Команда устарела · нажми ещё раз':'Не удалось изменить режим экрана';
   }
   return !!j.ok;
  }catch(e){
-  if(isPower){tvSleeping=false;lockControls(false);status.textContent='Нет связи с ТВ · проверь Wi-Fi';}
+  if(isPower){tvSleeping=false;lockControls(false);status.textContent='Нет ответа от ТВ · можно повторить питание';}
   else status.textContent='Нет связи';
   return false;
  }finally{
+  if(timeout!==null)clearTimeout(timeout);
   if(isPower){powerBusy=false;powerButton.disabled=false;}
  }
 }
