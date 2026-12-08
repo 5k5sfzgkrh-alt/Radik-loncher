@@ -1,0 +1,68 @@
+name: Radik 0.3.8 PR Validation
+
+on:
+  pull_request:
+    branches: [radik-0.3.7]
+    paths:
+      - "light-tv-launcher/**"
+      - ".github/workflows/radik-0.3.8-pr-validation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: radik-0.3.8-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout pull request
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Run assistant-core tests, lint and isolated debug build
+        working-directory: light-tv-launcher
+        run: gradle --no-daemon :assistant-core:test :app:lintDebug :app:assembleDebug
+
+      - name: Verify isolated APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="light-tv-launcher/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee RADIK-APK-METADATA.txt
+          grep -q "package: name='com.radik.launcher.tv.assisdev' versionCode='15' versionName='Radik 0.3.8'" RADIK-APK-METADATA.txt
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          sha256sum "$APK" | tee RADIK-APK-SHA256.txt
+          mkdir -p dist
+          cp "$APK" dist/Radik-0.3.8-PR-validation.apk
+          cp RADIK-APK-METADATA.txt RADIK-APK-SHA256.txt dist/
+
+      - name: Upload isolated validation APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Radik-0.3.8-PR-validation-${{ github.event.pull_request.number }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
