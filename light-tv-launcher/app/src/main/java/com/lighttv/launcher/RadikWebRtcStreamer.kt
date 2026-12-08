@@ -19,7 +19,7 @@ class RadikWebRtcStreamer(private val context: Context) {
     private var egl: EglBase? = null
     private var factory: PeerConnectionFactory? = null
     @Volatile private var projectionGranted = false
-    private var capturer: ScreenCapturerAndroid? = null
+    private var capturer: RadikScreenCapturer? = null
     private var textureHelper: SurfaceTextureHelper? = null
     private var source: VideoSource? = null
     private var track: VideoTrack? = null
@@ -68,7 +68,7 @@ class RadikWebRtcStreamer(private val context: Context) {
         textureHelper = SurfaceTextureHelper.create("RadikWebRtcCapture", rootEgl.eglBaseContext)
         source = factory!!.createVideoSource(true)
         source!!.adaptOutputFormat(1280, 720, 20)
-        capturer!!.initialize(textureHelper, context, source!!.capturerObserver)
+        capturer!!.initialize(textureHelper!!, context, source!!.capturerObserver)
         track = factory!!.createVideoTrack("radik-screen-track", source)
         initialized = true
     }
