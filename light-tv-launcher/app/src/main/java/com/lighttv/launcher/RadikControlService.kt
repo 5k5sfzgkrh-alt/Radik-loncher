@@ -79,7 +79,9 @@ class RadikControlService : Service() {
                         softStandbyActive = false
                     }
                     remoteSleeping = false
-                    releaseRemoteWakeLocks()
+                    // Keep Wi-Fi awake while the TV is displaying an app. Some vendor
+                    // builds power-save the WLAN interface under video-decoder load.
+                    releaseCpuWakeLock()
                 }
             }
         }
@@ -110,15 +112,17 @@ class RadikControlService : Service() {
             when (readWakefulness()) {
                 false -> {
                     remoteSleeping = true
-                    if (cpuWakeLock?.isHeld != true || wifiWakeLock?.isHeld != true) acquireRemoteWakeLocks()
+                    acquireWifiWakeLock()
+                    if (cpuWakeLock?.isHeld != true) acquireCpuWakeLock()
                 }
                 true -> {
+                    acquireWifiWakeLock()
                     if (softStandbyActive) {
                         remoteSleeping = true
-                        if (cpuWakeLock?.isHeld != true || wifiWakeLock?.isHeld != true) acquireRemoteWakeLocks()
+                        if (cpuWakeLock?.isHeld != true) acquireCpuWakeLock()
                     } else {
                         remoteSleeping = false
-                        if (cpuWakeLock?.isHeld == true || wifiWakeLock?.isHeld == true) releaseRemoteWakeLocks()
+                        releaseCpuWakeLock()
                     }
                 }
                 null -> { }
@@ -149,10 +153,12 @@ class RadikControlService : Service() {
         }
         registerDisplayPowerReceiver()
         startServerIfNeeded()
-        // Hold CPU/Wi-Fi only when Android reports standby; avoid permanent wake locks.
+        // Keep the WLAN interface available while VK Video or another foreground app
+        // is using the decoder/network. CPU is held only during standby.
+        acquireWifiWakeLock()
         if (readWakefulness() == false) {
             remoteSleeping = true
-            acquireRemoteWakeLocks()
+            acquireCpuWakeLock()
         }
         mainHandler.removeCallbacks(serviceWatchdog)
         mainHandler.postDelayed(serviceWatchdog, WATCHDOG_INTERVAL_MS)
@@ -161,9 +167,10 @@ class RadikControlService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         registerDisplayPowerReceiver()
         startServerIfNeeded()
+        acquireWifiWakeLock()
         if (readWakefulness() == false) {
             remoteSleeping = true
-            acquireRemoteWakeLocks()
+            acquireCpuWakeLock()
         }
         mainHandler.removeCallbacks(serviceWatchdog)
         mainHandler.postDelayed(serviceWatchdog, WATCHDOG_INTERVAL_MS)
@@ -723,7 +730,7 @@ class RadikControlService : Service() {
             if (restored) {
                 softStandbyActive = false
                 remoteSleeping = false
-                releaseRemoteWakeLocks()
+        releaseCpuWakeLock()
             }
             return restored
         }
@@ -737,7 +744,7 @@ class RadikControlService : Service() {
                 softStandbyActive = false
                 remoteSleeping = false
                 hideSoftStandbyOverlay()
-                releaseRemoteWakeLocks()
+        releaseCpuWakeLock()
             } else {
                 remoteSleeping = true
             }
@@ -751,7 +758,7 @@ class RadikControlService : Service() {
         val blanked = showSoftStandbyOverlay()
         if (!blanked) {
             remoteSleeping = false
-            releaseRemoteWakeLocks()
+        releaseCpuWakeLock()
             return false
         }
         softStandbyActive = true
@@ -874,7 +881,7 @@ class RadikControlService : Service() {
         }
     }
 
-    private fun acquireRemoteWakeLocks() {
+    private fun acquireCpuWakeLock() {
         try {
             val powerManager = getSystemService(PowerManager::class.java)
             if (cpuWakeLock?.isHeld != true) {
@@ -887,12 +894,20 @@ class RadikControlService : Service() {
                 }
             }
         } catch (_: Exception) { }
+    }
+
+    /**
+     * Keep Wi-Fi enabled for the lifetime of the remote service. On this class of TV,
+     * launching a demanding video app can trigger vendor WLAN power-save even though
+     * the display remains on; a short Safari command then looks like a lost pairing.
+     */
+    private fun acquireWifiWakeLock() {
         try {
             val wifiManager = applicationContext.getSystemService(WifiManager::class.java)
             if (wifiWakeLock?.isHeld != true) {
                 @Suppress("DEPRECATION")
                 wifiWakeLock = wifiManager.createWifiLock(
-                    WifiManager.WIFI_MODE_FULL_HIGH_PERF,
+                    WifiManager.WIFI_MODE_FULL,
                     "RadikControl:Wifi"
                 ).apply {
                     setReferenceCounted(false)
@@ -902,14 +917,25 @@ class RadikControlService : Service() {
         } catch (_: Exception) { }
     }
 
-    private fun releaseRemoteWakeLocks() {
+    private fun acquireRemoteWakeLocks() {
+        acquireCpuWakeLock()
+        acquireWifiWakeLock()
+    }
+
+    // Display wake/sleep transitions release only the CPU lock. Wi-Fi stays available
+    // until the service is destroyed, so Safari does not lose the TV's LAN endpoint.
+    private fun releaseCpuWakeLock() {
         try {
             cpuWakeLock?.let { if (it.isHeld) it.release() }
         } catch (_: Exception) { }
+        cpuWakeLock = null
+    }
+
+    private fun releaseRemoteWakeLocks() {
+        releaseCpuWakeLock()
         try {
             wifiWakeLock?.let { if (it.isHeld) it.release() }
         } catch (_: Exception) { }
-        cpuWakeLock = null
         wifiWakeLock = null
     }
 
