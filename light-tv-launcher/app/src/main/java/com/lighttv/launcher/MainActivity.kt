@@ -345,6 +345,7 @@ class MainActivity : Activity() {
         addTab(tabs, "Приложения", TAB_APPS)
         addTab(tabs, "Пульт", TAB_REMOTE)
         addTab(tabs, "Настройки", TAB_SETTINGS)
+        addTab(tabs, "Терминал", TAB_TERMINAL)
         root.addView(tabs)
 
         val scroll = ScrollView(this).apply { isFillViewport = true; overScrollMode = View.OVER_SCROLL_NEVER }
@@ -651,7 +652,10 @@ class MainActivity : Activity() {
                 view.scaleX = if (focused) 1.025f else 1f
                 view.scaleY = if (focused) 1.025f else 1f
             }
-            setOnClickListener { currentTab = tab; render() }
+            setOnClickListener {
+                if (tab == TAB_TERMINAL) startActivity(Intent(this@MainActivity, TerminalActivity::class.java))
+                else { currentTab = tab; render() }
+            }
         }
         tabButtons.add(b)
         parent.addView(b, LinearLayout.LayoutParams(0, 42, 1f).apply { setMargins(0, 0, 7, 0) })
@@ -1787,6 +1791,7 @@ class MainActivity : Activity() {
         private const val TAB_REMOTE = 2
         private const val TAB_SETTINGS = 3
         private const val TAB_WEATHER = 4
+        private const val TAB_TERMINAL = 5
         private const val DOLPHIN_PACKAGE = "com.dolphinos.tv.launcher"
         private const val AIRPLAY_PACKAGE = "io.github.jqssun.airplay"
     }
