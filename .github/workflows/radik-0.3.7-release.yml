@@ -95,7 +95,7 @@ jobs:
           body: |
             Radik 0.3.9 signed update.
             Package: com.radik.launcher.tv. Version code: 16.
-            Built from the dedicated radik-0.3.9 branch. Signing fingerprint and SHA-256 are attached.
+            Built from the updated radik-0.3.7 release branch. Signing fingerprint and SHA-256 are attached.
             ZRAM is configured conservatively at boot; active existing swap is left untouched.
             Install as an update over the current Radik. Do not uninstall or clear app data.
           files: dist/*
