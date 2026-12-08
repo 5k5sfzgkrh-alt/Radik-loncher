@@ -1891,6 +1891,13 @@ const screenFull=document.getElementById('screen-full');
 const screenCollapse=document.getElementById('screen-collapse');
 let screenActive=false,tvSleeping=false,powerBusy=false;
 let videoPeer=null,videoStarting=false,videoRetries=0,reconnectTimer=null;
+function scheduleVideoReconnect(delay){
+ if(!screenActive||reconnectTimer!==null)return;
+ reconnectTimer=setTimeout(()=>{
+  reconnectTimer=null;
+  if(screenActive&&!videoPeer&&!videoStarting)startVideoStream();
+ },delay);
+}
 let zoom=1,panX=0,panY=0;
 let commandSequence=Math.max(Date.now()*1000,Number(localStorage.getItem('radiq-command-sequence')||0)+1);
 function nextSequence(){
@@ -2112,7 +2119,7 @@ async function finishScreenPointer(event){
  if(panGesture){
   if(!touchStart.moved){
    if(doubleTapCandidate){doubleTapCandidate=false;setZoom(1);}
-   else{const p=screenPointToDisplay(sourcePoint(event.clientX,event.clientY));if(p)await sendPointer('click',p.x,p.y);}
+   else{queueScreenSingleClick();}
   }
  }else{
   await flushScreenPointerMove();
@@ -2244,11 +2251,11 @@ async function startVideoStream(){
     if(screenActive){
      stopVideoStream();
      videoRetries++;
-     status.textContent='Видеосвязь прервана · переподключение…';
-     setTimeout(()=>{if(screenActive&&!videoPeer&&!videoStarting)startVideoStream();},Math.min(8000,1000+videoRetries*1000));
+     screenToggle.textContent='Видео прервано · переподключение…';
+     scheduleVideoReconnect(Math.min(8000,1000+videoRetries*1000));
     }
    }else if(pc.connectionState==='disconnected'&&screenActive){
-    status.textContent='Восстанавливаю видеосвязь…';
+    screenToggle.textContent='Восстанавливаю видео…';
    }
   };
   const offer=await pc.createOffer();
@@ -2269,16 +2276,16 @@ async function startVideoStream(){
   await pc.setRemoteDescription({type:answer.type,sdp:answer.sdp});
   videoRetries=0;
   screenToggle.textContent='LIVE · видео';
-  status.textContent='● Прямая видеотрансляция · WebRTC';
  }catch(error){
   if(pc){try{pc.close();}catch(e){}}
   if(videoPeer===pc)videoPeer=null;
   screenVideo.srcObject=null;screenVideo.style.display='none';
-  status.textContent='Нет связи с экраном ТВ · повторное подключение…';
-  if(screenActive)setTimeout(()=>{if(!videoPeer&&!videoStarting)startVideoStream();},1800);
+  screenToggle.textContent='Видео недоступно · повторное подключение…';
+  scheduleVideoReconnect(1800);
  }finally{videoStarting=false;}
 }
 function stopVideoStream(){
+ if(reconnectTimer!==null){clearTimeout(reconnectTimer);reconnectTimer=null;}
  const pc=videoPeer;videoPeer=null;
  if(pc){try{pc.close();}catch(e){}}
  try{screenVideo.pause();screenVideo.srcObject=null;}catch(e){}
