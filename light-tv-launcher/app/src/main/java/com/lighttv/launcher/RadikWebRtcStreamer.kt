@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicReference
  * WebRTC's default encoder factory prefers hardware codecs; software fallback is disabled.
  */
 class RadikWebRtcStreamer(private val context: Context) {
-    private val egl = EglBase.create()
+    private var egl: EglBase? = null
     private var factory: PeerConnectionFactory? = null
     @Volatile private var projectionGranted = false
     private var capturer: ScreenCapturerAndroid? = null
@@ -50,8 +50,10 @@ class RadikWebRtcStreamer(private val context: Context) {
             PeerConnectionFactory.InitializationOptions.builder(context.applicationContext)
                 .createInitializationOptions()
         )
-        val encoderFactory = DefaultVideoEncoderFactory(egl.eglBaseContext, false, false)
-        val decoderFactory = DefaultVideoDecoderFactory(egl.eglBaseContext)
+        val rootEgl = EglBase.create()
+        egl = rootEgl
+        val encoderFactory = DefaultVideoEncoderFactory(rootEgl.eglBaseContext, false, false)
+        val decoderFactory = DefaultVideoDecoderFactory(rootEgl.eglBaseContext)
         factory = PeerConnectionFactory.builder()
             .setVideoEncoderFactory(encoderFactory)
             .setVideoDecoderFactory(decoderFactory)
@@ -62,7 +64,7 @@ class RadikWebRtcStreamer(private val context: Context) {
             projectionGranted = false
             lastError = "Система остановила захват экрана"
         }
-        textureHelper = SurfaceTextureHelper.create("RadikWebRtcCapture", egl.eglBaseContext)
+        textureHelper = SurfaceTextureHelper.create("RadikWebRtcCapture", rootEgl.eglBaseContext)
         source = factory!!.createVideoSource(true)
         source!!.adaptOutputFormat(1280, 720, 20)
         capturer!!.initialize(textureHelper, context, source!!.capturerObserver)
@@ -196,7 +198,8 @@ class RadikWebRtcStreamer(private val context: Context) {
         try { track?.dispose() } catch (_: Exception) {}
         try { textureHelper?.dispose() } catch (_: Exception) {}
         try { factory?.dispose() } catch (_: Exception) {}
-        try { egl.release() } catch (_: Exception) {}
+        try { egl?.release() } catch (_: Exception) {}
+        egl = null
         capturer = null; source = null; track = null; textureHelper = null
         factory = null; initialized = false; projectionGranted = false; permissionData = null
     }
