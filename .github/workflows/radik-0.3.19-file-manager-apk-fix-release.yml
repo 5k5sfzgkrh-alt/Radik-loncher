@@ -2,17 +2,17 @@ name: Radik 0.3.19 File Manager APK Fix signed release
 
 on:
   push:
-    branches: [radik-0.3.19-terminal-webrtc-only]
+    branches: [radik-0.3.19-file-manager-apk-fix]
     paths:
       - "light-tv-launcher/**"
-      - ".github/workflows/radik-0.3.19-terminal-webrtc-only-release.yml"
+      - ".github/workflows/radik-0.3.19-file-manager-apk-fix-release.yml"
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: radik-0.3.19-terminal-webrtc-only-release
+  group: radik-0.3.19-file-manager-apk-fix-release
   cancel-in-progress: false
 
 jobs:
@@ -95,7 +95,7 @@ jobs:
           body: |
             Radik 0.3.19 signed update.
             Package: com.radik.launcher.tv. Version code: 26.
-            Built from dedicated radik-0.3.19-terminal-webrtc-only branch. Existing Radik signing certificate preserved.
+            Built from dedicated radik-0.3.19-file-manager-apk-fix branch. Existing Radik signing certificate preserved.
             Fixes APK handoff from the file manager on Android 14 by copying selected files into Radik-owned cache before opening the Android installer. The original file is never modified. The installer remains responsible for APK validation and signature enforcement. Also preserves the Terminal tab and the single persistent WebRTC screen stream.
             The terminal does not open a network ADB listener and does not change ZRAM or system partitions.
             Install as an update over the current Radik. Do not uninstall or clear app data.
