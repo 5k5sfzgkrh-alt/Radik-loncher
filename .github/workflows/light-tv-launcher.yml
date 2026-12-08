@@ -81,11 +81,11 @@ jobs:
           cp light-tv-launcher/app/build/outputs/apk/release/app-release.apk dist/Radik-0.2.1.apk
           cp /tmp/radik-badging.txt dist/RADIK-APK-METADATA.txt
           cp /tmp/radik-certificate.txt dist/RADIK-SIGNING-CERTIFICATE.txt
-          sha256sum dist/Radik-0.2.0.apk > dist/SHA256SUMS.txt
+          sha256sum dist/Radik-0.2.1.apk > dist/SHA256SUMS.txt
           cat > dist/INSTALL.txt <<'EOF'
-          Radik 0.2.0
+          Radik 0.2.1
           Package: com.radik.launcher.tv
-          Version code: 2
+          Version code: 3
           Minimum Android: API 26. Target SDK: API 34.
           Keep the existing AirPlay receiver installed. The receiver is not included in this APK.
           Test on the target TV before setting this app as the default HOME launcher.
