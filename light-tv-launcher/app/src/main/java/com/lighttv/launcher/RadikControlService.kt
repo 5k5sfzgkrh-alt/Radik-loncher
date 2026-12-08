@@ -2561,8 +2561,6 @@ window.addEventListener('pageshow',checkConnection);
 window.addEventListener('pagehide',()=>{
  screenActive=false;
  stopVideoStream();
- if(screenTimer!==null)clearTimeout(screenTimer);
- screenTimer=null;
  if(healthTimer!==null)clearInterval(healthTimer);
  healthTimer=null;
  stopStatePolling();
