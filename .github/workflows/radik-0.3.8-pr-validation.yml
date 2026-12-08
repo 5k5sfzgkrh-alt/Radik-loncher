@@ -5,7 +5,7 @@ on:
     branches: [radik-0.3.7]
     paths:
       - "light-tv-launcher/**"
-      - ".github/workflows/radik-0.3.8-pr-validation.yml"
+      - ".github/workflows/radik-0.3.9-pr-validation.yml"
 
 permissions:
   contents: read
@@ -52,7 +52,7 @@ jobs:
           APK="light-tv-launcher/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee RADIK-APK-METADATA.txt
-          grep -q "package: name='com.radik.launcher.tv.assisdev' versionCode='15' versionName='Radik 0.3.9'" RADIK-APK-METADATA.txt
+          grep -q "package: name='com.radik.launcher.tv.assisdev' versionCode='16' versionName='Radik 0.3.9'" RADIK-APK-METADATA.txt
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           sha256sum "$APK" | tee RADIK-APK-SHA256.txt
           mkdir -p dist
