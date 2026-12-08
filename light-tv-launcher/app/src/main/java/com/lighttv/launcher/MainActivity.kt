@@ -1105,6 +1105,16 @@ class MainActivity : Activity() {
         styleFocusable(refresh, surface)
         parent.addView(refresh, LinearLayout.LayoutParams(-1, 48).apply { setMargins(0, 0, 0, 12) })
         addSettingsSection(parent, "ANDROID", "Полные настройки Android")
+        val terminal = Button(this).apply {
+            text = "⌨  ОТКРЫТЬ ADB SHELL / ТЕРМИНАЛ"
+            isAllCaps = false
+            textSize = 15f
+            setTextColor(white)
+            background = flat(tileTeal)
+            setOnClickListener { startActivity(Intent(this@MainActivity, TerminalActivity::class.java)) }
+        }
+        styleFocusable(terminal, tileTeal)
+        parent.addView(terminal, LinearLayout.LayoutParams(-1, 58).apply { setMargins(0, 4, 0, 10) })
         addSystemSetting(parent, "Все настройки Android", Settings.ACTION_SETTINGS)
         addSystemSetting(parent, "Сеть и Wi-Fi", Settings.ACTION_WIFI_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS)
         addSystemSetting(parent, "Bluetooth", Settings.ACTION_BLUETOOTH_SETTINGS, Settings.ACTION_SETTINGS)
