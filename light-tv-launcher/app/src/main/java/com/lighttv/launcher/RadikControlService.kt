@@ -1277,7 +1277,8 @@ const zoomReset=document.getElementById('zoom-reset');
 const screenFull=document.getElementById('screen-full');
 const screenCollapse=document.getElementById('screen-collapse');
 const screenSnapshot=document.getElementById('screen-snapshot');
-let screenTimer=null,screenBusy=false,screenActive=false,tvSleeping=false,powerBusy=false;
+let screenTimer=null,screenBusy=false,screenActive=false,tvSleeping=false,powerBusy=false,textSending=false;
+const SCREEN_REFRESH_INTERVAL_MS=160;
 let zoom=1,panX=0,panY=0;
 let commandSequence=Math.max(Date.now()*1000,Number(localStorage.getItem('radiq-command-sequence')||0)+1);
 function nextSequence(){
@@ -1614,28 +1615,32 @@ screenCollapse.addEventListener('pointerdown',event=>event.stopPropagation());
 screenCollapse.addEventListener('click',event=>{event.stopPropagation();collapseScreen();});
 async function sendRemoteText(){
  const field=document.getElementById('remote-text');
+ const button=document.getElementById('remote-text-send');
  const value=field.value;
- if(!value.length)return;
+ if(textSending||!value.length)return;
  if(value.length>512){status.textContent='Максимум 512 символов';return;}
- const delivered=await send('TEXT:'+value);
- if(delivered){field.value='';status.textContent='Текст отправлен в активное поле телевизора';}
- else{status.textContent='Текст не принят. Проверь, что на телевизоре выделено поле ввода.';}
+ textSending=true;button.disabled=true;
+ try{
+  const delivered=await send('TEXT:'+value);
+  if(delivered){if(field.value===value)field.value='';status.textContent='Текст отправлен в активное поле телевизора';}
+  else{status.textContent='Текст не принят. Проверь, что на телевизоре выделено поле ввода.';}
+ }finally{textSending=false;button.disabled=false;}
 }
 document.getElementById('remote-text-send').addEventListener('click',sendRemoteText);
 document.getElementById('remote-text').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();sendRemoteText();}});
 function requestScreen(){
- if(!screenActive||screenBusy)return;
+ if(!screenActive||screenBusy||document.visibilityState==='hidden')return;
  screenBusy=true;
  // Load the screenshot directly into the visible image: the previous Image() probe
  // downloaded every frame twice and increased both latency and Wi-Fi traffic.
  screen.onload=()=>{
   screenBusy=false;
   updateScreenPointer();
-  if(screenActive)screenTimer=setTimeout(requestScreen,100);
+  if(screenActive&&document.visibilityState==='visible')screenTimer=setTimeout(requestScreen,SCREEN_REFRESH_INTERVAL_MS);
  };
  screen.onerror=()=>{
   screenBusy=false;
-  if(screenActive)screenTimer=setTimeout(requestScreen,400);
+  if(screenActive&&document.visibilityState==='visible')screenTimer=setTimeout(requestScreen,400);
  };
  screen.src='/screen?k='+encodeURIComponent(token)+'&t='+Date.now();
 }
@@ -1653,6 +1658,12 @@ function startScreen(){
  requestScreen();
 }
 screenToggle.addEventListener('click',()=>{if(screenTimer===null)startScreen();else stopScreen();});
+document.addEventListener('visibilitychange',()=>{
+ if(document.visibilityState==='hidden'){
+  if(screenTimer!==null){clearTimeout(screenTimer);screenTimer=null;}
+  screenBusy=false;
+ }else if(screenActive)requestScreen();
+});
 function sourcePoint(clientX,clientY){
  const rect=screenFrame.getBoundingClientRect();
  const fw=screenFrame.clientWidth,fh=screenFrame.clientHeight;
