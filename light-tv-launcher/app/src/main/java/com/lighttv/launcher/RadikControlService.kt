@@ -2303,7 +2303,7 @@ async function startVideoStream(){
   if(screenTimer!==null){clearTimeout(screenTimer);screenTimer=null;}
   screenBusy=false;
   screenToggle.textContent='LIVE · видео';
-  status.textContent='● Прямая видеотрансляция · H.264';
+  status.textContent='● Прямая видеотрансляция · WebRTC';
  }catch(error){
   if(pc){try{pc.close();}catch(e){}}
   if(videoPeer===pc)videoPeer=null;
