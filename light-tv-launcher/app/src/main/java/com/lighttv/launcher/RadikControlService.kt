@@ -330,10 +330,15 @@ class RadikControlService : Service() {
                 return
             }
             if (method == "GET" && path == "/terminal/state") {
+                val outputRevision = RadikTerminalBridge.outputRevision
+                val requestedRevision = query["outRev"]?.toLongOrNull() ?: -1L
                 val result = JSONObject()
                     .put("active", RadikTerminalBridge.active)
                     .put("input", RadikTerminalBridge.inputText)
-                    .put("output", RadikTerminalBridge.outputText.takeLast(24000))
+                    .put("outputRevision", outputRevision)
+                if (requestedRevision != outputRevision) {
+                    result.put("output", RadikTerminalBridge.outputText.takeLast(24000))
+                }
                 respond(client, 200, "application/json; charset=utf-8", result.toString())
                 return
             }
@@ -2250,7 +2255,7 @@ screenCollapse.addEventListener('click',event=>{event.stopPropagation();collapse
 const terminalInput=document.getElementById('remote-text');
 const terminalOutput=document.getElementById('terminal-output');
 const terminalBridgeStatus=document.getElementById('terminal-bridge-status');
-let terminalInputTimer=null,terminalPollTimer=null,terminalPollBusy=false,lastTerminalOutput='';
+let terminalInputTimer=null,terminalPollTimer=null,terminalPollBusy=false,lastTerminalOutput='',lastTerminalOutputRevision=-1;
 async function postTerminalInput(submit){
  try{
   const response=await fetch('/terminal/input?k='+encodeURIComponent(token),{
@@ -2280,11 +2285,12 @@ async function pollTerminalBridge(){
  if(terminalPollBusy||document.visibilityState==='hidden')return;
  terminalPollBusy=true;
  try{
-  const response=await fetch('/terminal/state?k='+encodeURIComponent(token)+'&t='+Date.now(),{cache:'no-store'});
+  const response=await fetch('/terminal/state?k='+encodeURIComponent(token)+'&outRev='+lastTerminalOutputRevision+'&t='+Date.now(),{cache:'no-store'});
   if(!response.ok)throw new Error('terminal');
   const data=await response.json();
-  if(data.output!==lastTerminalOutput){
-   lastTerminalOutput=data.output||'';
+  if(typeof data.output==='string'){
+   lastTerminalOutput=data.output;
+   lastTerminalOutputRevision=Number(data.outputRevision||0);
    terminalOutput.textContent=lastTerminalOutput||'Терминал подключён. Выполни команду на ТВ или введи её здесь.';
    terminalOutput.scrollTop=terminalOutput.scrollHeight;
   }
