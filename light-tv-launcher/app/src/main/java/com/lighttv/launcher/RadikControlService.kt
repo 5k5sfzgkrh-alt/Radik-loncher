@@ -2266,8 +2266,14 @@ async function startVideoStream(){
    if(stream){screenVideo.srcObject=stream;screenVideo.style.display='block';screen.style.display='none';screenVideo.onloadedmetadata=updateScreenPointer;screenVideo.play().catch(()=>{});updateScreenPointer();}
   };
   pc.onconnectionstatechange=()=>{
-   if(pc.connectionState==='failed'||pc.connectionState==='disconnected'){
-    if(screenActive){status.textContent='Видеосвязь прервана · переподключение…';}
+   if(pc.connectionState==='failed'){
+    if(screenActive){
+     status.textContent='Видеосвязь прервана · переподключение…';
+     stopVideoStream();
+     setTimeout(()=>{if(screenActive)startVideoStream();},1200);
+    }
+   }else if(pc.connectionState==='disconnected'&&screenActive){
+    status.textContent='Восстанавливаю видеосвязь…';
    }
   };
   const offer=await pc.createOffer();
