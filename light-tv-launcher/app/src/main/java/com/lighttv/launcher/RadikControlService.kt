@@ -328,11 +328,7 @@ class RadikControlService : Service() {
                 return
             }
             if (method == "GET" && path == "/file") {
-                val filePath = query["path"] ?: ""
-                val file = readRootFile(filePath)
-                if (file != null) respondDownload(client, file.first, file.second)
-                else respond(client, 400, "application/json; charset=utf-8",
-                    JSONObject().put("ok", false).put("message", "Файл недоступен или превышает лимит 5 МБ").toString())
+                respondRootDownload(client, query["path"] ?: "")
                 return
             }
             if (method == "GET" && path == "/files") {
@@ -1305,6 +1301,54 @@ class RadikControlService : Service() {
      * paths are absolute, bounded, and reject traversal/control characters before quoting.
      * Names are base64-encoded by the shell so spaces and Unicode survive the wire format.
      */
+
+    /**
+     * Stream downloads directly from the root process to Safari. Only a small fixed
+     * buffer is held in memory, so large files do not create multi-megabyte byte arrays.
+     */
+    private fun respondRootDownload(socket: Socket, rawPath: String) {
+        if (rawPath.length !in 2..512 || !rawPath.startsWith("/") ||
+            rawPath.any { it == '\u0000' || it == '\n' || it == '\r' || it == '\t' } ||
+            rawPath.split("/").any { it == ".." }) {
+            respond(socket, 400, "application/json; charset=utf-8", JSONObject().put("ok", false).put("message", "Недопустимый путь").toString())
+            return
+        }
+        val safePath = rawPath.replace("'", "'\\''")
+        val size = runRootOutput("p='$safePath'; [ -f \"\$p\" ] || exit 3; stat -c '%s' \"\$p\" 2>/dev/null")?.trim()?.toLongOrNull()
+        if (size == null || size < 0L || size > 536_870_912L) {
+            respond(socket, 400, "application/json; charset=utf-8",
+                JSONObject().put("ok", false).put("message", "Файл недоступен или превышает лимит 512 МБ").toString())
+            return
+        }
+        val filename = rawPath.substringAfterLast('/').ifBlank { "download.bin" }
+        val safeName = URLEncoder.encode(filename, "UTF-8").replace("+", "%20")
+        val header = "HTTP/1.1 200 OK\\r\\nContent-Type: application/octet-stream\\r\\n" +
+            "Content-Length: $size\\r\\nContent-Disposition: attachment; filename*=UTF-8''$safeName\\r\\n" +
+            "Connection: close\\r\\nCache-Control: no-store\\r\\n\\r\\n"
+        var process: Process? = null
+        try {
+            process = ProcessBuilder("su", "0", "sh", "-c", "cat '$safePath'")
+                .redirectError(ProcessBuilder.Redirect.to(java.io.File("/dev/null"))).start()
+            val output = socket.getOutputStream()
+            output.write(header.toByteArray(Charsets.UTF_8))
+            val buffer = ByteArray(16 * 1024)
+            var sent = 0L
+            process.inputStream.use { input ->
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    output.write(buffer, 0, count)
+                    sent += count
+                }
+            }
+            output.flush()
+            if (!process.waitFor(10, TimeUnit.MINUTES) || process.exitValue() != 0 || sent != size) {
+                process.destroyForcibly()
+            }
+        } catch (_: Exception) {
+            try { process?.destroyForcibly() } catch (_: Exception) { }
+        }
+    }
 
     private fun readRootFile(rawPath: String): Pair<String, ByteArray>? {
         if (rawPath.length !in 2..512 || !rawPath.startsWith("/") ||
