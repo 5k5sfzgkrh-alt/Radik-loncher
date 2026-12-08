@@ -2,8 +2,6 @@ package com.lighttv.launcher
 
 import android.content.Context
 import android.content.Intent
-import android.os.Handler
-import android.os.Looper
 import livekit.org.webrtc.*
 import org.json.JSONObject
 import java.util.concurrent.CountDownLatch
@@ -33,11 +31,20 @@ class RadikWebRtcStreamer(private val context: Context) {
         return try {
             stopPeerLocked()
             stopCaptureLocked()
-            if (initialized && !projectionGranted) dispose()
-            // Do not call getMediaProjection() here: the capturer consumes
-            // the one-time Android consent token itself on Android 14.
-            permissionData = data
-            if (!initialized) initializeLocked()
+            if (initialized && !projectionGranted) {
+                try { capturer?.dispose() } catch (_: Exception) {}
+                capturer = RadikScreenCapturer(context, data) {
+                    captureStarted = false
+                    projectionGranted = false
+                    lastError = "Система остановила захват экрана"
+                }
+                capturer!!.initialize(textureHelper!!, context, source!!.capturerObserver)
+            } else if (!initialized) {
+                // Do not call getMediaProjection() here: the capturer consumes
+                // the one-time Android consent token itself on Android 14.
+                permissionData = data
+                initializeLocked()
+            }
             projectionGranted = true
             lastError = ""
             true
@@ -69,7 +76,7 @@ class RadikWebRtcStreamer(private val context: Context) {
         source = factory!!.createVideoSource(true)
         source!!.adaptOutputFormat(1280, 720, 20)
         capturer!!.initialize(textureHelper!!, context, source!!.capturerObserver)
-        track = factory!!.createVideoTrack("radik-screen-track", source)
+        track = factory!!.createVideoTrack("radik-screen-track", source!!)
         initialized = true
     }
 
@@ -116,7 +123,7 @@ class RadikWebRtcStreamer(private val context: Context) {
             val pc = factory!!.createPeerConnection(configuration, observer)
                 ?: return error("Не удалось создать WebRTC-соединение")
             peer = pc
-            val sender = pc.addTrack(track, listOf("radik-screen-stream"))
+            val sender = pc.addTrack(track!!, listOf("radik-screen-stream"))
                 ?: return error("Не удалось добавить видеодорожку")
             val senderParameters = sender.parameters
             senderParameters.encodings.forEach { encoding ->
