@@ -1,0 +1,105 @@
+name: Radik 0.3.20 Remote Gestures and Persistent Live signed release
+
+on:
+  push:
+    branches: [radik-0.3.20-remote-gestures-live]
+    paths:
+      - "light-tv-launcher/**"
+      - ".github/workflows/radik-0.3.20-remote-gestures-live-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: radik-0.3.20-remote-gestures-live-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      KEYSTORE_FILE: /tmp/radik-release.jks
+      KEYSTORE_PASSWORD: ${{ secrets.RADIK_KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.RADIK_KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.RADIK_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools"
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Validate release signing configuration
+        env:
+          RADIK_KEYSTORE_BASE64: ${{ secrets.RADIK_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          test -n "$RADIK_KEYSTORE_BASE64"
+          test -n "$KEYSTORE_PASSWORD"
+          test -n "$KEY_ALIAS"
+          test -n "$KEY_PASSWORD"
+          printf '%s' "$RADIK_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+          test -s "$KEYSTORE_FILE"
+      - name: Run unit tests, lint and build signed release
+        working-directory: light-tv-launcher
+        run: gradle --no-daemon :assistant-core:test :app:lintRelease :app:assembleRelease
+      - name: Verify package, version and signing certificate
+        run: |
+          set -euo pipefail
+          APK="light-tv-launcher/app/build/outputs/apk/release/app-release.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee /tmp/radik-badging.txt
+          grep -q "package: name='com.radik.launcher.tv' versionCode='27' versionName='Radik 0.3.20'" /tmp/radik-badging.txt
+          grep -q "sdkVersion:'26'" /tmp/radik-badging.txt
+          grep -q "targetSdkVersion:'34'" /tmp/radik-badging.txt
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | tee /tmp/radik-certificate.txt
+          EXPECTED_CERT="746cf32afe5d4bb4bb2a77f701d6ef0ef70ed4cc011275ec4728765448fb285b"
+          ACTUAL_CERT="$(awk -F": " '/certificate SHA-256 digest:/ {print tolower($2)}' /tmp/radik-certificate.txt)"
+          test "$ACTUAL_CERT" = "$EXPECTED_CERT"
+          mkdir -p dist
+          cp "$APK" dist/Radik-0.3.20.apk
+          cp /tmp/radik-badging.txt dist/RADIK-APK-METADATA.txt
+          cp /tmp/radik-certificate.txt dist/RADIK-SIGNING-CERTIFICATE.txt
+          sha256sum dist/Radik-0.3.20.apk > dist/SHA256SUMS.txt
+          cat > dist/INSTALL.txt <<'EOF'
+          Radik 0.3.20
+          Package: com.radik.launcher.tv
+          Version code: 27
+          Minimum Android: API 26. Target SDK: API 34.
+          Signed with the existing Radik release key.
+          Adds two-finger pinch zoom (up to 4x) and pan gestures in the Safari TV screen view. Reconnects the WebRTC stream after temporary disconnections and Safari page restoration. The TV-side MediaProjection permission remains controlled by Android and may be requested again after reboot or service termination.
+          Preserves APK file-manager fix and TV terminal.
+          Keep the previous APK until the update and all TV functions are verified.
+          EOF
+      - name: Upload signed APK and verification data
+        uses: actions/upload-artifact@v4
+        with:
+          name: Radik-0.3.20-signed-release
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: radik-0.3.20
+          name: Radik 0.3.20
+          body: |
+            Radik 0.3.20 signed update.
+            Package: com.radik.launcher.tv. Version code: 27.
+            Built from dedicated radik-0.3.20-remote-gestures-live branch. Existing Radik signing certificate preserved.
+            Adds pinch-to-zoom and pan in the Safari TV screen view, plus automatic WebRTC reconnect after temporary disconnects and Safari page restoration. Android 14 MediaProjection consent cannot be silently persisted across reboot or service termination; Android may request it again.
+            Preserves the APK file-manager fix and Terminal.
+            Install as an update over the current Radik. Do not uninstall or clear app data.
+          files: dist/*
+          fail_on_unmatched_files: true
+          prerelease: false
+          make_latest: false
