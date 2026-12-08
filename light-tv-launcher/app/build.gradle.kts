@@ -16,8 +16,8 @@ android {
         applicationId = "com.radik.launcher.tv"
         minSdk = 26
         targetSdk = 34
-        versionCode = 23
-        versionName = "Radik 0.3.16"
+        versionCode = 24
+        versionName = "Radik 0.3.17"
     }
 
     signingConfigs {
