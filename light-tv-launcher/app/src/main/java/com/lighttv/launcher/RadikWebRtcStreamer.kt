@@ -33,7 +33,8 @@ class RadikWebRtcStreamer(private val context: Context) {
         return try {
             stopPeerLocked()
             stopCaptureLocked()
-            // Do not call getMediaProjection() here: ScreenCapturerAndroid consumes
+            if (initialized && !projectionGranted) dispose()
+            // Do not call getMediaProjection() here: the capturer consumes
             // the one-time Android consent token itself on Android 14.
             permissionData = data
             if (!initialized) initializeLocked()
@@ -164,7 +165,7 @@ class RadikWebRtcStreamer(private val context: Context) {
             }
             val local = pc.localDescription ?: answer
             JSONObject().put("ok", true).put("type", local.type.canonicalForm()).put("sdp", local.description)
-                .put("codec", "H.264").put("width", 1280).put("height", 720).put("fps", 20)
+                .put("codecPreference", "H.264").put("width", 1280).put("height", 720).put("fps", 20)
         } catch (e: Exception) {
             error("WebRTC: " + (e.message ?: e.javaClass.simpleName))
         }
