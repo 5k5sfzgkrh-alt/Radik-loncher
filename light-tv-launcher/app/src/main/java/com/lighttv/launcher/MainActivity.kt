@@ -79,6 +79,9 @@ class MainActivity : Activity() {
     private val uiHandler = Handler(Looper.getMainLooper())
     private val startupStartedAt = SystemClock.elapsedRealtime()
     private var weatherBusy = false
+    private var weatherRefreshPending = false
+    private var activityResumed = false
+    private val WEATHER_REFRESH_INTERVAL_MS = 30L * 60L * 1000L
     private val clockTick = object : Runnable {
         override fun run() {
             updateClock()
@@ -87,8 +90,7 @@ class MainActivity : Activity() {
     }
     private val weatherTick = object : Runnable {
         override fun run() {
-            if (!isFinishing && !isDestroyed) loadWeather()
-            uiHandler.postDelayed(this, 30L * 60L * 1000L)
+            if (activityResumed && !isFinishing && !isDestroyed) loadWeather()
         }
     }
     private val initialWeatherLoad = Runnable {
@@ -150,14 +152,14 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        activityResumed = true
         // Do not rebuild the complete view hierarchy on every resume. The screen is
         // already created in onCreate; rebuilding here caused duplicate startup work.
         updateClock()
         uiHandler.post { tabButtons.firstOrNull { it.tag == currentTab }?.requestFocus() }
         uiHandler.removeCallbacks(clockTick)
         uiHandler.postDelayed(clockTick, 60_000L)
-        uiHandler.removeCallbacks(weatherTick)
-        uiHandler.postDelayed(weatherTick, 30L * 60L * 1000L)
+        scheduleWeatherRefresh()
         uiHandler.removeCallbacks(initialWeatherLoad)
         uiHandler.postDelayed(initialWeatherLoad, 1_500L)
         if (!prefs.getBoolean("airplay_boot_autostart_configured", false)) {
@@ -234,6 +236,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        activityResumed = false
         uiHandler.removeCallbacks(clockTick)
         uiHandler.removeCallbacks(weatherTick)
         uiHandler.removeCallbacks(initialWeatherLoad)
@@ -850,14 +853,16 @@ class MainActivity : Activity() {
 
     private fun loadWeather(force: Boolean = false) {
         val city = prefs.getString("weather_city", "Краснодар").orEmpty().trim().ifBlank { "Краснодар" }
-        if (weatherBusy) { updateWeatherTile(); return }
+        if (weatherBusy) { if (force) weatherRefreshPending = true; updateWeatherTile(); return }
         val last = prefs.getLong("weather_updated", 0L)
         val cachedCity = prefs.getString("weather_city_resolved", "")
-        if (!force && cachedCity == city && System.currentTimeMillis() - last < 30L * 60L * 1000L) {
+        if (!force && cachedCity == city && System.currentTimeMillis() - last < WEATHER_REFRESH_INTERVAL_MS) {
             updateWeatherTile()
+            scheduleWeatherRefresh()
             return
         }
         weatherBusy = true
+        prefs.edit().putLong("weather_last_attempt", System.currentTimeMillis()).apply()
         Thread {
             var message = "Нет данных"
             try {
@@ -920,8 +925,25 @@ class MainActivity : Activity() {
                         .apply()
                 }
                 updateWeatherTile()
+                if (weatherRefreshPending) {
+                    weatherRefreshPending = false
+                    loadWeather(force = true)
+                } else {
+                    scheduleWeatherRefresh()
+                }
             }
         }.start()
+    }
+
+    private fun scheduleWeatherRefresh() {
+        uiHandler.removeCallbacks(weatherTick)
+        if (!activityResumed || isFinishing || isDestroyed) return
+        val lastSuccess = prefs.getLong("weather_updated", 0L)
+        val lastAttempt = prefs.getLong("weather_last_attempt", 0L)
+        val anchor = maxOf(lastSuccess, lastAttempt)
+        val nextAt = if (anchor > 0L) anchor + WEATHER_REFRESH_INTERVAL_MS else System.currentTimeMillis() + WEATHER_REFRESH_INTERVAL_MS
+        val delay = (nextAt - System.currentTimeMillis()).coerceAtLeast(1_000L)
+        uiHandler.postDelayed(weatherTick, delay)
     }
 
     // Resolve the user-selected city instead of silently using fixed Krasnodar coordinates.
