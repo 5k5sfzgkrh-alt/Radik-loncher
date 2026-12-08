@@ -1890,7 +1890,7 @@ const zoomReset=document.getElementById('zoom-reset');
 const screenFull=document.getElementById('screen-full');
 const screenCollapse=document.getElementById('screen-collapse');
 let screenActive=false,tvSleeping=false,powerBusy=false;
-let videoPeer=null,videoStarting=false,videoRetries=0;
+let videoPeer=null,videoStarting=false,videoRetries=0,reconnectTimer=null;
 let zoom=1,panX=0,panY=0;
 let commandSequence=Math.max(Date.now()*1000,Number(localStorage.getItem('radiq-command-sequence')||0)+1);
 function nextSequence(){
@@ -2054,84 +2054,71 @@ async function sendScreenDoubleClick(){
  await sendPointer('click',pointerX,pointerY);
  await sendPointer('click',pointerX,pointerY);
 }
+let pinchStartDistance=0,pinchStartZoom=1,pinchStartCenter={x:0,y:0},pinchStartPan={x:0,y:0},panGesture=false;
+function pointerDistance(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
+function pointerCenter(a,b){return {x:(a.x+b.x)/2,y:(a.y+b.y)/2};}
+function beginPinch(){
+ const pts=Array.from(screenPointers.values()).slice(0,2);if(pts.length<2)return;
+ if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
+ if(dragging)sendPointer('up',pointerX,pointerY);
+ cancelPendingSingleClick();touchStart=null;dragging=false;doubleTapCandidate=false;screenScrolling=true;
+ pinchStartDistance=Math.max(1,pointerDistance(pts[0],pts[1]));
+ pinchStartZoom=zoom;pinchStartCenter=pointerCenter(pts[0],pts[1]);pinchStartPan={x:panX,y:panY};
+}
 screenFrame.addEventListener('pointerdown',event=>{
  if(controlMode!=='mouse'||!screenActive||event.target===screenCollapse)return;
- event.preventDefault();
- screenFrame.setPointerCapture(event.pointerId);
+ event.preventDefault();try{screenFrame.setPointerCapture(event.pointerId);}catch(e){}
  screenPointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
- if(screenPointers.size>=2){
-  if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
-  if(dragging)sendPointer('up',pointerX,pointerY);
-  touchStart=null;dragging=false;screenScrolling=true;screenScrollAxis=null;
-  const average=averageScreenPosition();
-  lastScreenScrollX=average.x;lastScreenScrollY=average.y;lastScreenScrollAt=0;
-  doubleTapCandidate=false;
-  return;
- }
+ if(screenPointers.size>=2){beginPinch();return;}
+ if(zoom>1.001){panGesture=true;touchStart={x:event.clientX,y:event.clientY,lastX:event.clientX,lastY:event.clientY,moved:false};return;}
+ panGesture=false;
  const canDoubleTap=pendingClickTimer!==null&&Date.now()-pendingClickAt<=280&&Math.hypot(event.clientX-pendingClickX,event.clientY-pendingClickY)<=44;
- doubleTapCandidate=canDoubleTap;
- if(canDoubleTap)cancelPendingSingleClick();
+ doubleTapCandidate=canDoubleTap;if(canDoubleTap)cancelPendingSingleClick();
  moveScreenPointer(event.clientX,event.clientY);
- touchStart={x:event.clientX,y:event.clientY,lastX:event.clientX,lastY:event.clientY,moved:false};
- dragging=false;
- holdTimer=setTimeout(()=>{
-  if(touchStart&&!touchStart.moved){
-   if(doubleTapCandidate){doubleTapCandidate=false;sendPointer('click',pointerX,pointerY);}
-   dragging=true;sendPointer('down',pointerX,pointerY);
-  }
- },420);
+ touchStart={x:event.clientX,y:event.clientY,lastX:event.clientX,lastY:event.clientY,moved:false};dragging=false;
+ holdTimer=setTimeout(()=>{if(touchStart&&!touchStart.moved&&!panGesture){if(doubleTapCandidate){doubleTapCandidate=false;sendPointer('click',pointerX,pointerY);}dragging=true;sendPointer('down',pointerX,pointerY);}},420);
 });
 screenFrame.addEventListener('pointermove',event=>{
  if(!screenPointers.has(event.pointerId)||controlMode!=='mouse')return;
  screenPointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
- if(screenScrolling&&screenPointers.size>=2){
-  const average=averageScreenPosition(),dx=average.x-lastScreenScrollX,dy=average.y-lastScreenScrollY;
-  if(screenScrollAxis===null&&Math.max(Math.abs(dx),Math.abs(dy))>12)screenScrollAxis=Math.abs(dx)>Math.abs(dy)?'horizontal':'vertical';
-  if(Date.now()-lastScreenScrollAt>=85){
-   if(screenScrollAxis==='vertical'&&Math.abs(dy)>=18){
-    sendPointer(dy<0?'scrollDown':'scrollUp',pointerX,pointerY);lastScreenScrollY=average.y;lastScreenScrollAt=Date.now();
-   }else if(screenScrollAxis==='horizontal'&&Math.abs(dx)>=18){
-    sendPointer(dx<0?'scrollLeft':'scrollRight',pointerX,pointerY);lastScreenScrollX=average.x;lastScreenScrollAt=Date.now();
-   }
-  }
-  return;
+ if(screenPointers.size>=2&&screenScrolling){
+  const pts=Array.from(screenPointers.values()).slice(0,2),center=pointerCenter(pts[0],pts[1]);
+  const distance=Math.max(1,pointerDistance(pts[0],pts[1]));
+  zoom=Math.max(1,Math.min(4,pinchStartZoom*distance/pinchStartDistance));
+  panX=pinchStartPan.x+(center.x-pinchStartCenter.x);panY=pinchStartPan.y+(center.y-pinchStartCenter.y);applyZoom();return;
  }
  if(!touchStart)return;
  const dx=event.clientX-touchStart.lastX,dy=event.clientY-touchStart.lastY;
  if(Math.abs(event.clientX-touchStart.x)+Math.abs(event.clientY-touchStart.y)>5){
   touchStart.moved=true;
-  if(doubleTapCandidate){doubleTapCandidate=false;sendPointer('click',pointerX,pointerY);}
-  if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
- }
- if(touchStart.moved){
-  moveScreenPointer(event.clientX,event.clientY);
-  queueScreenPointerMove();
+  if(panGesture){panX+=dx;panY+=dy;applyZoom();}
+  else{
+   if(doubleTapCandidate){doubleTapCandidate=false;sendPointer('click',pointerX,pointerY);}
+   if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
+   moveScreenPointer(event.clientX,event.clientY);queueScreenPointerMove();
+  }
  }
  touchStart.lastX=event.clientX;touchStart.lastY=event.clientY;
 });
 async function finishScreenPointer(event){
  screenPointers.delete(event.pointerId);
- if(screenScrolling){
-  if(screenPointers.size<2){screenScrolling=false;screenScrollAxis=null;screenPointers.clear();}
-  touchStart=null;return;
- }
+ if(screenScrolling){if(screenPointers.size<2){screenScrolling=false;screenScrollAxis=null;panGesture=false;touchStart=null;}return;}
  if(!touchStart)return;
  if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
- await flushScreenPointerMove();
- if(dragging)await sendPointer('up',pointerX,pointerY);
- else if(!touchStart.moved){
-  if(doubleTapCandidate){doubleTapCandidate=false;await sendScreenDoubleClick();}
-  else queueScreenSingleClick();
+ if(panGesture){
+  if(!touchStart.moved){const p=screenPointToDisplay(sourcePoint(event.clientX,event.clientY));if(p)await sendPointer('click',p.x,p.y);}
+ }else{
+  await flushScreenPointerMove();
+  if(dragging)await sendPointer('up',pointerX,pointerY);
+  else if(!touchStart.moved){if(doubleTapCandidate){doubleTapCandidate=false;await sendScreenDoubleClick();}else queueScreenSingleClick();}
  }
- touchStart=null;dragging=false;
+ touchStart=null;dragging=false;panGesture=false;
 }
 screenFrame.addEventListener('pointerup',finishScreenPointer);
 screenFrame.addEventListener('pointercancel',event=>{
- screenPointers.delete(event.pointerId);
- if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
+ screenPointers.delete(event.pointerId);if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
  if(dragging)sendPointer('up',pointerX,pointerY);
- if(doubleTapCandidate){doubleTapCandidate=false;sendPointer('click',pointerX,pointerY);}
- touchStart=null;dragging=false;screenScrolling=false;screenScrollAxis=null;screenPointers.clear();
+ touchStart=null;dragging=false;screenScrolling=false;screenScrollAxis=null;panGesture=false;screenPointers.clear();
 });
 async function sendCinemaGesture(command){
  if(controlMode!=='cinema')return;
@@ -2557,7 +2544,7 @@ async function checkProtocol(){
 checkProtocol();
 healthTimer=setInterval(checkConnection,15000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='hidden')checkConnection();});
-window.addEventListener('pageshow',checkConnection);
+window.addEventListener('pageshow',()=>{checkConnection();if(!screenActive)startScreen();else startVideoStream();});
 window.addEventListener('pagehide',()=>{
  screenActive=false;
  stopVideoStream();
