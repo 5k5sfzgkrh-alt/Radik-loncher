@@ -61,6 +61,7 @@ class RadikControlService : Service() {
     @Volatile private var assistantTtsInitializing = false
     @Volatile private var pendingAssistantSpeech: String? = null
     @Volatile private var serverSocket: ServerSocket? = null
+    @Volatile private var webRtcStreamer: RadikWebRtcStreamer? = null
     @Volatile private var worker: Thread? = null
     @Volatile private var token: String = ""
     private var cpuWakeLock: PowerManager.WakeLock? = null
@@ -168,6 +169,24 @@ class RadikControlService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         registerDisplayPowerReceiver()
         startServerIfNeeded()
+        if (intent?.action == ACTION_START_SCREEN_CAPTURE) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    buildNotification(),
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                )
+            }
+            val resultCode = intent.getIntExtra(EXTRA_PROJECTION_RESULT, 0)
+            val data = intent.getParcelableExtra<Intent>(EXTRA_PROJECTION_DATA)
+            if (resultCode == android.app.Activity.RESULT_OK && data != null) {
+                val streamer = webRtcStreamer ?: RadikWebRtcStreamer(this).also { webRtcStreamer = it }
+                if (!streamer.acceptProjection(resultCode, data)) {
+                    android.util.Log.e("RadikWebRTC", "MediaProjection initialization failed")
+                }
+            }
+        }
         acquireWifiWakeLock()
         if (readWakefulness() == false) {
             remoteSleeping = true
@@ -366,6 +385,20 @@ class RadikControlService : Service() {
                 val png = captureScreen()
                 if (png != null) respondBytes(client, 200, "image/jpeg", png)
                 else respond(client, 503, "text/plain; charset=utf-8", "Снимок экрана недоступен")
+                return
+            }
+            if (method == "POST" && path == "/video/offer") {
+                val payload = readJsonBody(reader, headers, 220_000)
+                val offer = payload?.optString("sdp").orEmpty()
+                val streamer = webRtcStreamer
+                val result = streamer?.createAnswer(offer)
+                    ?: JSONObject().put("ok", false).put("message", "На ТВ ещё не разрешён захват экрана. Открой Radik Control на телевизоре и нажми «Разрешить видеотрансляцию».")
+                respond(client, if (result.optBoolean("ok")) 200 else 409, "application/json; charset=utf-8", result.toString())
+                return
+            }
+            if (method == "POST" && path == "/video/stop") {
+                webRtcStreamer?.stopPeer()
+                respond(client, 200, "application/json; charset=utf-8", """{"ok":true}""")
                 return
             }
             if (method == "POST" && path == "/tap") {
@@ -2507,6 +2540,8 @@ window.addEventListener('pagehide',()=>{
 
     override fun onDestroy() {
         RadikWebFileManager.clearPendingUploads()
+        webRtcStreamer?.dispose()
+        webRtcStreamer = null
         serverReady = false
         serverUrl = ""
         try { serverSocket?.close() } catch (_: Exception) { }
@@ -2537,6 +2572,9 @@ window.addEventListener('pagehide',()=>{
             private set
         private const val CHANNEL_ID = "radik_control_service"
         private const val NOTIFICATION_ID = 2402
+        const val ACTION_START_SCREEN_CAPTURE = "com.lighttv.launcher.START_SCREEN_CAPTURE"
+        const val EXTRA_PROJECTION_RESULT = "projection_result"
+        const val EXTRA_PROJECTION_DATA = "projection_data"
         private const val SERVER_PORT = 8765
         private const val WATCHDOG_INTERVAL_MS = 15_000L
         private val keyEvents = mapOf(
