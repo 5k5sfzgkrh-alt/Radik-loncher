@@ -73,7 +73,7 @@ jobs:
           cat > dist/INSTALL.txt <<'EOF'
           Radik 0.3.17
           Package: com.radik.launcher.tv
-          Version code: 23
+          Version code: 24
           Minimum Android: API 26. Target SDK: API 34.
           Signed with the existing Radik release key; the certificate fingerprint is included.
           Includes the local Android shell terminal from 0.3.16 plus faster Safari file uploads.
