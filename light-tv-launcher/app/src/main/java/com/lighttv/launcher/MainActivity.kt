@@ -924,6 +924,7 @@ class MainActivity : Activity() {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 val currentCity = prefs.getString("weather_city", "Краснодар").orEmpty().trim().ifBlank { "Краснодар" }
                 if (currentCity != city) {
+                    weatherRefreshPending = false
                     prefs.edit().remove("weather_temp")
                         .remove("weather_desc")
                         .remove("weather_source")

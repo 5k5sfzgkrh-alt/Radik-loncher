@@ -33,20 +33,18 @@ public final class RootMouseInjector {
     @SuppressLint("BlockedPrivateApi")
     public static void main(String[] args) {
         try {
-            Class<?> managerClass = Class.forName("android.hardware.input.InputManager");
-            Method getInstance;
             try {
-                getInstance = managerClass.getDeclaredMethod("getInstance");
-                getInstance.setAccessible(true);
-            } catch (NoSuchMethodException missingDeclared) {
-                getInstance = managerClass.getMethod("getInstance");
-            }
-            inputManager = getInstance.invoke(null);
-            try {
-                injectMethod = managerClass.getDeclaredMethod("injectInputEvent", InputEvent.class, int.class);
-                injectMethod.setAccessible(true);
-            } catch (NoSuchMethodException missingDeclared) {
-                injectMethod = managerClass.getMethod("injectInputEvent", InputEvent.class, int.class);
+                Class<?> managerClass = Class.forName("android.hardware.input.InputManager");
+                Method getInstance = findMethod(managerClass, "getInstance");
+                inputManager = getInstance.invoke(null);
+                injectMethod = findMethod(managerClass, "injectInputEvent", InputEvent.class, int.class);
+            } catch (Throwable legacyManagerFailure) {
+                // Android 13/14 moved the implementation behind InputManagerGlobal on
+                // some builds. Try the platform implementation before reporting startup failure.
+                Class<?> managerClass = Class.forName("android.hardware.input.InputManagerGlobal");
+                Method getInstance = findMethod(managerClass, "getInstance");
+                inputManager = getInstance.invoke(null);
+                injectMethod = findMethod(managerClass, "injectInputEvent", InputEvent.class, int.class);
             }
             // setDisplayId is hidden/absent on some vendor Android 14 builds. It is
             // an optional enhancement, never a reason for the injector process to die.
@@ -86,6 +84,16 @@ public final class RootMouseInjector {
             Throwable cause = rootCause(error);
             System.out.println("RADIQ_ERR:STARTUP_" + describeError(cause));
             System.out.flush();
+        }
+    }
+
+    private static Method findMethod(Class<?> type, String name, Class<?>... parameters) throws Exception {
+        try {
+            Method method = type.getDeclaredMethod(name, parameters);
+            try { method.setAccessible(true); } catch (Throwable ignored) { }
+            return method;
+        } catch (NoSuchMethodException missingDeclared) {
+            return type.getMethod(name, parameters);
         }
     }
 
