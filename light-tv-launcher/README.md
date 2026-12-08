@@ -37,3 +37,8 @@ The browser does not write, delete, rename, remount or flash partitions. The lau
 AOSP emulator checks validate Android UI/build behaviour only. They do not prove compatibility or performance on the physical HiSilicon TV. Root operations, pointer injection, AirPlay playback, Wi-Fi stability and memory use require a separate test on the television.
 
 Debug APKs may be signed with a different key on each runner. Check signing compatibility before updating an installed build. Keep the existing launcher and a rollback route until the new APK is verified on the TV.
+
+
+## Radik 0.3.9 fixes
+
+This branch contains Android 14 pointer-injection fallback, acknowledged input events, reliable remote text input through the hidden Radiq keyboard, bounded Safari power requests, and queued weather refresh scheduling. ZRAM remains guarded: an already active zram0 swap device is never resized or disabled.
