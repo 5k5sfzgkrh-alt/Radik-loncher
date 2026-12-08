@@ -236,6 +236,13 @@ class RadikControlService : Service() {
                 respond(client, 200, "application/json; charset=utf-8", """{"ok":true}""")
                 return
             }
+            if (method == "GET" && path == "/power") {
+                val interactive = readWakefulness()
+                val state = JSONObject().put("ok", true).put("known", interactive != null)
+                    .put("interactive", interactive == true)
+                respond(client, 200, "application/json; charset=utf-8", state.toString())
+                return
+            }
             if (method == "GET" && path == "/state") {
                 respond(client, 200, "application/json; charset=utf-8", readRemoteState().toString())
                 return
@@ -1308,7 +1315,7 @@ const zoomReset=document.getElementById('zoom-reset');
 const screenFull=document.getElementById('screen-full');
 const screenCollapse=document.getElementById('screen-collapse');
 const screenSnapshot=document.getElementById('screen-snapshot');
-let screenTimer=null,screenBusy=false,screenActive=false,tvSleeping=false,powerBusy=false,textSending=false;
+let screenTimer=null,screenBusy=false,screenActive=false,tvSleeping=false,powerBusy=false,textSending=false,powerStateTimer=null,powerStateBusy=false;
 const SCREEN_REFRESH_INTERVAL_MS=160;
 let zoom=1,panX=0,panY=0;
 let commandSequence=Math.max(Date.now()*1000,Number(localStorage.getItem('radiq-command-sequence')||0)+1);
@@ -1361,6 +1368,28 @@ async function send(command){
  }finally{
   if(timeout!==null)clearTimeout(timeout);
   if(isPower){powerBusy=false;powerButton.disabled=false;}
+ }
+}
+async function checkPowerState(){
+ if(powerStateBusy||document.visibilityState==='hidden')return;
+ powerStateBusy=true;
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),2500);
+ try{
+  const response=await fetch('/power?k='+encodeURIComponent(token)+'&t='+Date.now(),{
+   cache:'no-store',signal:controller.signal
+  });
+  if(!response.ok)throw new Error('power state');
+  const data=await response.json();
+  if(data.known&&typeof data.interactive==='boolean'){
+   tvSleeping=!data.interactive;
+   lockControls(tvSleeping);
+  }
+ }catch(e){
+  // Leave the last confirmed state untouched while the TV is temporarily unreachable.
+ }finally{
+  clearTimeout(timeout);
+  powerStateBusy=false;
  }
 }
 const mouseModeButton=document.getElementById('mode-mouse');
@@ -1864,6 +1893,8 @@ async function checkProtocol(){
 }
 checkProtocol();
 healthTimer=setInterval(checkConnection,15000);
+checkPowerState();
+powerStateTimer=setInterval(checkPowerState,3000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkConnection();});
 window.addEventListener('pageshow',checkConnection);
 window.addEventListener('pagehide',()=>{
@@ -1872,6 +1903,8 @@ window.addEventListener('pagehide',()=>{
  screenTimer=null;
  if(healthTimer!==null)clearInterval(healthTimer);
  healthTimer=null;
+ if(powerStateTimer!==null)clearInterval(powerStateTimer);
+ powerStateTimer=null;
  stopStatePolling();
 });
 </script></body></html>
