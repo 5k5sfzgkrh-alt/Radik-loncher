@@ -66,10 +66,10 @@ jobs:
           ACTUAL_CERT="$(awk -F": " '/certificate SHA-256 digest:/ {print tolower($2)}' /tmp/radik-certificate.txt)"
           test "$ACTUAL_CERT" = "$EXPECTED_CERT"
           mkdir -p dist
-          cp "$APK" dist/Radik-0.3.13.apk
+          cp "$APK" dist/Radik-0.3.14.apk
           cp /tmp/radik-badging.txt dist/RADIK-APK-METADATA.txt
           cp /tmp/radik-certificate.txt dist/RADIK-SIGNING-CERTIFICATE.txt
-          sha256sum dist/Radik-0.3.13.apk > dist/SHA256SUMS.txt
+          sha256sum dist/Radik-0.3.14.apk > dist/SHA256SUMS.txt
           cat > dist/INSTALL.txt <<'EOF'
           Radik 0.3.14
           Package: com.radik.launcher.tv
@@ -83,7 +83,7 @@ jobs:
       - name: Upload signed APK and verification data
         uses: actions/upload-artifact@v4
         with:
-          name: Radik-0.3.13-signed-release
+          name: Radik-0.3.14-signed-release
           path: dist/*
           if-no-files-found: error
           retention-days: 30
