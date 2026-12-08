@@ -33,14 +33,27 @@ public final class RootMouseInjector {
     @SuppressLint("BlockedPrivateApi")
     public static void main(String[] args) {
         try {
-            Class<?> managerClass = Class.forName("android.hardware.input.InputManager");
-            Method getInstance = managerClass.getDeclaredMethod("getInstance");
-            getInstance.setAccessible(true);
-            inputManager = getInstance.invoke(null);
-            injectMethod = managerClass.getDeclaredMethod("injectInputEvent", InputEvent.class, int.class);
-            injectMethod.setAccessible(true);
-            setDisplayIdMethod = MotionEvent.class.getDeclaredMethod("setDisplayId", int.class);
-            setDisplayIdMethod.setAccessible(true);
+            try {
+                Class<?> managerClass = Class.forName("android.hardware.input.InputManager");
+                Method getInstance = findMethod(managerClass, "getInstance");
+                inputManager = getInstance.invoke(null);
+                injectMethod = findMethod(managerClass, "injectInputEvent", InputEvent.class, int.class);
+            } catch (Throwable legacyManagerFailure) {
+                // Android 13/14 moved the implementation behind InputManagerGlobal on
+                // some builds. Try the platform implementation before reporting startup failure.
+                Class<?> managerClass = Class.forName("android.hardware.input.InputManagerGlobal");
+                Method getInstance = findMethod(managerClass, "getInstance");
+                inputManager = getInstance.invoke(null);
+                injectMethod = findMethod(managerClass, "injectInputEvent", InputEvent.class, int.class);
+            }
+            // setDisplayId is hidden/absent on some vendor Android 14 builds. It is
+            // an optional enhancement, never a reason for the injector process to die.
+            try {
+                setDisplayIdMethod = MotionEvent.class.getDeclaredMethod("setDisplayId", int.class);
+                setDisplayIdMethod.setAccessible(true);
+            } catch (Throwable unavailable) {
+                setDisplayIdMethod = null;
+            }
             System.out.println("RADIQ_READY");
             System.out.flush();
 
@@ -71,6 +84,16 @@ public final class RootMouseInjector {
             Throwable cause = rootCause(error);
             System.out.println("RADIQ_ERR:STARTUP_" + describeError(cause));
             System.out.flush();
+        }
+    }
+
+    private static Method findMethod(Class<?> type, String name, Class<?>... parameters) throws Exception {
+        try {
+            Method method = type.getDeclaredMethod(name, parameters);
+            try { method.setAccessible(true); } catch (Throwable ignored) { }
+            return method;
+        } catch (NoSuchMethodException missingDeclared) {
+            return type.getMethod(name, parameters);
         }
     }
 
@@ -205,7 +228,10 @@ public final class RootMouseInjector {
         try {
             // Android's input dispatcher needs pointer events assigned to the default display.
             // Leaving displayId as INVALID_DISPLAY makes some vendor builds reject injected mice.
-            setDisplayIdMethod.invoke(event, 0);
+            if (setDisplayIdMethod != null) {
+                try { setDisplayIdMethod.invoke(event, 0); }
+                catch (Throwable ignored) { /* Default display is used when vendor API rejects reflection. */ }
+            }
             boolean accepted = Boolean.TRUE.equals(injectMethod.invoke(
                     inputManager, event, INJECT_INPUT_EVENT_MODE_WAIT_FOR_FINISH));
             lastError = accepted ? "" : "INJECTION_REJECTED display=0 source=SOURCE_MOUSE deviceId=" + deviceId + " action=" + action;
