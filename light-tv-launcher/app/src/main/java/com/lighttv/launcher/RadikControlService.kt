@@ -891,7 +891,8 @@ class RadikControlService : Service() {
     /**
      * A physical SCREEN_OFF is a real standby request from the TV/remote.
      * Acquiring PARTIAL_WAKE_LOCK here prevents the vendor power manager from
-     * suspending the CPU and can delay the physical power-off transition.
+     * suspending the CPU and can delay the physical power-off transition. Do not
+     * re-acquire these locks from the standby watchdog while the display is off.
      * Only Radik's explicit Safari soft-standby overlay should keep the device awake.
      */
     private fun enterPhysicalStandby() {
