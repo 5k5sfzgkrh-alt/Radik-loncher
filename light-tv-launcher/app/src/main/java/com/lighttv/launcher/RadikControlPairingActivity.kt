@@ -2,6 +2,7 @@ package com.lighttv.launcher
 
 import android.app.Activity
 import android.content.Intent
+import android.media.projection.MediaProjectionManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Build
@@ -19,6 +20,7 @@ import com.google.zxing.qrcode.QRCodeWriter
 
 /** QR pairing screen. The foreground server is owned by RadikControlService, not this Activity. */
 class RadikControlPairingActivity : Activity() {
+    companion object { private const val REQUEST_SCREEN_CAPTURE = 4107 }
     private lateinit var status: TextView
     private lateinit var qr: ImageView
     private lateinit var address: TextView
@@ -84,6 +86,15 @@ class RadikControlPairingActivity : Activity() {
         }
         root.addView(status)
         root.addView(Button(this).apply {
+            text = "Разрешить видеотрансляцию"
+            isAllCaps = false
+            setOnClickListener {
+                val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                @Suppress("DEPRECATION")
+                startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_SCREEN_CAPTURE)
+            }
+        })
+        root.addView(Button(this).apply {
             text = "Вернуться в Радик"
             isAllCaps = false
             setOnClickListener { finish() }
@@ -94,6 +105,24 @@ class RadikControlPairingActivity : Activity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
         else startService(serviceIntent)
         handler.post(refresh)
+    }
+
+    @Deprecated("Deprecated in Android API; retained for TV compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_SCREEN_CAPTURE) return
+        if (resultCode != RESULT_OK || data == null) {
+            status.text = "Видеотрансляция не разрешена · кнопки пульта работают"
+            return
+        }
+        val serviceIntent = Intent(this, RadikControlService::class.java).apply {
+            action = RadikControlService.ACTION_START_SCREEN_CAPTURE
+            putExtra(RadikControlService.EXTRA_PROJECTION_RESULT, resultCode)
+            putExtra(RadikControlService.EXTRA_PROJECTION_DATA, data)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
+        else startService(serviceIntent)
+        status.text = "Разрешение получено · открой пульт на iPhone"
     }
 
     private fun makeQr(value: String): Bitmap {
