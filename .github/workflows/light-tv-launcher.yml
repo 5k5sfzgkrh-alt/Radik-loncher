@@ -45,14 +45,18 @@ jobs:
       - name: Restore persistent Radik release keystore
         env:
           RADIK_KEYSTORE_BASE64: ${{ secrets.RADIK_KEYSTORE_BASE64 }}
+          RADIK_KEYSTORE_PASSWORD: ${{ secrets.RADIK_KEYSTORE_PASSWORD }}
+          RADIK_KEY_ALIAS: ${{ secrets.RADIK_KEY_ALIAS }}
         run: |
           set -euo pipefail
           test -n "$RADIK_KEYSTORE_BASE64"
+          test -n "$RADIK_KEYSTORE_PASSWORD"
+          test -n "$RADIK_KEY_ALIAS"
           printf '%s' "$RADIK_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/radik-release.jks"
           test -s "$RUNNER_TEMP/radik-release.jks"
           keytool -list -keystore "$RUNNER_TEMP/radik-release.jks" \
-            -storepass "${{ secrets.RADIK_KEYSTORE_PASSWORD }}" \
-            -alias "${{ secrets.RADIK_KEY_ALIAS }}" >/dev/null
+            -storepass "$RADIK_KEYSTORE_PASSWORD" \
+            -alias "$RADIK_KEY_ALIAS" >/dev/null
 
       - name: Build signed Radik 0.2.1
         working-directory: light-tv-launcher
