@@ -2595,7 +2595,15 @@ async function checkProtocol(){
 }
 checkProtocol();
 healthTimer=setInterval(checkConnection,15000);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkConnection();});
+document.addEventListener('visibilitychange',()=>{
+ if(document.visibilityState==='hidden'){
+  if(screenActive)stopScreen();
+ }else{
+  checkConnection();
+  const remoteVisible=document.getElementById('remote-panel').style.display!=='none';
+  if(remoteVisible&&!screenActive)startScreen();
+ }
+});
 window.addEventListener('pageshow',checkConnection);
 window.addEventListener('pagehide',()=>{
  screenActive=false;
