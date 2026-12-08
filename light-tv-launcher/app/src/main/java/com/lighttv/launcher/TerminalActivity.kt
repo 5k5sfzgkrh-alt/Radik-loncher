@@ -177,6 +177,11 @@ class TerminalActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        val latestRemoteInput = RadikTerminalBridge.inputText
+        if (input.text.toString() != latestRemoteInput) {
+            input.setText(latestRemoteInput)
+            input.setSelection(input.text.length)
+        }
         RadikTerminalBridge.attach { text, submit ->
             runOnUiThread {
                 if (!isFinishing && !isDestroyed) {
