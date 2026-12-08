@@ -23,6 +23,7 @@ import android.os.Looper
 import android.os.Handler
 import android.os.PowerManager
 import android.provider.Settings
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.view.Gravity
@@ -363,7 +364,7 @@ class RadikControlService : Service() {
             }
             if (method == "GET" && path == "/screen") {
                 val png = captureScreen()
-                if (png != null) respondBytes(client, 200, "image/png", png)
+                if (png != null) respondBytes(client, 200, "image/jpeg", png)
                 else respond(client, 503, "text/plain; charset=utf-8", "Снимок экрана недоступен")
                 return
             }
@@ -466,7 +467,18 @@ class RadikControlService : Service() {
                 process.destroyForcibly()
                 null
             } else {
-                png.takeIf { it.size > 8 && it[0] == 0x89.toByte() && it[1] == 0x50.toByte() }
+                if (png.size <= 8 || png[0] != 0x89.toByte() || png[1] != 0x50.toByte()) return null
+            // Half-resolution JPEG reduces Safari decode time and Wi-Fi traffic.
+            val options = BitmapFactory.Options().apply { inSampleSize = 2 }
+            val bitmap = BitmapFactory.decodeByteArray(png, 0, png.size, options) ?: return null
+            try {
+                java.io.ByteArrayOutputStream().use { output ->
+                    if (!bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 62, output)) null
+                    else output.toByteArray()
+                }
+            } finally {
+                bitmap.recycle()
+            }
             }
         } catch (_: Exception) { null }
     }
@@ -1652,7 +1664,7 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 #apk-result{white-space:pre-wrap;overflow-wrap:anywhere;color:#d6e5ed;font-size:12px;line-height:1.5;margin-top:12px}
 .apk-note{font-size:11px!important}
 
-#screen-toggle{width:100%;background:#087f70;font-weight:600}
+#screen-toggle{display:block;width:100%;min-height:42px;padding:12px;background:#087f70;border-radius:5px;text-align:center;font-weight:600;color:#fff}
 #screen-toggle.off{background:#23618b}
 .screen-toolbar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:8px}
 .screen-toolbar button{min-height:42px;padding:7px 4px;font-size:13px;background:#176b9b}
@@ -1698,7 +1710,7 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <div class="tabs"><button type="button" class="tab active" id="tab-remote">Пульт</button><button type="button" class="tab" id="tab-apps">Приложения</button><button type="button" class="tab" id="tab-files">Файлы</button><button type="button" class="tab" id="tab-apk">APK</button></div>
 <section id="remote-panel">
 <section class="screen-panel">
-<button id="screen-toggle" class="off" type="button">Показать экран ТВ</button>
+<div id="screen-toggle" class="off" role="status">LIVE · экран ТВ запускается автоматически</div>
 <div class="screen-toolbar">
 <button id="screen-snapshot" type="button">Снимок</button>
 <button id="zoom-out" type="button" aria-label="Уменьшить экран">−</button>
@@ -2086,7 +2098,7 @@ async function pollRemoteState(){
  }finally{stateBusy=false;}
 }
 startStatePolling();
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){startStatePolling();}else{stopStatePolling();if(screenActive)stopScreen();}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){startStatePolling();if(document.getElementById('remote-panel').style.display!=='none'&&!screenActive)startScreen();}else{stopStatePolling();if(screenActive)stopScreen();}});
 function applyZoom(){
  zoom=Math.max(1,Math.min(4,zoom));
  if(zoom===1){panX=0;panY=0;}
@@ -2103,7 +2115,7 @@ zoomIn.addEventListener('click',()=>setZoom(zoom+0.25));
 zoomOut.addEventListener('click',()=>setZoom(zoom-0.25));
 zoomReset.addEventListener('click',()=>setZoom(1));
 async function takeSnapshot(){
- if(screenTimer!==null)stopScreen();
+ if(screenActive)stopScreen();
  screenFrame.style.display='block';
  screenToggle.textContent='Запустить LIVE';
  screenToggle.classList.add('off');
@@ -2142,7 +2154,7 @@ function requestScreen(){
  screen.onload=()=>{
   screenBusy=false;
   updateScreenPointer();
-  if(screenActive)screenTimer=setTimeout(requestScreen,200);
+  if(screenActive)screenTimer=setTimeout(requestScreen,100);
  };
  screen.onerror=()=>{
   screenBusy=false;
@@ -2163,7 +2175,7 @@ function startScreen(){
  screenFrame.style.display='block';screenToggle.textContent='Скрыть экран';screenToggle.classList.remove('off');
  requestScreen();
 }
-screenToggle.addEventListener('click',()=>{if(screenTimer===null)startScreen();else stopScreen();});
+
 function sourcePoint(clientX,clientY){
  const rect=screenFrame.getBoundingClientRect();
  const fw=screenFrame.clientWidth,fh=screenFrame.clientHeight;
@@ -2180,15 +2192,18 @@ function sourcePoint(clientX,clientY){
 }
 const tabNames=['remote','apps','files','apk'];
 function selectTab(name){
- if(name!=='remote'&&screenTimer!==null)stopScreen();
+ if(name!=='remote'&&screenActive)stopScreen();
  tabNames.forEach(tab=>{
   document.getElementById(tab+'-panel').style.display=tab===name?'block':'none';
   document.getElementById('tab-'+tab).classList.toggle('active',tab===name);
  });
  if(name==='apps')loadApps();
  if(name==='files')loadFiles(document.getElementById('files-path').value||'/storage/emulated/0');
+  if(name==='remote'&&!screenActive)startScreen();
 }
 tabNames.forEach(name=>document.getElementById('tab-'+name).addEventListener('click',()=>selectTab(name)));
+// Start live automatically when the Safari remote opens; no extra button press required.
+startScreen();
 
 async function loadApps(){
  const list=document.getElementById('apps-list');
