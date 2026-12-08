@@ -1,18 +1,18 @@
-name: Radik 0.3.18 Fast Transfer signed release
+name: Radik 0.3.18 Terminal and WebRTC signed release
 
 on:
   push:
-    branches: [radik-0.3.18-fast-transfer]
+    branches: [radik-0.3.18-terminal-webrtc-only]
     paths:
       - "light-tv-launcher/**"
-      - ".github/workflows/radik-0.3.18-fast-transfer-release.yml"
+      - ".github/workflows/radik-0.3.18-terminal-webrtc-only-release.yml"
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: radik-0.3.18-fast-transfer-release
+  group: radik-0.3.18-terminal-webrtc-only-release
   cancel-in-progress: false
 
 jobs:
@@ -76,7 +76,7 @@ jobs:
           Version code: 25
           Minimum Android: API 26. Target SDK: API 34.
           Signed with the existing Radik release key; the certificate fingerprint is included.
-          Includes the local Android shell terminal from 0.3.16 plus faster Safari file uploads.
+          Adds a dedicated Terminal tab and a single persistent WebRTC TV screen stream in the Safari remote.
           Terminal commands execute on the TV itself; no ADB network listener is opened.
           Keep the previous APK and a backup until the update and all TV functions are verified.
           EOF
@@ -95,8 +95,8 @@ jobs:
           body: |
             Radik 0.3.18 signed update.
             Package: com.radik.launcher.tv. Version code: 25.
-            Built from dedicated radik-0.3.18-fast-transfer branch. Existing Radik signing certificate preserved.
-            Improves Safari file upload throughput by batching 256 KiB chunks and streaming decoded bytes through one persistent ROOT writer process per file. Keeps the 128 MiB limit, temporary-file staging and final size verification.
+            Built from dedicated radik-0.3.18-terminal-webrtc-only branch. Existing Radik signing certificate preserved.
+            Adds a dedicated Terminal tab in the launcher. Safari remote uses one direct WebRTC screen stream only; snapshot fallback has been removed and the stream is retained while switching remote tabs.
             The terminal does not open a network ADB listener and does not change ZRAM or system partitions.
             Install as an update over the current Radik. Do not uninstall or clear app data.
           files: dist/*
