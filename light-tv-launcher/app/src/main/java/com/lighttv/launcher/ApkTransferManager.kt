@@ -175,6 +175,42 @@ object ApkTransferManager {
         }
     }
 
+    /** Install a user-selected APK from the TV file manager through Android's package installer. */
+    fun requestInstallFile(context: Context, candidate: File): String {
+        return try {
+            val file = candidate.canonicalFile
+            val externalRoot = Environment.getExternalStorageDirectory().canonicalFile.path
+            if (!file.path.startsWith(externalRoot + File.separator) || !file.isFile ||
+                !file.name.endsWith(".apk", true)) {
+                return "APK должен находиться в пользовательском хранилище телевизора"
+            }
+            val packageInfo = readApkPackageInfo(context, file)
+                ?: return "Android не распознал APK или его подпись"
+            val signers = signerDigests(packageInfo)
+            if (signers.isEmpty()) return "Не удалось проверить подпись APK"
+            if (installedSignerMatch(context, packageInfo.packageName, signers) == false) {
+                return "Подпись APK отличается от установленного приложения. Установка поверх запрещена."
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+                val settings = Intent(
+                    android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + context.packageName)
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(settings)
+                return "Разреши Radik устанавливать приложения, затем снова выбери APK в проводнике."
+            }
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            "Открыт системный установщик Android. Подтверди установку на телевизоре."
+        } catch (error: Exception) {
+            "Не удалось открыть установщик: " + (error.message ?: "неизвестная ошибка")
+        }
+    }
+
     /** Called only after the user presses the separate Install button in the remote UI. */
     fun requestInstall(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
