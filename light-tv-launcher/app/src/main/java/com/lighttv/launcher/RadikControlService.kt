@@ -341,6 +341,23 @@ class RadikControlService : Service() {
                 respond(client, if (result.optBoolean("ok")) 200 else 400, "application/json; charset=utf-8", result.toString())
                 return
             }
+            if (method == "POST" && path.startsWith("/files/")) {
+                val payload = readJsonBody(reader, headers, 100_000)
+                val result = when (path) {
+                    "/files/folder" -> RadikWebFileManager.createFolder(payload?.optString("parent").orEmpty(), payload?.optString("name").orEmpty())
+                    "/files/rename" -> RadikWebFileManager.rename(payload?.optString("path").orEmpty(), payload?.optString("name").orEmpty())
+                    "/files/move" -> RadikWebFileManager.move(payload?.optString("path").orEmpty(), payload?.optString("destination").orEmpty())
+                    "/files/copy" -> RadikWebFileManager.copy(payload?.optString("path").orEmpty(), payload?.optString("destination").orEmpty())
+                    "/files/trash" -> RadikWebFileManager.moveToTrash(payload?.optString("path").orEmpty())
+                    "/files/upload/start" -> RadikWebFileManager.beginUpload(payload?.optString("parent").orEmpty(), payload?.optString("name").orEmpty(), payload?.optLong("size", -1L) ?: -1L)
+                    "/files/upload/chunk" -> RadikWebFileManager.appendUploadChunk(payload?.optString("uploadId").orEmpty(), payload?.optString("data").orEmpty())
+                    "/files/upload/finish" -> RadikWebFileManager.finishUpload(payload?.optString("uploadId").orEmpty())
+                    "/files/upload/cancel" -> { RadikWebFileManager.cancelUpload(payload?.optString("uploadId").orEmpty()); JSONObject().put("ok", true) }
+                    else -> JSONObject().put("ok", false).put("message", "Неизвестная операция")
+                }
+                respond(client, if (result.optBoolean("ok")) 200 else 400, "application/json; charset=utf-8", result.toString())
+                return
+            }
             if (method == "GET" && path == "/screen") {
                 val png = captureScreen()
                 if (png != null) respondBytes(client, 200, "image/png", png)
@@ -1667,12 +1684,14 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 </div></section>
 <section id="files-panel">
 <div class="manage-card">
-<strong>Файлы телевизора · только просмотр</strong>
-<p class="apk-note">Можно просматривать доступные каталоги, включая системные. Изменение и удаление файлов пока отключены.</p>
+<strong>Файлы телевизора</strong>
+<p class="apk-note">Системные каталоги доступны только для просмотра. Загрузка и изменения разрешены только во внутренней памяти пользователя. Удаление перемещает файл в корзину Radik.</p>
 <input id="files-path" type="text" value="/storage/emulated/0" autocapitalize="off" spellcheck="false">
 <div class="manage-actions"><button id="files-go" type="button">Открыть путь</button><button id="files-up" type="button">↑ На уровень выше</button></div>
-<div class="manage-list" id="files-list"><div class="apk-note">Открой каталог для просмотра.</div></div>
-</div></section>
+<div class="manage-actions"><button id="files-new-folder" type="button">＋ Папка</button><button id="files-upload-button" type="button">↑ Загрузить с iPhone</button></div>
+<input id="files-upload-input" type="file" hidden>
+<div id="files-operation-status" class="apk-note" role="status"></div>
+<div class="manage-list" id="files-list"><div class="apk-note">Открой каталог для просмотра.</div></div></div></section>
 <section id="apk-panel">
 <div class="apk-card">
 <h3>Передача APK на телевизор</h3>
@@ -2150,6 +2169,20 @@ async function launchApp(packageName){
 document.getElementById('apps-refresh').addEventListener('click',loadApps);
 document.getElementById('apps-search').addEventListener('input',()=>renderApps(remoteAppsCache));
 
+const FILES_ROOT='/storage/emulated/0';
+function filesCanModify(path){return path===FILES_ROOT||path.startsWith(FILES_ROOT+'/');}
+async function filesPost(route,payload){
+ const response=await fetch(route+'?k='+encodeURIComponent(token),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+ const result=await response.json();
+ if(!response.ok||!result.ok)throw new Error(result.message||'Операция не выполнена');
+ return result;
+}
+async function filesAction(route,payload,refreshPath){
+ const statusEl=document.getElementById('files-operation-status');
+ statusEl.textContent='Выполняю…';
+ try{const result=await filesPost(route,payload);statusEl.textContent=result.message||'Готово';await loadFiles(refreshPath||document.getElementById('files-path').value);}
+ catch(error){statusEl.textContent=error.message||'Ошибка операции';}
+}
 async function loadFiles(path){
  const list=document.getElementById('files-list'),field=document.getElementById('files-path');
  list.textContent='Читаю каталог…';
@@ -2158,6 +2191,9 @@ async function loadFiles(path){
   const data=await response.json();
   if(!data.ok)throw new Error(data.message||'Каталог недоступен');
   field.value=data.path;
+  const writable=filesCanModify(data.path);
+  document.getElementById('files-new-folder').disabled=!writable;
+  document.getElementById('files-upload-button').disabled=!writable;
   list.replaceChildren();
   const entries=data.entries||[];
   entries.sort((a,b)=>(a.directory===b.directory?0:a.directory?-1:1)||a.name.localeCompare(b.name,'ru'));
@@ -2166,28 +2202,62 @@ async function loadFiles(path){
   }
   if(!entries.length){list.textContent='Каталог пуст.';return;}
   entries.forEach(entry=>{
+   const fullPath=(data.path==='/'?'':data.path)+'/'+entry.name;
    const row=document.createElement('div');row.className='manage-row';
    const meta=document.createElement('div');meta.className='meta';
    const title=document.createElement('strong');title.textContent=(entry.directory?'📁 ':'📄 ')+entry.name;
    const detail=document.createElement('small');detail.textContent=entry.directory?'Папка':(Number(entry.size||0).toLocaleString('ru-RU')+' байт');
    meta.append(title,detail);row.append(meta);
+   const actions=document.createElement('div');actions.className='manage-actions';
    if(entry.directory){
-    const open=document.createElement('button');open.textContent='Открыть';
-    open.addEventListener('click',()=>loadFiles((data.path==='/'?'':data.path)+'/'+entry.name));row.append(open);
+    const open=document.createElement('button');open.textContent='Открыть';open.addEventListener('click',()=>loadFiles(fullPath));actions.append(open);
    }else{
     const download=document.createElement('button');download.textContent='Скачать';download.disabled=Number(entry.size||0)>5242880;
-    download.addEventListener('click',()=>{location.href='/file?k='+encodeURIComponent(token)+'&path='+encodeURIComponent((data.path==='/'?'':data.path)+'/'+entry.name);});
-    row.append(download);
+    download.addEventListener('click',()=>{location.href='/file?k='+encodeURIComponent(token)+'&path='+encodeURIComponent(fullPath);});actions.append(download);
    }
-   list.append(row);
+   if(writable&&!entry.name.startsWith('.RadikTrash')){
+    const rename=document.createElement('button');rename.textContent='Имя';rename.addEventListener('click',()=>{const name=prompt('Новое имя',entry.name);if(name&&name!==entry.name)filesAction('/files/rename',{path:fullPath,name},data.path);});actions.append(rename);
+    const copy=document.createElement('button');copy.textContent='Копия';copy.addEventListener('click',()=>{const dest=prompt('Папка назначения',data.path);if(dest)filesAction('/files/copy',{path:fullPath,destination:dest},data.path);});actions.append(copy);
+    const move=document.createElement('button');move.textContent='Переместить';move.addEventListener('click',()=>{const dest=prompt('Папка назначения',data.path);if(dest)filesAction('/files/move',{path:fullPath,destination:dest},data.path);});actions.append(move);
+    const trash=document.createElement('button');trash.textContent='В корзину';trash.style.background='#8d3535';trash.addEventListener('click',()=>{if(confirm('Переместить «'+entry.name+'» в корзину Radik?'))filesAction('/files/trash',{path:fullPath},data.path);});actions.append(trash);
+   }
+   row.append(actions);list.append(row);
   });
- }catch(error){list.textContent='Каталог недоступен. Проверь root и путь.';}
+ }catch(error){list.textContent=error.message||'Каталог недоступен. Проверь root и путь.';}
 }
 document.getElementById('files-go').addEventListener('click',()=>loadFiles(document.getElementById('files-path').value.trim()));
 document.getElementById('files-path').addEventListener('keydown',event=>{if(event.key==='Enter')loadFiles(event.currentTarget.value.trim());});
 document.getElementById('files-up').addEventListener('click',()=>{
  const path=document.getElementById('files-path').value||'/';
  loadFiles(path==='/'?'/':path.substring(0,path.lastIndexOf('/'))||'/');
+});
+document.getElementById('files-new-folder').addEventListener('click',()=>{
+ const name=prompt('Имя новой папки');if(name)filesAction('/files/folder',{parent:document.getElementById('files-path').value,name});
+});
+const filesUploadInput=document.getElementById('files-upload-input');
+document.getElementById('files-upload-button').addEventListener('click',()=>filesUploadInput.click());
+filesUploadInput.addEventListener('change',async()=>{
+ const file=filesUploadInput.files&&filesUploadInput.files[0];if(!file)return;
+ const statusEl=document.getElementById('files-operation-status');let uploadId='';
+ try{
+  if(file.size<1||file.size>128*1024*1024)throw new Error('Максимальный размер файла — 128 МБ');
+  statusEl.textContent='Подготавливаю загрузку…';
+  const start=await filesPost('/files/upload/start',{parent:document.getElementById('files-path').value,name:file.name,size:file.size});
+  uploadId=start.uploadId;
+  const chunkSize=48*1024;
+  for(let offset=0;offset<file.size;offset+=chunkSize){
+   const buffer=await file.slice(offset,Math.min(file.size,offset+chunkSize)).arrayBuffer();
+   const bytes=new Uint8Array(buffer);let binary='';
+   for(let i=0;i<bytes.length;i+=1)binary+=String.fromCharCode(bytes[i]);
+   await filesPost('/files/upload/chunk',{uploadId,data:btoa(binary)});
+   statusEl.textContent='Загружено '+Math.min(file.size,offset+bytes.length).toLocaleString('ru-RU')+' из '+file.size.toLocaleString('ru-RU')+' байт';
+  }
+  const done=await filesPost('/files/upload/finish',{uploadId});uploadId='';
+  statusEl.textContent=done.message||'Файл загружен';await loadFiles(document.getElementById('files-path').value);
+ }catch(error){
+  if(uploadId){try{await filesPost('/files/upload/cancel',{uploadId});}catch(ignore){}}
+  statusEl.textContent=error.message||'Не удалось загрузить файл';
+ }finally{filesUploadInput.value='';}
 });
 const apkUrl=document.getElementById('apk-url');
 const apkSha=document.getElementById('apk-sha');
