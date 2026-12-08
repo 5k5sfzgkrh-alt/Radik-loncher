@@ -1680,6 +1680,7 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 .files-category[data-category="apk"]{background:#c47b19}
 .files-category[data-category="docs"]{background:#3568b8}
 .files-category[data-category="all"]{background:#536879}
+.files-category[data-category="folders"]{background:#168b9d}
 .files-workspace{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(140px,.8fr);gap:9px;align-items:start}
 .files-list-pane,.files-info{min-width:0;background:#0c151d;border:1px solid #304858;border-radius:6px;padding:9px}
 .files-info{position:sticky;top:8px}
@@ -1820,6 +1821,7 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <button class="files-category" type="button" data-category="music">Музыка<span>Аудиофайлы</span></button>
 <button class="files-category" type="button" data-category="apk">APK<span>Приложения</span></button>
 <button class="files-category" type="button" data-category="docs">Документы<span>PDF и офисные</span></button>
+<button class="files-category" type="button" data-category="folders">Папки / прочее<span>Остальные файлы</span></button>
 </div>
 <div id="files-operation-status" class="apk-note" role="status"></div>
 <div class="files-workspace">
@@ -2357,7 +2359,7 @@ function filesShowInfo(entry){
 function filesRender(){
  const list=document.getElementById('files-list'),query=(document.getElementById('files-search').value||'').trim().toLocaleLowerCase('ru');
  list.replaceChildren();
- let entries=filesEntries.filter(entry=>(filesCategory==='all'||filesType(entry)===filesCategory)&&(entry.name||'').toLocaleLowerCase('ru').includes(query));
+ let entries=filesEntries.filter(entry=>(filesCategory==='all'||(filesCategory==='folders'?(entry.directory||filesType(entry)==='other'):filesType(entry)===filesCategory))&&(entry.name||'').toLocaleLowerCase('ru').includes(query));
  entries.sort((a,b)=>(a.directory===b.directory?0:a.directory?-1:1)||a.name.localeCompare(b.name,'ru'));
  if(filesSortDescending)entries.reverse();
  if(!entries.length){const empty=document.createElement('div');empty.className='files-empty';empty.textContent='В этой категории ничего не найдено.';list.append(empty);return;}
