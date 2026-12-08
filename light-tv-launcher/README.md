@@ -3,7 +3,7 @@
 ## APK identity
 - Package: `com.radik.launcher.tv`
 - Namespace / Activity package: `com.lighttv.launcher`
-- Version: `Radik 0.1.0` (versionCode 1)
+- Version: `Radik 0.3.9` (versionCode 16)
 - Minimum Android: API 26
 - Target Android: API 34
 - Compile SDK: API 35
@@ -19,7 +19,7 @@ gradle --no-daemon lintDebug assembleDebug
 
 APK: `app/build/outputs/apk/debug/app-debug.apk`.
 
-GitHub Actions workflow `.github/workflows/light-tv-launcher.yml` builds the debug APK, verifies package identity/signature and publishes a release. The AOSP Android 14 TV smoke test is `.github/workflows/radik-aosp-design-test.yml`.
+GitHub Actions workflow `.github/workflows/light-tv-launcher.yml` builds the debug APK, verifies package identity/signature and publishes a release. The AOSP Android 14 TV smoke test is `.github/workflows/radik-aosp-design-test.yml`. Release signing is verified against the existing Radik certificate fingerprint by `.github/workflows/radik-0.3.7-release.yml`.
 
 ## Feature baseline
 The starting application code was ported from the private Radiq Launcher project:
@@ -36,4 +36,4 @@ The browser does not write, delete, rename, remount or flash partitions. The lau
 
 AOSP emulator checks validate Android UI/build behaviour only. They do not prove compatibility or performance on the physical HiSilicon TV. Root operations, pointer injection, AirPlay playback, Wi-Fi stability and memory use require a separate test on the television.
 
-Debug APKs may be signed with a different key on each runner. Check signing compatibility before updating an installed build. Keep the existing launcher and a rollback route until the new APK is verified on the TV.
+PR validation APKs are isolated debug builds (`.assisdev`) and must not replace the installed launcher. Release APKs use the persistent Radik signing key and verify its pinned SHA-256 certificate fingerprint before publication. Keep the previous APK and a rollback route until the new build is verified on the TV.
