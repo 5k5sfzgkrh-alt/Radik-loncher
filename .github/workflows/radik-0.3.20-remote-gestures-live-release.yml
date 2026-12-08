@@ -1,4 +1,5 @@
 name: Radik 0.3.20 Remote Gestures and Persistent Live signed release
+# Rebuild from branch HEAD, including the double-tap zoom reset patch.
 
 on:
   push:
