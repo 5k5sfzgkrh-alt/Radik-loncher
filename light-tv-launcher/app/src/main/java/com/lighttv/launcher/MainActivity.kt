@@ -843,8 +843,11 @@ class MainActivity : Activity() {
         weatherScreenDesc?.text = desc
         val source = prefs.getString("weather_source", "Ожидание данных") ?: "Ожидание данных"
         val updatedAt = prefs.getLong("weather_updated", 0L)
+        val weatherError = prefs.getString("weather_error", "").orEmpty()
         val status = when {
             weatherBusy -> "загрузка…"
+            weatherError.isNotBlank() && updatedAt > 0L -> "ошибка обновления · старые данные"
+            weatherError.isNotBlank() -> "нет соединения · повтор через 5 мин"
             updatedAt > 0L -> "обновлено ${SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(updatedAt))}"
             else -> "нет соединения"
         }
@@ -989,12 +992,17 @@ class MainActivity : Activity() {
     private fun resolveWeatherCoordinates(city: String): Pair<Double, Double> {
         val encoded = URLEncoder.encode(city, "UTF-8")
         val geocoding = fetchJson(
-            "https://geocoding-api.open-meteo.com/v1/search?name=$encoded&count=1&language=ru&format=json"
+            "https://geocoding-api.open-meteo.com/v1/search?name=$encoded&count=10&language=ru&format=json"
         )
         val results = geocoding.optJSONArray("results")
             ?: throw IllegalStateException("Город «$city» не найден")
         if (results.length() == 0) throw IllegalStateException("Город «$city» не найден")
-        val place = results.getJSONObject(0)
+        // Prefer a Russian match for the default Russian city name, otherwise keep
+        // the first geocoder result so user-entered international cities still work.
+        val place = (0 until results.length())
+            .map { results.getJSONObject(it) }
+            .firstOrNull { it.optString("country_code").equals("RU", ignoreCase = true) }
+            ?: results.getJSONObject(0)
         if (!place.has("latitude") || !place.has("longitude")) {
             throw IllegalStateException("Геокодер не вернул координаты города «$city»")
         }
