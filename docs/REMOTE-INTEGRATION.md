@@ -47,7 +47,7 @@
 - File operations are integrated into the existing `RadikControlService`; no second server or runtime is added.
 - Browser uploads use sequential 48 KiB chunks, with a 128 MiB per-file limit. The TV does not load the complete upload into RAM.
 - Mutations are restricted to canonical paths inside `/storage/emulated/0`. `/system`, `/vendor`, boot-related paths and other partitions remain read-only in Safari.
-- Supported operations: create folder, upload, download (existing 5 MiB read cap), rename, copy, move, and move to the hidden `.RadikTrash` folder instead of permanent deletion.
+- Supported operations: create folder, upload, streamed download (up to 512 MiB with a 16 KiB buffer), rename, copy, move, and move to the hidden `.RadikTrash` folder instead of permanent deletion.
 - Uploads use temporary `.radik-upload-*.part` files and are renamed into place only after all expected bytes arrive. Incomplete uploads are cancelled or expired.
 - At most two upload sessions are accepted; the UI sends one file sequentially. No thumbnails, media indexing, background scanning, WebDAV or archive extraction are added.
 - Copy/move destinations must be inside internal shared storage and must not overwrite an existing file.
