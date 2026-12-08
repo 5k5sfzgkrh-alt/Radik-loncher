@@ -53,13 +53,11 @@ class RadikWebRtcStreamer(private val context: Context) {
             .setVideoDecoderFactory(decoderFactory)
             .createPeerConnectionFactory()
         val permission = permissionData ?: throw IllegalStateException("Нет данных разрешения")
-        capturer = ScreenCapturerAndroid(permission, object : android.media.projection.MediaProjection.Callback() {
-            override fun onStop() {
-                captureStarted = false
-                projectionGranted = false
-                lastError = "Система остановила захват экрана"
-            }
-        })
+        capturer = RadikScreenCapturer(context, permission) {
+            captureStarted = false
+            projectionGranted = false
+            lastError = "Система остановила захват экрана"
+        }
         textureHelper = SurfaceTextureHelper.create("RadikWebRtcCapture", egl.eglBaseContext)
         source = factory!!.createVideoSource(true)
         capturer!!.initialize(textureHelper, context, source!!.capturerObserver)
