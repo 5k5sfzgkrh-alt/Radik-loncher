@@ -52,3 +52,8 @@ Adds low-memory, chunked uploads from iPhone Safari, download, folder creation, 
 ### Radik 0.3.11 — weather refresh
 
 Open-Meteo is the direct forecast source. Coordinates are cached per selected city; successful data refreshes every 30 minutes, failed requests retry after 5 minutes, and queued manual refreshes run after any active request. Previous weather values remain visible but are marked stale when a refresh fails.
+
+
+## Radik 0.3.17 — faster Safari file uploads
+
+The paired Safari file manager uploads files in 256 KiB chunks. On the TV, each upload uses one persistent ROOT-owned streaming writer instead of launching a new shell and decoding a Base64 shell pipeline for every 48 KiB chunk. Uploads remain limited to 128 MiB, are staged in a temporary file, and are moved into place only after the final byte count is verified. Actual speed still depends on Wi-Fi quality, router band, and TV storage performance.
