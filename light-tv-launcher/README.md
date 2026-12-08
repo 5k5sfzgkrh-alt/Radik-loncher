@@ -42,3 +42,8 @@ Debug APKs may be signed with a different key on each runner. Check signing comp
 ## Radik 0.3.9 fixes
 
 This branch contains Android 14 pointer-injection fallback, acknowledged input events, reliable remote text input through the hidden Radiq keyboard, bounded Safari power requests, and queued weather refresh scheduling. ZRAM remains guarded: an already active zram0 swap device is never resized or disabled.
+
+
+### Radik 0.3.10 — Safari file manager
+
+Adds low-memory, chunked uploads from iPhone Safari, download, folder creation, rename, copy, move and reversible trash. File changes are restricted to `/storage/emulated/0`; system and vendor partitions remain read-only. Uploads are streamed in 48 KiB chunks and capped at 128 MiB.
