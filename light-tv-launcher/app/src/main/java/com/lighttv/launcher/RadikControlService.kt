@@ -1892,7 +1892,7 @@ const screenFull=document.getElementById('screen-full');
 const screenCollapse=document.getElementById('screen-collapse');
 const screenSnapshot=document.getElementById('screen-snapshot');
 let screenTimer=null,screenBusy=false,screenActive=false,tvSleeping=false,powerBusy=false;
-let videoPeer=null,videoStarting=false;
+let videoPeer=null,videoStarting=false,videoRetries=0;
 let zoom=1,panX=0,panY=0;
 let commandSequence=Math.max(Date.now()*1000,Number(localStorage.getItem('radiq-command-sequence')||0)+1);
 function nextSequence(){
@@ -2251,6 +2251,7 @@ function requestScreen(){
   if(screenActive&&!videoPeer)screenTimer=setTimeout(requestScreen,900);
  };
  screen.style.display='block';screenVideo.style.display='none';
+ screenToggle.textContent='LIVE · резервный режим';
  screen.src='/screen?k='+encodeURIComponent(token)+'&t='+Date.now();
 }
 async function startVideoStream(){
@@ -2276,9 +2277,16 @@ async function startVideoStream(){
   pc.onconnectionstatechange=()=>{
    if(pc.connectionState==='failed'){
     if(screenActive){
-     status.textContent='Видеосвязь прервана · переподключение…';
      stopVideoStream();
-     setTimeout(()=>{if(screenActive)startVideoStream();},1200);
+     if(videoRetries<2){
+      videoRetries++;
+      status.textContent='Видеосвязь прервана · переподключение…';
+      setTimeout(()=>{if(screenActive)startVideoStream();},1200);
+     }else{
+      videoRetries=0;
+      status.textContent='Видеопоток недоступен · включён облегчённый режим';
+      requestScreen();
+     }
     }
    }else if(pc.connectionState==='disconnected'&&screenActive){
     status.textContent='Восстанавливаю видеосвязь…';
@@ -2302,6 +2310,7 @@ async function startVideoStream(){
   await pc.setRemoteDescription({type:answer.type,sdp:answer.sdp});
   if(screenTimer!==null){clearTimeout(screenTimer);screenTimer=null;}
   screenBusy=false;
+  videoRetries=0;
   screenToggle.textContent='LIVE · видео';
   status.textContent='● Прямая видеотрансляция · WebRTC';
  }catch(error){
@@ -2309,7 +2318,7 @@ async function startVideoStream(){
   if(videoPeer===pc)videoPeer=null;
   screenVideo.srcObject=null;screenVideo.style.display='none';screen.style.display='block';
   status.textContent=(error&&error.message?error.message:'WebRTC недоступен')+' · резервный режим';
-  if(screenActive)requestScreen();
+  if(screenActive){videoStarting=false;requestScreen();}
  }finally{videoStarting=false;}
 }
 function stopVideoStream(){
