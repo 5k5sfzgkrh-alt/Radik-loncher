@@ -2070,7 +2070,11 @@ screenFrame.addEventListener('pointerdown',event=>{
  event.preventDefault();try{screenFrame.setPointerCapture(event.pointerId);}catch(e){}
  screenPointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
  if(screenPointers.size>=2){beginPinch();return;}
- if(zoom>1.001){panGesture=true;touchStart={x:event.clientX,y:event.clientY,lastX:event.clientX,lastY:event.clientY,moved:false};return;}
+ if(zoom>1.001){
+  const resetTap=pendingClickTimer!==null&&Date.now()-pendingClickAt<=280&&Math.hypot(event.clientX-pendingClickX,event.clientY-pendingClickY)<=44;
+  doubleTapCandidate=resetTap;if(resetTap)cancelPendingSingleClick();
+  panGesture=true;touchStart={x:event.clientX,y:event.clientY,lastX:event.clientX,lastY:event.clientY,moved:false};return;
+ }
  panGesture=false;
  const canDoubleTap=pendingClickTimer!==null&&Date.now()-pendingClickAt<=280&&Math.hypot(event.clientX-pendingClickX,event.clientY-pendingClickY)<=44;
  doubleTapCandidate=canDoubleTap;if(canDoubleTap)cancelPendingSingleClick();
@@ -2106,7 +2110,10 @@ async function finishScreenPointer(event){
  if(!touchStart)return;
  if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
  if(panGesture){
-  if(!touchStart.moved){const p=screenPointToDisplay(sourcePoint(event.clientX,event.clientY));if(p)await sendPointer('click',p.x,p.y);}
+  if(!touchStart.moved){
+   if(doubleTapCandidate){doubleTapCandidate=false;setZoom(1);}
+   else{const p=screenPointToDisplay(sourcePoint(event.clientX,event.clientY));if(p)await sendPointer('click',p.x,p.y);}
+  }
  }else{
   await flushScreenPointerMove();
   if(dragging)await sendPointer('up',pointerX,pointerY);
