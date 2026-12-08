@@ -329,6 +329,26 @@ class RadikControlService : Service() {
                 respond(client, 200, "application/json; charset=utf-8", readRemoteState().toString())
                 return
             }
+            if (method == "GET" && path == "/terminal/state") {
+                val result = JSONObject()
+                    .put("active", RadikTerminalBridge.active)
+                    .put("input", RadikTerminalBridge.inputText)
+                    .put("output", RadikTerminalBridge.outputText.takeLast(24000))
+                respond(client, 200, "application/json; charset=utf-8", result.toString())
+                return
+            }
+            if (method == "POST" && path == "/terminal/input") {
+                val payload = readJsonBody(reader, headers, 8192)
+                val text = payload?.optString("text").orEmpty()
+                if (text.length > 4096) {
+                    respond(client, 400, "application/json; charset=utf-8", JSONObject().put("ok", false).put("message", "Слишком длинный текст").toString())
+                    return
+                }
+                val active = RadikTerminalBridge.receiveRemoteInput(text, payload?.optBoolean("submit") == true)
+                val result = JSONObject().put("ok", true).put("active", active)
+                respond(client, 200, "application/json; charset=utf-8", result.toString())
+                return
+            }
             if (method == "GET" && path == "/manifest.webmanifest") {
                 val manifest = """{"id":"/?k=$token","name":"Radik Control","short_name":"Radik","start_url":"/?k=$token","scope":"/","display":"standalone","background_color":"#101820","theme_color":"#101820"}"""
                 respond(client, 200, "application/manifest+json; charset=utf-8", manifest)
@@ -1747,6 +1767,14 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 .screen-pointer-layer{position:absolute;inset:0;pointer-events:none;transform-origin:center center;will-change:transform;z-index:4}
 .screen-pointer{position:absolute;width:18px;height:18px;border:2px solid #fff;background:#1689c7;border-radius:50%;box-shadow:0 0 0 5px #1689c744,0 1px 5px #000;transform:translate(-50%,-50%);display:none}
 .screen-frame.expanded{display:block;position:fixed;inset:8px;width:auto;height:auto;max-height:none;aspect-ratio:auto;z-index:1000;border:1px solid #526a7a;box-shadow:0 0 0 9999px rgba(0,0,0,.92)}
+.screen-workspace{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(118px,.85fr);gap:8px;align-items:start}
+.remote-terminal{min-width:0;display:flex;flex-direction:column;gap:7px;padding:8px;background:#0c151d;border:1px solid #36566a;border-radius:6px}
+.remote-terminal-title{font-size:11px;font-weight:800;letter-spacing:.7px;color:#65d9ee}
+#terminal-output{height:clamp(110px,24vh,230px);min-height:110px;overflow:auto;margin:0;padding:7px;background:#050a0f;border:1px solid #243b4b;border-radius:4px;color:#d9f5e6;font:10px/1.4 ui-monospace,SFMono-Regular,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+#remote-text{width:100%;min-width:0;min-height:48px;border:1px solid #35a9c7;border-radius:5px;background:#13212c;color:#fff;padding:8px;font-size:14px;outline:none}
+#remote-text:focus{border-color:#42d7ff;box-shadow:0 0 0 2px #42d7ff55}
+#terminal-bridge-status{font-size:10px;line-height:1.35;color:#9fb4c4;overflow-wrap:anywhere}
+@media(max-width:420px){.screen-workspace{grid-template-columns:minmax(0,1.2fr) minmax(112px,.8fr);gap:6px}.remote-terminal{padding:6px}#terminal-output{font-size:9px;min-height:105px}#remote-text{font-size:13px;padding:7px}}
 .screen-collapse{display:none;position:fixed;top:calc(env(safe-area-inset-top) + 12px);right:calc(env(safe-area-inset-right) + 12px);z-index:1100;min-height:50px;padding:10px 16px;background:#a53b3b;font-weight:700;box-shadow:0 2px 14px rgba(0,0,0,.45)}
 .screen-frame.expanded .screen-collapse{display:flex;align-items:center;justify-content:center}
 .text-panel{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin:12px 0 18px;padding:10px;background:#172633;border:1px solid #40596b;border-radius:7px}
@@ -1791,9 +1819,17 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <button id="zoom-in" type="button" aria-label="Увеличить экран">+</button>
 <button id="screen-full" type="button">Во весь экран</button>
 </div>
+<div class="screen-workspace">
 <div class="screen-frame" id="screen-frame">
 <button id="screen-collapse" class="screen-collapse" type="button" aria-label="Выйти из полноэкранного режима">✕ Выйти</button>
 <video id="screen-video" autoplay muted playsinline></video><img id="screen" alt="Экран телевизора"><div class="screen-pointer-layer" id="screen-pointer-layer"><div class="screen-pointer" id="screen-pointer"></div></div>
+</div>
+<aside class="remote-terminal" aria-label="Синхронизированный терминал телевизора">
+<div class="remote-terminal-title">ТЕРМИНАЛ ТВ</div>
+<pre id="terminal-output">Открой ADB Shell / Терминал на телевизоре. Вывод появится здесь автоматически.</pre>
+<input id="remote-text" type="text" maxlength="4096" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" placeholder="Команда…">
+<div id="terminal-bridge-status">Ожидание терминала на ТВ</div>
+</aside>
 </div>
 
 </section>
@@ -1824,10 +1860,6 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <button class="extra" type="button" onclick="send('PLAY_PAUSE')">▶ / Ⅱ</button>
 <button class="power" id="power" type="button" onclick="send('POWER')">⏻</button>
 </div>
-<section class="text-panel">
-<input id="remote-text" type="text" maxlength="512" autocomplete="off" autocapitalize="sentences" enterkeyhint="send" placeholder="Текст на телевизор">
-<button id="remote-text-send" type="button">Отправить</button>
-</section>
 </section>
 <section id="apps-panel">
 <div class="manage-card">
@@ -2215,17 +2247,58 @@ screenFull.addEventListener('click',()=>{
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&screenFrame.classList.contains('expanded')){event.preventDefault();collapseScreen();}});
 screenCollapse.addEventListener('pointerdown',event=>event.stopPropagation());
 screenCollapse.addEventListener('click',event=>{event.stopPropagation();collapseScreen();});
-async function sendRemoteText(){
- const field=document.getElementById('remote-text');
- const value=field.value;
- if(!value.length)return;
- if(value.length>512){status.textContent='Максимум 512 символов';return;}
- const delivered=await send('TEXT:'+value);
- if(delivered){field.value='';status.textContent='Текст отправлен в активное поле телевизора';}
- else{status.textContent='Текст не принят. Проверь, что на телевизоре выделено поле ввода.';}
+const terminalInput=document.getElementById('remote-text');
+const terminalOutput=document.getElementById('terminal-output');
+const terminalBridgeStatus=document.getElementById('terminal-bridge-status');
+let terminalInputTimer=null,terminalPollTimer=null,terminalPollBusy=false,lastTerminalOutput='';
+async function postTerminalInput(submit){
+ try{
+  const response=await fetch('/terminal/input?k='+encodeURIComponent(token),{
+   method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({text:terminalInput.value,submit:!!submit})
+  });
+  const result=await response.json();
+  if(!response.ok||!result.ok)throw new Error(result.message||'bridge');
+  terminalBridgeStatus.textContent=result.active
+   ?(submit?'Команда передана · подтверждение опасных действий — на ТВ':'Синхронизация с терминалом ТВ')
+   :'Открой ADB Shell / Терминал на телевизоре';
+  if(submit&&result.active)terminalInput.value='';
+ }catch(error){terminalBridgeStatus.textContent='Нет связи с терминалом ТВ';}
 }
-document.getElementById('remote-text-send').addEventListener('click',sendRemoteText);
-document.getElementById('remote-text').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();sendRemoteText();}});
+terminalInput.addEventListener('input',()=>{
+ if(terminalInputTimer!==null)clearTimeout(terminalInputTimer);
+ terminalInputTimer=setTimeout(()=>postTerminalInput(false),90);
+});
+terminalInput.addEventListener('keydown',event=>{
+ if(event.key==='Enter'){
+  event.preventDefault();
+  if(terminalInputTimer!==null){clearTimeout(terminalInputTimer);terminalInputTimer=null;}
+  postTerminalInput(true);
+ }
+});
+async function pollTerminalBridge(){
+ if(terminalPollBusy||document.visibilityState==='hidden')return;
+ terminalPollBusy=true;
+ try{
+  const response=await fetch('/terminal/state?k='+encodeURIComponent(token)+'&t='+Date.now(),{cache:'no-store'});
+  if(!response.ok)throw new Error('terminal');
+  const data=await response.json();
+  if(data.output!==lastTerminalOutput){
+   lastTerminalOutput=data.output||'';
+   terminalOutput.textContent=lastTerminalOutput||'Терминал подключён. Выполни команду на ТВ или введи её здесь.';
+   terminalOutput.scrollTop=terminalOutput.scrollHeight;
+  }
+  if(document.activeElement!==terminalInput&&terminalInput.value!==(data.input||'')){
+   terminalInput.value=data.input||'';
+  }
+  terminalBridgeStatus.textContent=data.active
+   ?'● Терминал ТВ подключён · ввод синхронизирован'
+   :'Терминал не открыт на ТВ · открой ADB Shell / Терминал';
+ }catch(error){terminalBridgeStatus.textContent='Ожидание связи с терминалом ТВ';}
+ finally{terminalPollBusy=false;}
+}
+pollTerminalBridge();
+terminalPollTimer=setInterval(pollTerminalBridge,450);
 async function startVideoStream(){
  if(!screenActive||videoPeer||videoStarting)return;
  videoStarting=true;

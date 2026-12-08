@@ -7,6 +7,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Color
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -143,7 +145,10 @@ class TerminalActivity : Activity() {
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         runButton = makeButton("ВЫПОЛНИТЬ  ▶", Color.rgb(0, 105, 125)) { executeInput() }
         actions.addView(runButton, LinearLayout.LayoutParams(0, 50, 2f))
-        actions.addView(makeButton("ОЧИСТИТЬ", Color.rgb(70, 70, 70)) { output.text = "" },
+        actions.addView(makeButton("ОЧИСТИТЬ", Color.rgb(70, 70, 70)) {
+            output.text = ""
+            RadikTerminalBridge.updateOutputFromTv("")
+        },
             LinearLayout.LayoutParams(0, 50, 1f))
         actions.addView(makeButton("НАЗАД", Color.rgb(70, 70, 70)) { finish() },
             LinearLayout.LayoutParams(0, 50, 1f))
@@ -155,7 +160,39 @@ class TerminalActivity : Activity() {
             setPadding(0, 5, 0, 0)
         })
         setContentView(root)
+        if (RadikTerminalBridge.inputText.isNotEmpty()) {
+            input.setText(RadikTerminalBridge.inputText)
+            input.setSelection(input.text.length)
+        }
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                RadikTerminalBridge.updateInputFromTv(s?.toString().orEmpty())
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
+        RadikTerminalBridge.updateOutputFromTv(output.text.toString())
         verifyShellAndRoot()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        RadikTerminalBridge.attach { text, submit ->
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    if (input.text.toString() != text) {
+                        input.setText(text)
+                        input.setSelection(input.text.length)
+                    }
+                    if (submit) executeInput()
+                }
+            }
+        }
+    }
+
+    override fun onStop() {
+        RadikTerminalBridge.detach()
+        super.onStop()
     }
 
     private fun makeButton(label: String, color: Int, action: () -> Unit) = Button(this).apply {
@@ -364,6 +401,7 @@ class TerminalActivity : Activity() {
     private fun append(value: String) {
         val combined = output.text.toString() + value
         output.text = if (combined.length > 80000) combined.takeLast(80000) else combined
+        RadikTerminalBridge.updateOutputFromTv(output.text.toString())
         val parent = output.parent as? ScrollView
         parent?.post { parent.fullScroll(View.FOCUS_DOWN) }
     }
