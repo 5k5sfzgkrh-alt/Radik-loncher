@@ -1,5 +1,5 @@
 name: Radik 0.3.22 Terminal Remote Sync signed release
-# Rebuild from branch HEAD, including the double-tap zoom reset patch.
+# Build the terminal bridge, live Safari input mirroring, and remote output polling from branch HEAD.
 
 on:
   push:
