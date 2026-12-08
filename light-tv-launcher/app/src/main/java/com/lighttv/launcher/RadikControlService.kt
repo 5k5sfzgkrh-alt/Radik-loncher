@@ -1322,9 +1322,9 @@ class RadikControlService : Service() {
         }
         val filename = rawPath.substringAfterLast('/').ifBlank { "download.bin" }
         val safeName = URLEncoder.encode(filename, "UTF-8").replace("+", "%20")
-        val header = "HTTP/1.1 200 OK\\r\\nContent-Type: application/octet-stream\\r\\n" +
-            "Content-Length: $size\\r\\nContent-Disposition: attachment; filename*=UTF-8''$safeName\\r\\n" +
-            "Connection: close\\r\\nCache-Control: no-store\\r\\n\\r\\n"
+        val header = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n" +
+            "Content-Length: $size\r\nContent-Disposition: attachment; filename*=UTF-8''$safeName\r\n" +
+            "Connection: close\r\nCache-Control: no-store\r\n\r\n"
         var process: Process? = null
         try {
             process = ProcessBuilder("su", "0", "sh", "-c", "cat '$safePath'")
