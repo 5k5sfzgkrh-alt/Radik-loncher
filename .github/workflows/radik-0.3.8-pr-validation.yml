@@ -1,4 +1,4 @@
-name: Radik 0.3.8 PR Validation
+name: Radik 0.3.9 PR Validation
 
 on:
   pull_request:
@@ -52,17 +52,17 @@ jobs:
           APK="light-tv-launcher/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee RADIK-APK-METADATA.txt
-          grep -q "package: name='com.radik.launcher.tv.assisdev' versionCode='15' versionName='Radik 0.3.8'" RADIK-APK-METADATA.txt
+          grep -q "package: name='com.radik.launcher.tv.assisdev' versionCode='15' versionName='Radik 0.3.9'" RADIK-APK-METADATA.txt
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           sha256sum "$APK" | tee RADIK-APK-SHA256.txt
           mkdir -p dist
-          cp "$APK" dist/Radik-0.3.8-PR-validation.apk
+          cp "$APK" dist/Radik-0.3.9-PR-validation.apk
           cp RADIK-APK-METADATA.txt RADIK-APK-SHA256.txt dist/
 
       - name: Upload isolated validation APK
         uses: actions/upload-artifact@v4
         with:
-          name: Radik-0.3.8-PR-validation-${{ github.event.pull_request.number }}
+          name: Radik-0.3.9-PR-validation-${{ github.event.pull_request.number }}
           path: dist/*
           if-no-files-found: error
           retention-days: 7
