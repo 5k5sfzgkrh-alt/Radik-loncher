@@ -40,3 +40,16 @@
 - Не включать удаление/отключение системных пакетов через Safari до отдельного аудита и подтверждения пользователя.
 - myRemote upstream не содержит LICENSE в зафиксированном коммите. Пользователь сообщил, что автор дал разрешение; это разрешение не заменяет публичную лицензию и его условия/атрибуцию следует сохранить отдельно.
 - ADB Remote helper лицензирован GPL-3.0. При распространении бинарников и производных исходников соблюсти GPL-3.0 и сохранить исходники/уведомления. Полный текст лицензии уже есть в корневом `LICENSE`.
+
+
+## Radik 0.3.10 — low-memory Safari file manager
+
+- File operations are integrated into the existing `RadikControlService`; no second server or runtime is added.
+- Browser uploads use sequential 48 KiB chunks, with a 128 MiB per-file limit. The TV does not load the complete upload into RAM.
+- Mutations are restricted to canonical paths inside `/storage/emulated/0`. `/system`, `/vendor`, boot-related paths and other partitions remain read-only in Safari.
+- Supported operations: create folder, upload, download (existing 5 MiB read cap), rename, copy, move, and move to the hidden `.RadikTrash` folder instead of permanent deletion.
+- Uploads use temporary `.radik-upload-*.part` files and are renamed into place only after all expected bytes arrive. Incomplete uploads are cancelled or expired.
+- At most two upload sessions are accepted; the UI sends one file sequentially. No thumbnails, media indexing, background scanning, WebDAV or archive extraction are added.
+- Copy/move destinations must be inside internal shared storage and must not overwrite an existing file.
+- The paired QR token remains required for every file endpoint. Keep the service LAN-only; do not expose its port to the internet.
+- TV-side validation is still required: test upload/download, Unicode names, folder operations, large-file interruption, free-space handling, and confirm system/vendor paths reject all mutations.
