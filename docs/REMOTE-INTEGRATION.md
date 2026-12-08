@@ -53,3 +53,13 @@
 - Copy/move destinations must be inside internal shared storage and must not overwrite an existing file.
 - The paired QR token remains required for every file endpoint. Keep the service LAN-only; do not expose its port to the internet.
 - TV-side validation is still required: test upload/download, Unicode names, folder operations, large-file interruption, free-space handling, and confirm system/vendor paths reject all mutations.
+
+
+## Radik 0.3.11 — weather refresh reliability
+
+- Open-Meteo is now the direct weather source; the previous ProjectEOL MCP handshake and its extra request/timeout path were removed.
+- City coordinates are cached locally and resolved again only when the city changes or the cache is missing.
+- Successful forecasts refresh every 30 minutes. Failed requests retry after 5 minutes while the launcher is active.
+- Manual refresh is queued if another request is already running; stale values remain visible with an explicit refresh-error status instead of being presented as fresh.
+- Weather network work runs on a background-priority thread with bounded HTTP timeouts; no polling loop or persistent worker is added.
+- Verify on TV: manual refresh, 30-minute refresh, temporary network loss and recovery, city changes, and status text.
