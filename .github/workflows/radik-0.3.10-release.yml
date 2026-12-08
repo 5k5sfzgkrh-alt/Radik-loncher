@@ -2,7 +2,7 @@ name: Radik 0.3.10 signed release
 
 on:
   push:
-    branches: [radik-0.3.10-fixes]
+    branches: [radik-0.3.10-lite-file-manager]
     paths:
       - "light-tv-launcher/**"
       - ".github/workflows/radik-0.3.10-release.yml"
@@ -12,7 +12,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: radik-0.3.10-fixes-release
+  group: radik-0.3.10-lite-file-manager-release
   cancel-in-progress: false
 
 jobs:
