@@ -2,7 +2,7 @@ name: Radik 0.3.12 signed release
 
 on:
   push:
-    branches: [radik-0.3.12-weather-fix]
+    branches: [radik-0.3.12-remote-stability]
     paths:
       - "light-tv-launcher/**"
       - ".github/workflows/radik-0.3.12-release.yml"
@@ -12,7 +12,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: radik-0.3.12-weather-fix-release
+  group: radik-0.3.12-remote-stability-release
   cancel-in-progress: true
 
 jobs:
@@ -95,7 +95,7 @@ jobs:
           body: |
             Radik 0.3.12 signed update.
             Package: com.radik.launcher.tv. Version code: 19.
-            Built from the dedicated radik-0.3.12-weather-fix branch. Signing fingerprint and SHA-256 are attached.
+            Built from the dedicated radik-0.3.12-remote-stability branch. Signing fingerprint and SHA-256 are attached.
             ZRAM is configured conservatively at boot; active existing swap is left untouched.
             Install as an update over the current Radik. Do not uninstall or clear app data.
           files: dist/*
