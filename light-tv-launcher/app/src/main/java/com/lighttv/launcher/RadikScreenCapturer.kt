@@ -7,7 +7,6 @@ import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
-import android.os.Handler
 import android.view.Surface
 import livekit.org.webrtc.CapturerObserver
 import livekit.org.webrtc.SurfaceTextureHelper
@@ -38,9 +37,9 @@ internal class RadikScreenCapturer(
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
             synchronized(this@RadikScreenCapturer) {
+                if (started) observer?.onCapturerStopped()
                 started = false
                 virtualDisplay = null
-                observer?.onCapturerStopped()
                 onProjectionStopped()
             }
         }
