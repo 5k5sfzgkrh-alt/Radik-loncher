@@ -1786,7 +1786,6 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <section class="screen-panel">
 <div id="screen-toggle" class="off" role="status">LIVE · экран ТВ запускается автоматически</div>
 <div class="screen-toolbar">
-<button id="screen-snapshot" type="button">Снимок</button>
 <button id="zoom-out" type="button" aria-label="Уменьшить экран">−</button>
 <button id="zoom-reset" type="button">100%</button>
 <button id="zoom-in" type="button" aria-label="Увеличить экран">+</button>
@@ -1890,8 +1889,7 @@ const zoomIn=document.getElementById('zoom-in');
 const zoomReset=document.getElementById('zoom-reset');
 const screenFull=document.getElementById('screen-full');
 const screenCollapse=document.getElementById('screen-collapse');
-const screenSnapshot=document.getElementById('screen-snapshot');
-let screenTimer=null,screenBusy=false,screenActive=false,tvSleeping=false,powerBusy=false;
+let screenActive=false,tvSleeping=false,powerBusy=false;
 let videoPeer=null,videoStarting=false,videoRetries=0;
 let zoom=1,panX=0,panY=0;
 let commandSequence=Math.max(Date.now()*1000,Number(localStorage.getItem('radiq-command-sequence')||0)+1);
@@ -2189,7 +2187,7 @@ async function pollRemoteState(){
  }finally{stateBusy=false;}
 }
 startStatePolling();
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){startStatePolling();if(document.getElementById('remote-panel').style.display!=='none'&&!screenActive)startScreen();}else{stopStatePolling();if(screenActive)stopScreen();}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){startStatePolling();checkConnection();}else{stopStatePolling();}});
 function applyZoom(){
  zoom=Math.max(1,Math.min(4,zoom));
  if(zoom===1){panX=0;panY=0;}
@@ -2206,17 +2204,6 @@ function setZoom(next){zoom=next;applyZoom();}
 zoomIn.addEventListener('click',()=>setZoom(zoom+0.25));
 zoomOut.addEventListener('click',()=>setZoom(zoom-0.25));
 zoomReset.addEventListener('click',()=>setZoom(1));
-async function takeSnapshot(){
- if(screenActive)stopScreen();
- screenFrame.style.display='block';
- screenToggle.textContent='Запустить LIVE';
- screenToggle.classList.add('off');
- screenBusy=true;
- screen.onload=()=>{screenBusy=false;status.textContent='Снимок экрана ТВ получен';updateScreenPointer();};
- screen.onerror=()=>{screenBusy=false;status.textContent='Не удалось получить снимок экрана';};
- screen.src='/screen?k='+encodeURIComponent(token)+'&t='+Date.now();
-}
-screenSnapshot.addEventListener('click',takeSnapshot);
 function collapseScreen(){screenFrame.classList.remove('expanded');screenFull.textContent='Во весь экран';screenFull.setAttribute('aria-pressed','false');screenCollapse.style.display='none';}
 screenFull.addEventListener('click',()=>{
  const expanded=screenFrame.classList.toggle('expanded');
@@ -2238,22 +2225,6 @@ async function sendRemoteText(){
 }
 document.getElementById('remote-text-send').addEventListener('click',sendRemoteText);
 document.getElementById('remote-text').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();sendRemoteText();}});
-function requestScreen(){
- if(!screenActive||screenBusy||videoPeer||videoStarting)return;
- screenBusy=true;
- screen.onload=()=>{
-  screenBusy=false;
-  updateScreenPointer();
-  if(screenActive&&!videoPeer)screenTimer=setTimeout(requestScreen,500);
- };
- screen.onerror=()=>{
-  screenBusy=false;
-  if(screenActive&&!videoPeer)screenTimer=setTimeout(requestScreen,900);
- };
- screen.style.display='block';screenVideo.style.display='none';
- screenToggle.textContent='LIVE · резервный режим';
- screen.src='/screen?k='+encodeURIComponent(token)+'&t='+Date.now();
-}
 async function startVideoStream(){
  if(!screenActive||videoPeer||videoStarting)return;
  videoStarting=true;
@@ -2278,15 +2249,9 @@ async function startVideoStream(){
    if(pc.connectionState==='failed'){
     if(screenActive){
      stopVideoStream();
-     if(videoRetries<2){
-      videoRetries++;
-      status.textContent='Видеосвязь прервана · переподключение…';
-      setTimeout(()=>{if(screenActive)startVideoStream();},1200);
-     }else{
-      videoRetries=0;
-      status.textContent='Видеопоток недоступен · включён облегчённый режим';
-      requestScreen();
-     }
+     videoRetries++;
+     status.textContent='Видеосвязь прервана · переподключение…';
+     setTimeout(()=>{if(screenActive&&!videoPeer&&!videoStarting)startVideoStream();},Math.min(8000,1000+videoRetries*1000));
     }
    }else if(pc.connectionState==='disconnected'&&screenActive){
     status.textContent='Восстанавливаю видеосвязь…';
@@ -2308,17 +2273,15 @@ async function startVideoStream(){
   const answer=await response.json();
   if(!response.ok||!answer.ok)throw new Error(answer.message||'WebRTC недоступен');
   await pc.setRemoteDescription({type:answer.type,sdp:answer.sdp});
-  if(screenTimer!==null){clearTimeout(screenTimer);screenTimer=null;}
-  screenBusy=false;
   videoRetries=0;
   screenToggle.textContent='LIVE · видео';
   status.textContent='● Прямая видеотрансляция · WebRTC';
  }catch(error){
   if(pc){try{pc.close();}catch(e){}}
   if(videoPeer===pc)videoPeer=null;
-  screenVideo.srcObject=null;screenVideo.style.display='none';screen.style.display='block';
-  status.textContent=(error&&error.message?error.message:'WebRTC недоступен')+' · резервный режим';
-  if(screenActive){videoStarting=false;requestScreen();}
+  screenVideo.srcObject=null;screenVideo.style.display='none';
+  status.textContent='Нет связи с экраном ТВ · повторное подключение…';
+  if(screenActive)setTimeout(()=>{if(!videoPeer&&!videoStarting)startVideoStream();},1800);
  }finally{videoStarting=false;}
 }
 function stopVideoStream(){
@@ -2327,15 +2290,6 @@ function stopVideoStream(){
  try{screenVideo.pause();screenVideo.srcObject=null;}catch(e){}
  screenVideo.style.display='none';
  fetch('/video/stop?k='+encodeURIComponent(token),{method:'POST',keepalive:true}).catch(()=>{});
-}
-function stopScreen(){
- screenActive=false;
- if(screenTimer!==null){clearTimeout(screenTimer);screenTimer=null;}
- stopVideoStream();
- screenBusy=false;screen.onload=null;screen.onerror=null;screen.removeAttribute('src');screenFrame.style.display='none';screenPointer.style.display='none';screenPointers.clear();screenScrolling=false;screenScrollAxis=null;touchStart=null;dragging=false;cancelPendingSingleClick();if(screenMoveTimer!==null){clearTimeout(screenMoveTimer);screenMoveTimer=null;}pendingScreenMove=null;
- collapseScreen();
- screenToggle.textContent='Показать экран ТВ';screenToggle.classList.add('off');
- setZoom(1);
 }
 function startScreen(){
  screenActive=true;
@@ -2359,14 +2313,12 @@ function sourcePoint(clientX,clientY){
 }
 const tabNames=['remote','apps','files','apk'];
 function selectTab(name){
- if(name!=='remote'&&screenActive)stopScreen();
  tabNames.forEach(tab=>{
   document.getElementById(tab+'-panel').style.display=tab===name?'block':'none';
   document.getElementById('tab-'+tab).classList.toggle('active',tab===name);
  });
  if(name==='apps')loadApps();
  if(name==='files')loadFiles(document.getElementById('files-path').value||'/storage/emulated/0');
-  if(name==='remote'&&!screenActive)startScreen();
 }
 tabNames.forEach(name=>document.getElementById('tab-'+name).addEventListener('click',()=>selectTab(name)));
 // Start live automatically when the Safari remote opens; no extra button press required.
@@ -2604,15 +2556,7 @@ async function checkProtocol(){
 }
 checkProtocol();
 healthTimer=setInterval(checkConnection,15000);
-document.addEventListener('visibilitychange',()=>{
- if(document.visibilityState==='hidden'){
-  if(screenActive)stopScreen();
- }else{
-  checkConnection();
-  const remoteVisible=document.getElementById('remote-panel').style.display!=='none';
-  if(remoteVisible&&!screenActive)startScreen();
- }
-});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='hidden')checkConnection();});
 window.addEventListener('pageshow',checkConnection);
 window.addEventListener('pagehide',()=>{
  screenActive=false;
