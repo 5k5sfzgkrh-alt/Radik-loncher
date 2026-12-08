@@ -42,16 +42,34 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Build Radik 0.2.0
-        working-directory: light-tv-launcher
-        run: gradle --no-daemon lintDebug assembleDebug
-
-      - name: Verify APK identity and signature
+      - name: Restore persistent Radik release keystore
+        env:
+          RADIK_KEYSTORE_BASE64: ${{ secrets.RADIK_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
-          APK="light-tv-launcher/app/build/outputs/apk/debug/app-debug.apk"
+          test -n "$RADIK_KEYSTORE_BASE64"
+          printf '%s' "$RADIK_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/radik-release.jks"
+          test -s "$RUNNER_TEMP/radik-release.jks"
+          keytool -list -keystore "$RUNNER_TEMP/radik-release.jks" \
+            -storepass "${{ secrets.RADIK_KEYSTORE_PASSWORD }}" \
+            -alias "${{ secrets.RADIK_KEY_ALIAS }}" >/dev/null
+
+      - name: Build signed Radik 0.2.1
+        working-directory: light-tv-launcher
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/radik-release.jks
+          KEYSTORE_PASSWORD: ${{ secrets.RADIK_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RADIK_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RADIK_KEY_PASSWORD }}
+        run: gradle --no-daemon lintRelease assembleRelease
+
+      - name: Verify APK identity and persistent signature
+        run: |
+          set -euo pipefail
+          APK="light-tv-launcher/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee /tmp/radik-badging.txt
-          grep -q "package: name='com.radik.launcher.tv' versionCode='2' versionName='Radik 0.2.0'" /tmp/radik-badging.txt
+          grep -q "package: name='com.radik.launcher.tv' versionCode='3' versionName='Radik 0.2.1'" /tmp/radik-badging.txt
           grep -q "sdkVersion:'26'" /tmp/radik-badging.txt
           grep -q "targetSdkVersion:'34'" /tmp/radik-badging.txt
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
@@ -60,7 +78,7 @@ jobs:
       - name: Prepare release files
         run: |
           mkdir -p dist
-          cp light-tv-launcher/app/build/outputs/apk/debug/app-debug.apk dist/Radik-0.2.0.apk
+          cp light-tv-launcher/app/build/outputs/apk/release/app-release.apk dist/Radik-0.2.1.apk
           cp /tmp/radik-badging.txt dist/RADIK-APK-METADATA.txt
           cp /tmp/radik-certificate.txt dist/RADIK-SIGNING-CERTIFICATE.txt
           sha256sum dist/Radik-0.2.0.apk > dist/SHA256SUMS.txt
@@ -78,13 +96,14 @@ jobs:
       - name: Publish APK as GitHub Release asset
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: radik-0.2.0-build-${{ github.run_number }}
-          name: Radik 0.2.0 build ${{ github.run_number }}
+          tag_name: radik-0.2.1-build-${{ github.run_number }}
+          name: Radik 0.2.1 build ${{ github.run_number }}
           body: |
-            Automated Radik 0.2.0 build.
+            Automated Radik 0.2.1 release build.
             APK package: com.radik.launcher.tv
             Android 8.0+; target Android 14.
-            This is a debug-signed build. Verify signing compatibility before updating an installed copy.
+            Signed with the persistent Radik release keystore restored from GitHub Actions Secrets.
+            Verify the displayed SHA-256 certificate fingerprint against the previously installed Radik build before installation.
           files: dist/*
           fail_on_unmatched_files: true
           make_latest: false

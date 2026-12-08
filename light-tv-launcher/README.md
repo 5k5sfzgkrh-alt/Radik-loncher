@@ -3,7 +3,7 @@
 ## APK identity
 - Package: `com.radik.launcher.tv`
 - Namespace / Activity package: `com.lighttv.launcher`
-- Version: `Radik 0.1.0` (versionCode 1)
+- Version: `Radik 0.2.1` (versionCode 3)
 - Minimum Android: API 26
 - Target Android: API 34
 - Compile SDK: API 35
@@ -14,12 +14,12 @@ Requirements: JDK 17+, Android SDK platform 35, Build Tools 35.0.0, Gradle 8.9.
 
 ```bash
 cd light-tv-launcher
-gradle --no-daemon lintDebug assembleDebug
+gradle --no-daemon lintRelease assembleRelease
 ```
 
-APK: `app/build/outputs/apk/debug/app-debug.apk`.
+Release APK: `app/build/outputs/apk/release/app-release.apk`.
 
-GitHub Actions workflow `.github/workflows/light-tv-launcher.yml` builds the debug APK, verifies package identity/signature and publishes a release. The AOSP Android 14 TV smoke test is `.github/workflows/radik-aosp-design-test.yml`.
+GitHub Actions workflow `.github/workflows/light-tv-launcher.yml` restores the persistent `radik-release.jks` from GitHub Secrets, builds a release APK, verifies package identity/signature and publishes a GitHub Release. Pull-request validation builds a separate debug APK without exposing signing secrets. The AOSP Android 14 TV smoke test is `.github/workflows/radik-aosp-design-test.yml`.
 
 ## Feature baseline
 The starting application code was ported from the private Radiq Launcher project:
@@ -36,4 +36,4 @@ The browser does not write, delete, rename, remount or flash partitions. The lau
 
 AOSP emulator checks validate Android UI/build behaviour only. They do not prove compatibility or performance on the physical HiSilicon TV. Root operations, pointer injection, AirPlay playback, Wi-Fi stability and memory use require a separate test on the television.
 
-Debug APKs may be signed with a different key on each runner. Check signing compatibility before updating an installed build. Keep the existing launcher and a rollback route until the new APK is verified on the TV.
+Pull-request debug APKs may be signed with a different key on each runner and must not be used to update an installed build. The release workflow uses the persistent secrets `RADIK_KEYSTORE_BASE64`, `RADIK_KEYSTORE_PASSWORD`, `RADIK_KEY_ALIAS`, and `RADIK_KEY_PASSWORD`; this signing key must remain unchanged to preserve update compatibility. Keep the existing launcher and a rollback route until the new APK is verified on the TV.
