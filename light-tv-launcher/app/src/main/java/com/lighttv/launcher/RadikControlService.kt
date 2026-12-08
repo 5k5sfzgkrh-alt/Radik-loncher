@@ -1652,7 +1652,46 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 .tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0 14px}
 .tabs .tab{background:#263b4b;min-height:44px;padding:6px 3px;font-size:12px;font-weight:600}
 .tabs .tab.active{background:#087f70}
-#apk-panel,#apps-panel,#files-panel{display:none}\n.manage-card{background:#172633;border:1px solid #40596b;border-radius:7px;padding:12px;margin:10px 0}\n.manage-card input{width:100%;min-height:46px;border:1px solid #526a7a;border-radius:5px;background:#0c151d;color:#fff;padding:10px;font-size:14px}\n.manage-list{display:grid;gap:7px;margin-top:10px}\n.manage-row{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#0c151d;border:1px solid #304858;border-radius:5px;padding:9px;min-height:52px}\n.manage-row .meta{min-width:0;overflow-wrap:anywhere;font-size:13px}\n.manage-row small{display:block;color:#9fb4c4;font-size:10px;margin-top:3px}\n.manage-row button{min-height:40px;padding:7px 10px;font-size:12px;flex-shrink:0}\n.manage-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}\n.manage-actions button{min-height:44px}
+#apk-panel,#apps-panel,#files-panel{display:none}\n.manage-card{background:#172633;border:1px solid #40596b;border-radius:7px;padding:12px;margin:10px 0}
+.manage-card input{width:100%;min-height:46px;border:1px solid #526a7a;border-radius:5px;background:#0c151d;color:#fff;padding:10px;font-size:14px}
+.manage-list{display:grid;gap:8px;margin-top:10px}
+.manage-row{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#0c151d;border:1px solid #304858;border-radius:7px;padding:10px;min-height:58px}
+.manage-row:focus,.manage-row:focus-within{outline:3px solid #29c7ff;outline-offset:1px;border-color:#29c7ff}
+.manage-row.selected{background:#183d53;border-color:#25baff;box-shadow:inset 5px 0 #25baff}
+.manage-row .meta{min-width:0;overflow-wrap:anywhere;font-size:14px}
+.manage-row small{display:block;color:#b8cbd7;font-size:11px;margin-top:4px}
+.manage-row button{min-height:42px;padding:7px 10px;font-size:12px;flex-shrink:0}
+.manage-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}
+.manage-actions button{min-height:44px}
+#files-panel .manage-card{background:#101f2a;border-color:#36566a}
+.files-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.files-head strong{font-size:19px;letter-spacing:.2px}
+.files-tag{font-size:10px;font-weight:800;letter-spacing:1px;color:#07141d;background:#31c8ef;padding:6px 9px;border-radius:3px}
+.files-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px}
+.files-toolbar button,.files-toolbar input{min-height:46px}
+.files-crumb{font-size:11px;color:#9eb8c8;overflow-wrap:anywhere;margin:8px 0}
+.files-categories{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:10px 0}
+.files-category{min-height:68px!important;border-radius:4px!important;text-align:left;padding:9px!important;font-weight:800;font-size:13px!important;border:2px solid transparent!important}
+.files-category span{display:block;font-size:10px;font-weight:500;opacity:.85;margin-top:4px}
+.files-category.active{outline:3px solid #fff;outline-offset:1px;border-color:#07141d!important}
+.files-category[data-category="video"]{background:#087fbb}
+.files-category[data-category="photo"]{background:#a44ac2}
+.files-category[data-category="music"]{background:#087f70}
+.files-category[data-category="apk"]{background:#c47b19}
+.files-category[data-category="docs"]{background:#3568b8}
+.files-category[data-category="all"]{background:#536879}
+.files-workspace{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(140px,.8fr);gap:9px;align-items:start}
+.files-list-pane,.files-info{min-width:0;background:#0c151d;border:1px solid #304858;border-radius:6px;padding:9px}
+.files-info{position:sticky;top:8px}
+.files-info h3{font-size:14px;margin:0 0 8px;overflow-wrap:anywhere}
+.files-info p{font-size:11px;color:#b8cbd7;line-height:1.45;overflow-wrap:anywhere;margin:6px 0}
+.files-info .files-info-icon{font-size:30px;margin-bottom:6px}
+.files-info button{width:100%;margin-top:6px;min-height:40px;font-size:12px}
+.files-context{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:9px}
+.files-context button{min-height:40px;font-size:12px}
+.files-empty{padding:18px 8px;color:#9eb8c8;font-size:12px;text-align:center}
+#files-operation-status{min-height:18px;margin:8px 0}
+@media(max-width:420px){.files-workspace{grid-template-columns:minmax(0,1fr)}.files-info{position:static}.files-categories{grid-template-columns:repeat(3,minmax(0,1fr))}.files-category{min-height:60px!important}}
 .apk-card{background:#172633;border:1px solid #40596b;border-radius:7px;padding:14px}
 .apk-card h3{margin:2px 0 8px;font-size:18px}
 .apk-card p{color:#b7c7d2;font-size:13px;line-height:1.45}
@@ -1766,14 +1805,28 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 </div></section>
 <section id="files-panel">
 <div class="manage-card">
-<strong>Файлы телевизора</strong>
-<p class="apk-note">Системные каталоги доступны только для просмотра. Загрузка и изменения разрешены только во внутренней памяти пользователя. Удаление перемещает файл в корзину Radik.</p>
-<input id="files-path" type="text" value="/storage/emulated/0" autocapitalize="off" spellcheck="false">
-<div class="manage-actions"><button id="files-go" type="button">Открыть путь</button><button id="files-up" type="button">↑ На уровень выше</button></div>
-<div class="manage-actions"><button id="files-new-folder" type="button">＋ Папка</button><button id="files-upload-button" type="button">↑ Загрузить с iPhone</button></div>
+<div class="files-head"><strong>Проводник Radik</strong><span class="files-tag">METRO</span></div>
+<p class="apk-note">Яркие категории, крупный фокус и сведения о выбранном объекте. Изменения разрешены только во внутренней памяти пользователя; удаление отправляет файлы в корзину Radik.</p>
+<div class="files-toolbar"><input id="files-path" type="text" value="/storage/emulated/0" autocapitalize="off" spellcheck="false" aria-label="Текущий путь"><button id="files-go" type="button">Перейти</button></div>
+<div class="files-crumb" id="files-crumb">Внутренняя память · /storage/emulated/0</div>
+<div class="manage-actions"><button id="files-up" type="button">↑ Вверх</button><button id="files-new-folder" type="button">＋ Новая папка</button></div>
+<div class="manage-actions"><button id="files-upload-button" type="button">↑ Загрузить с iPhone</button><button id="files-sort" type="button">Сортировка: имя ↑</button></div>
 <input id="files-upload-input" type="file" hidden>
+<input id="files-search" type="search" placeholder="Поиск в текущей папке" aria-label="Поиск файлов" style="margin-top:8px">
+<div class="files-categories" aria-label="Категории файлов">
+<button class="files-category active" type="button" data-category="all">Все<span>Все объекты</span></button>
+<button class="files-category" type="button" data-category="video">Видео<span>Фильмы и ролики</span></button>
+<button class="files-category" type="button" data-category="photo">Фото<span>Изображения</span></button>
+<button class="files-category" type="button" data-category="music">Музыка<span>Аудиофайлы</span></button>
+<button class="files-category" type="button" data-category="apk">APK<span>Приложения</span></button>
+<button class="files-category" type="button" data-category="docs">Документы<span>PDF и офисные</span></button>
+</div>
 <div id="files-operation-status" class="apk-note" role="status"></div>
-<div class="manage-list" id="files-list"><div class="apk-note">Открой каталог для просмотра.</div></div></div></section>
+<div class="files-workspace">
+<div class="files-list-pane"><div class="manage-list" id="files-list" aria-label="Содержимое папки"><div class="files-empty">Открой каталог для просмотра.</div></div></div>
+<aside class="files-info" id="files-info" aria-live="polite"><div class="files-info-icon">📂</div><h3>Выбери файл или папку</h3><p>Здесь появятся тип, размер и полный путь выбранного объекта.</p></aside>
+</div>
+</div></section>
 <section id="apk-panel">
 <div class="apk-card">
 <h3>Передача APK на телевизор</h3>
@@ -2255,70 +2308,97 @@ document.getElementById('apps-refresh').addEventListener('click',loadApps);
 document.getElementById('apps-search').addEventListener('input',()=>renderApps(remoteAppsCache));
 
 const FILES_ROOT='/storage/emulated/0';
+let filesCurrentPath=FILES_ROOT,filesEntries=[],filesSelected=null,filesCategory='all',filesSortDescending=false;
 function filesCanModify(path){return path===FILES_ROOT||path.startsWith(FILES_ROOT+'/');}
+function filesType(entry){
+ if(entry.directory)return 'folders';
+ const ext=(entry.name.split('.').pop()||'').toLowerCase();
+ if(['mp4','mkv','avi','mov','webm','m4v','mpeg','mpg'].includes(ext))return 'video';
+ if(['jpg','jpeg','png','gif','webp','bmp','heic','avif'].includes(ext))return 'photo';
+ if(['mp3','m4a','aac','flac','wav','ogg','opus'].includes(ext))return 'music';
+ if(ext==='apk')return 'apk';
+ if(['pdf','txt','doc','docx','xls','xlsx','ppt','pptx','rtf','odt'].includes(ext))return 'docs';
+ return 'other';
+}
+function filesIcon(entry){if(entry.directory)return '📁';return ({video:'🎬',photo:'🖼️',music:'🎵',apk:'📦',docs:'📄'})[filesType(entry)]||'📃';}
+function filesSize(bytes){const n=Number(bytes||0);if(n<1024)return n+' Б';if(n<1048576)return (n/1024).toFixed(1)+' КБ';if(n<1073741824)return (n/1048576).toFixed(2)+' МБ';return (n/1073741824).toFixed(2)+' ГБ';}
+function filesFullPath(entry){return (filesCurrentPath==='/'?'':filesCurrentPath)+'/'+entry.name;}
 async function filesPost(route,payload){
  const response=await fetch(route+'?k='+encodeURIComponent(token),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
- const result=await response.json();
- if(!response.ok||!result.ok)throw new Error(result.message||'Операция не выполнена');
- return result;
+ const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.message||'Операция не выполнена');return result;
 }
 async function filesAction(route,payload,refreshPath){
- const statusEl=document.getElementById('files-operation-status');
- statusEl.textContent='Выполняю…';
- try{const result=await filesPost(route,payload);statusEl.textContent=result.message||'Готово';await loadFiles(refreshPath||document.getElementById('files-path').value);}
+ const statusEl=document.getElementById('files-operation-status');statusEl.textContent='Выполняю…';
+ try{const result=await filesPost(route,payload);statusEl.textContent=result.message||'Готово';await loadFiles(refreshPath||filesCurrentPath);}
  catch(error){statusEl.textContent=error.message||'Ошибка операции';}
 }
+function filesShowInfo(entry){
+ filesSelected=entry;const panel=document.getElementById('files-info');panel.replaceChildren();
+ const icon=document.createElement('div');icon.className='files-info-icon';icon.textContent=filesIcon(entry);
+ const title=document.createElement('h3');title.textContent=entry.name;
+ const type=document.createElement('p');type.textContent='Тип: '+(entry.directory?'Папка':filesType(entry).toUpperCase());
+ const size=document.createElement('p');size.textContent='Размер: '+(entry.directory?'—':filesSize(entry.size));
+ const path=document.createElement('p');path.textContent='Путь: '+filesFullPath(entry);
+ panel.append(icon,title,type,size,path);
+ const addAction=(label,fn)=>{const button=document.createElement('button');button.type='button';button.textContent=label;button.addEventListener('click',fn);panel.append(button);};
+ if(entry.directory)addAction('Открыть папку',()=>loadFiles(filesFullPath(entry)));
+ else{
+  const download=document.createElement('button');download.type='button';download.textContent='Скачать на iPhone';download.disabled=Number(entry.size||0)>5242880;
+  download.addEventListener('click',()=>{location.href='/file?k='+encodeURIComponent(token)+'&path='+encodeURIComponent(filesFullPath(entry));});panel.append(download);
+ }
+ const writable=filesCanModify(filesCurrentPath)&&!entry.name.startsWith('.RadikTrash');
+ if(writable){
+  addAction('Переименовать',()=>{const name=prompt('Новое имя',entry.name);if(name&&name!==entry.name)filesAction('/files/rename',{path:filesFullPath(entry),name});});
+  addAction('Копировать',()=>{const dest=prompt('Папка назначения',filesCurrentPath);if(dest)filesAction('/files/copy',{path:filesFullPath(entry),destination:dest});});
+  addAction('Переместить',()=>{const dest=prompt('Папка назначения',filesCurrentPath);if(dest)filesAction('/files/move',{path:filesFullPath(entry),destination:dest});});
+  addAction('В корзину',()=>{if(confirm('Переместить «'+entry.name+'» в корзину Radik?'))filesAction('/files/trash',{path:filesFullPath(entry)});});
+ }
+}
+function filesRender(){
+ const list=document.getElementById('files-list'),query=(document.getElementById('files-search').value||'').trim().toLocaleLowerCase('ru');
+ list.replaceChildren();
+ let entries=filesEntries.filter(entry=>(filesCategory==='all'||filesType(entry)===filesCategory)&&(entry.name||'').toLocaleLowerCase('ru').includes(query));
+ entries.sort((a,b)=>(a.directory===b.directory?0:a.directory?-1:1)||a.name.localeCompare(b.name,'ru'));
+ if(filesSortDescending)entries.reverse();
+ if(!entries.length){const empty=document.createElement('div');empty.className='files-empty';empty.textContent='В этой категории ничего не найдено.';list.append(empty);return;}
+ entries.forEach(entry=>{
+  const row=document.createElement('div');row.className='manage-row'+(filesSelected&&filesSelected.name===entry.name?' selected':'');row.tabIndex=0;row.setAttribute('role','button');row.setAttribute('aria-label',entry.name);
+  const meta=document.createElement('div');meta.className='meta';
+  const title=document.createElement('strong');title.textContent=filesIcon(entry)+'  '+entry.name;
+  const detail=document.createElement('small');detail.textContent=entry.directory?'ПАПКА':filesSize(entry.size);
+  meta.append(title,detail);row.append(meta);
+  const actions=document.createElement('div');actions.className='files-context';
+  const select=document.createElement('button');select.type='button';select.textContent='Сведения';select.addEventListener('click',event=>{event.stopPropagation();filesShowInfo(entry);filesRender();});actions.append(select);
+  const open=document.createElement('button');open.type='button';open.textContent=entry.directory?'Открыть':'Действия';open.addEventListener('click',event=>{event.stopPropagation();if(entry.directory)loadFiles(filesFullPath(entry));else{filesShowInfo(entry);filesRender();}});actions.append(open);
+  row.append(actions);
+  row.addEventListener('click',()=>{filesShowInfo(entry);filesRender();});
+  row.addEventListener('dblclick',()=>{if(entry.directory)loadFiles(filesFullPath(entry));else filesShowInfo(entry);});
+  row.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();if(entry.directory)loadFiles(filesFullPath(entry));else filesShowInfo(entry);}});
+  list.append(row);
+ });
+}
 async function loadFiles(path){
- const list=document.getElementById('files-list'),field=document.getElementById('files-path');
- list.textContent='Читаю каталог…';
+ const list=document.getElementById('files-list');list.innerHTML='<div class="files-empty">Читаю каталог…</div>';
  try{
   const response=await fetch('/files?k='+encodeURIComponent(token)+'&path='+encodeURIComponent(path),{cache:'no-store'});
-  const data=await response.json();
-  if(!data.ok)throw new Error(data.message||'Каталог недоступен');
-  field.value=data.path;
+  const data=await response.json();if(!data.ok)throw new Error(data.message||'Каталог недоступен');
+  filesCurrentPath=data.path;filesEntries=data.entries||[];filesSelected=null;
+  document.getElementById('files-path').value=data.path;
+  document.getElementById('files-crumb').textContent=(data.path===FILES_ROOT?'Внутренняя память':data.path.split('/').filter(Boolean).join(' / '))+' · '+data.path;
   const writable=filesCanModify(data.path);
   document.getElementById('files-new-folder').disabled=!writable;
   document.getElementById('files-upload-button').disabled=!writable;
-  list.replaceChildren();
-  const entries=data.entries||[];
-  entries.sort((a,b)=>(a.directory===b.directory?0:a.directory?-1:1)||a.name.localeCompare(b.name,'ru'));
-  if(data.path!=='/'){
-   const parent=document.createElement('button');parent.textContent='↑ ..';parent.addEventListener('click',()=>loadFiles(data.parent));list.append(parent);
-  }
-  if(!entries.length){list.textContent='Каталог пуст.';return;}
-  entries.forEach(entry=>{
-   const fullPath=(data.path==='/'?'':data.path)+'/'+entry.name;
-   const row=document.createElement('div');row.className='manage-row';
-   const meta=document.createElement('div');meta.className='meta';
-   const title=document.createElement('strong');title.textContent=(entry.directory?'📁 ':'📄 ')+entry.name;
-   const detail=document.createElement('small');detail.textContent=entry.directory?'Папка':(Number(entry.size||0).toLocaleString('ru-RU')+' байт');
-   meta.append(title,detail);row.append(meta);
-   const actions=document.createElement('div');actions.className='manage-actions';
-   if(entry.directory){
-    const open=document.createElement('button');open.textContent='Открыть';open.addEventListener('click',()=>loadFiles(fullPath));actions.append(open);
-   }else{
-    const download=document.createElement('button');download.textContent='Скачать';download.disabled=Number(entry.size||0)>5242880;
-    download.addEventListener('click',()=>{location.href='/file?k='+encodeURIComponent(token)+'&path='+encodeURIComponent(fullPath);});actions.append(download);
-   }
-   if(writable&&!entry.name.startsWith('.RadikTrash')){
-    const rename=document.createElement('button');rename.textContent='Имя';rename.addEventListener('click',()=>{const name=prompt('Новое имя',entry.name);if(name&&name!==entry.name)filesAction('/files/rename',{path:fullPath,name},data.path);});actions.append(rename);
-    const copy=document.createElement('button');copy.textContent='Копия';copy.addEventListener('click',()=>{const dest=prompt('Папка назначения',data.path);if(dest)filesAction('/files/copy',{path:fullPath,destination:dest},data.path);});actions.append(copy);
-    const move=document.createElement('button');move.textContent='Переместить';move.addEventListener('click',()=>{const dest=prompt('Папка назначения',data.path);if(dest)filesAction('/files/move',{path:fullPath,destination:dest},data.path);});actions.append(move);
-    const trash=document.createElement('button');trash.textContent='В корзину';trash.style.background='#8d3535';trash.addEventListener('click',()=>{if(confirm('Переместить «'+entry.name+'» в корзину Radik?'))filesAction('/files/trash',{path:fullPath},data.path);});actions.append(trash);
-   }
-   row.append(actions);list.append(row);
-  });
- }catch(error){list.textContent=error.message||'Каталог недоступен. Проверь root и путь.';}
+  document.getElementById('files-info').innerHTML='<div class="files-info-icon">📂</div><h3>Выбери файл или папку</h3><p>Здесь появятся тип, размер и полный путь выбранного объекта.</p>';
+  filesRender();
+ }catch(error){list.innerHTML='';const empty=document.createElement('div');empty.className='files-empty';empty.textContent=error.message||'Каталог недоступен. Проверь root и путь.';list.append(empty);}
 }
 document.getElementById('files-go').addEventListener('click',()=>loadFiles(document.getElementById('files-path').value.trim()));
 document.getElementById('files-path').addEventListener('keydown',event=>{if(event.key==='Enter')loadFiles(event.currentTarget.value.trim());});
-document.getElementById('files-up').addEventListener('click',()=>{
- const path=document.getElementById('files-path').value||'/';
- loadFiles(path==='/'?'/':path.substring(0,path.lastIndexOf('/'))||'/');
-});
-document.getElementById('files-new-folder').addEventListener('click',()=>{
- const name=prompt('Имя новой папки');if(name)filesAction('/files/folder',{parent:document.getElementById('files-path').value,name});
-});
+document.getElementById('files-up').addEventListener('click',()=>{const path=filesCurrentPath;loadFiles(path==='/'?'/':path.substring(0,path.lastIndexOf('/'))||'/');});
+document.getElementById('files-new-folder').addEventListener('click',()=>{const name=prompt('Имя новой папки');if(name)filesAction('/files/folder',{parent:filesCurrentPath,name});});
+document.getElementById('files-sort').addEventListener('click',()=>{filesSortDescending=!filesSortDescending;document.getElementById('files-sort').textContent='Сортировка: имя '+(filesSortDescending?'↓':'↑');filesRender();});
+document.getElementById('files-search').addEventListener('input',filesRender);
+document.querySelectorAll('.files-category').forEach(button=>button.addEventListener('click',()=>{filesCategory=button.dataset.category;document.querySelectorAll('.files-category').forEach(item=>item.classList.toggle('active',item===button));filesRender();}));
 const filesUploadInput=document.getElementById('files-upload-input');
 document.getElementById('files-upload-button').addEventListener('click',()=>filesUploadInput.click());
 filesUploadInput.addEventListener('change',async()=>{
@@ -2327,22 +2407,18 @@ filesUploadInput.addEventListener('change',async()=>{
  try{
   if(file.size<1||file.size>128*1024*1024)throw new Error('Максимальный размер файла — 128 МБ');
   statusEl.textContent='Подготавливаю загрузку…';
-  const start=await filesPost('/files/upload/start',{parent:document.getElementById('files-path').value,name:file.name,size:file.size});
-  uploadId=start.uploadId;
+  const start=await filesPost('/files/upload/start',{parent:filesCurrentPath,name:file.name,size:file.size});uploadId=start.uploadId;
   const chunkSize=48*1024;
   for(let offset=0;offset<file.size;offset+=chunkSize){
-   const buffer=await file.slice(offset,Math.min(file.size,offset+chunkSize)).arrayBuffer();
-   const bytes=new Uint8Array(buffer);let binary='';
+   const buffer=await file.slice(offset,Math.min(file.size,offset+chunkSize)).arrayBuffer();const bytes=new Uint8Array(buffer);let binary='';
    for(let i=0;i<bytes.length;i+=1)binary+=String.fromCharCode(bytes[i]);
    await filesPost('/files/upload/chunk',{uploadId,data:btoa(binary)});
    statusEl.textContent='Загружено '+Math.min(file.size,offset+bytes.length).toLocaleString('ru-RU')+' из '+file.size.toLocaleString('ru-RU')+' байт';
   }
   const done=await filesPost('/files/upload/finish',{uploadId});uploadId='';
-  statusEl.textContent=done.message||'Файл загружен';await loadFiles(document.getElementById('files-path').value);
- }catch(error){
-  if(uploadId){try{await filesPost('/files/upload/cancel',{uploadId});}catch(ignore){}}
-  statusEl.textContent=error.message||'Не удалось загрузить файл';
- }finally{filesUploadInput.value='';}
+  statusEl.textContent=done.message||'Файл загружен';await loadFiles(filesCurrentPath);
+ }catch(error){if(uploadId){try{await filesPost('/files/upload/cancel',{uploadId});}catch(ignore){}}statusEl.textContent=error.message||'Не удалось загрузить файл';}
+ finally{filesUploadInput.value='';}
 });
 const apkUrl=document.getElementById('apk-url');
 const apkSha=document.getElementById('apk-sha');
