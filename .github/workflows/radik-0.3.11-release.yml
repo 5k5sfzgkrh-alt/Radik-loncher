@@ -94,7 +94,7 @@ jobs:
           name: Radik 0.3.11
           body: |
             Radik 0.3.11 signed update.
-            Package: com.radik.launcher.tv. Version code: 16.
+            Package: com.radik.launcher.tv. Version code: 18.
             Built from the dedicated radik-0.3.11-weather-fix branch. Signing fingerprint and SHA-256 are attached.
             ZRAM is configured conservatively at boot; active existing swap is left untouched.
             Install as an update over the current Radik. Do not uninstall or clear app data.
