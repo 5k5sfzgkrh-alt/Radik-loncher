@@ -134,7 +134,7 @@ object RadikWebFileManager {
         return JSONObject().put("ok", true).put("uploadId", id).put("chunkBytes", MAX_CHUNK_BYTES)
     }
 
-    fun appendUploadChunk(id: String, encoded: String): JSONObject {
+    @Synchronized fun appendUploadChunk(id: String, encoded: String): JSONObject {
         val session = uploads[id] ?: return error("Загрузка не найдена или истекла")
         if (encoded.length !in 4..(MAX_CHUNK_BYTES * 4 / 3 + 16)) return error("Некорректный размер блока")
         val bytes = try { Base64.decode(encoded, Base64.DEFAULT) } catch (_: Exception) { return error("Некорректные данные блока") }
@@ -148,7 +148,7 @@ object RadikWebFileManager {
         return JSONObject().put("ok", true).put("writtenBytes", session.writtenBytes)
     }
 
-    fun finishUpload(id: String): JSONObject {
+    @Synchronized fun finishUpload(id: String): JSONObject {
         val session = uploads[id] ?: return error("Загрузка не найдена или истекла")
         if (session.writtenBytes != session.expectedBytes) return error("Файл загружен не полностью")
         if (session.target.exists()) return error("Файл с таким именем уже появился")
@@ -157,9 +157,13 @@ object RadikWebFileManager {
         return result(ok, if (ok) "Файл загружен" else "Не удалось завершить загрузку")
     }
 
-    fun cancelUpload(id: String) {
+    @Synchronized fun cancelUpload(id: String) {
         val session = uploads.remove(id) ?: return
         root("rm -f " + quote(session.temp.path))
+    }
+
+    @Synchronized fun clearPendingUploads() {
+        uploads.keys.toList().forEach { cancelUpload(it) }
     }
 
     private fun expireUploads() {
