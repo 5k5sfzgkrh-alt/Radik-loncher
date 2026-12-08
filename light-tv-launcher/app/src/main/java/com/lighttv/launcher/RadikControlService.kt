@@ -1743,6 +1743,7 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 .screen-toolbar button{min-height:42px;padding:7px 4px;font-size:13px;background:#176b9b}
 .screen-frame{display:none;position:relative;width:100%;aspect-ratio:16/9;max-height:48vh;overflow:hidden;background:#000;margin-top:9px;border-radius:5px;touch-action:none;user-select:none;-webkit-user-select:none}
 #screen{display:block;width:100%;height:100%;object-fit:contain;margin:0;transform-origin:center center;pointer-events:none;will-change:transform}
+#screen-video{display:none;width:100%;height:100%;object-fit:contain;margin:0;transform-origin:center center;pointer-events:none;background:#000;will-change:transform}
 .screen-pointer-layer{position:absolute;inset:0;pointer-events:none;transform-origin:center center;will-change:transform;z-index:4}
 .screen-pointer{position:absolute;width:18px;height:18px;border:2px solid #fff;background:#1689c7;border-radius:50%;box-shadow:0 0 0 5px #1689c744,0 1px 5px #000;transform:translate(-50%,-50%);display:none}
 .screen-frame.expanded{display:block;position:fixed;inset:8px;width:auto;height:auto;max-height:none;aspect-ratio:auto;z-index:1000;border:1px solid #526a7a;box-shadow:0 0 0 9999px rgba(0,0,0,.92)}
@@ -1793,7 +1794,7 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 </div>
 <div class="screen-frame" id="screen-frame">
 <button id="screen-collapse" class="screen-collapse" type="button" aria-label="Выйти из полноэкранного режима">✕ Выйти</button>
-<img id="screen" alt="Экран телевизора"><div class="screen-pointer-layer" id="screen-pointer-layer"><div class="screen-pointer" id="screen-pointer"></div></div>
+<video id="screen-video" autoplay muted playsinline></video><img id="screen" alt="Экран телевизора"><div class="screen-pointer-layer" id="screen-pointer-layer"><div class="screen-pointer" id="screen-pointer"></div></div>
 </div>
 
 </section>
@@ -1880,6 +1881,7 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 const token=new URLSearchParams(location.search).get('k');
 const status=document.getElementById('s');
 const screen=document.getElementById('screen');
+const screenVideo=document.getElementById('screen-video');
 const screenFrame=document.getElementById('screen-frame');
 const screenToggle=document.getElementById('screen-toggle');
 const powerButton=document.getElementById('power');
@@ -1890,6 +1892,7 @@ const screenFull=document.getElementById('screen-full');
 const screenCollapse=document.getElementById('screen-collapse');
 const screenSnapshot=document.getElementById('screen-snapshot');
 let screenTimer=null,screenBusy=false,screenActive=false,tvSleeping=false,powerBusy=false;
+let videoPeer=null,videoStarting=false;
 let zoom=1,panX=0,panY=0;
 let commandSequence=Math.max(Date.now()*1000,Number(localStorage.getItem('radiq-command-sequence')||0)+1);
 function nextSequence(){
@@ -2235,24 +2238,76 @@ async function sendRemoteText(){
 document.getElementById('remote-text-send').addEventListener('click',sendRemoteText);
 document.getElementById('remote-text').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();sendRemoteText();}});
 function requestScreen(){
- if(!screenActive||screenBusy)return;
+ if(!screenActive||screenBusy||videoPeer||videoStarting)return;
  screenBusy=true;
- // Load the screenshot directly into the visible image: the previous Image() probe
- // downloaded every frame twice and increased both latency and Wi-Fi traffic.
  screen.onload=()=>{
   screenBusy=false;
   updateScreenPointer();
-  if(screenActive)screenTimer=setTimeout(requestScreen,100);
+  if(screenActive&&!videoPeer)screenTimer=setTimeout(requestScreen,500);
  };
  screen.onerror=()=>{
   screenBusy=false;
-  if(screenActive)screenTimer=setTimeout(requestScreen,400);
+  if(screenActive&&!videoPeer)screenTimer=setTimeout(requestScreen,900);
  };
+ screen.style.display='block';screenVideo.style.display='none';
  screen.src='/screen?k='+encodeURIComponent(token)+'&t='+Date.now();
+}
+async function startVideoStream(){
+ if(!screenActive||videoPeer||videoStarting)return;
+ videoStarting=true;
+ let pc=null;
+ try{
+  pc=new RTCPeerConnection({iceServers:[]});
+  videoPeer=pc;
+  pc.addTransceiver('video',{direction:'recvonly'});
+  pc.ontrack=event=>{
+   const stream=event.streams&&event.streams[0];
+   if(stream){screenVideo.srcObject=stream;screenVideo.style.display='block';screen.style.display='none';screenVideo.play().catch(()=>{});updateScreenPointer();}
+  };
+  pc.onconnectionstatechange=()=>{
+   if(pc.connectionState==='failed'||pc.connectionState==='disconnected'){
+    if(screenActive){status.textContent='Видеосвязь прервана · переподключение…';}
+   }
+  };
+  const offer=await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  await new Promise(resolve=>{
+   if(pc.iceGatheringState==='complete')return resolve();
+   const timeout=setTimeout(resolve,1800);
+   pc.addEventListener('icegatheringstatechange',()=>{
+    if(pc.iceGatheringState==='complete'){clearTimeout(timeout);resolve();}
+   });
+  });
+  const response=await fetch('/video/offer?k='+encodeURIComponent(token),{
+   method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({sdp:pc.localDescription.sdp})
+  });
+  const answer=await response.json();
+  if(!response.ok||!answer.ok)throw new Error(answer.message||'WebRTC недоступен');
+  await pc.setRemoteDescription({type:answer.type,sdp:answer.sdp});
+  if(screenTimer!==null){clearTimeout(screenTimer);screenTimer=null;}
+  screenBusy=false;
+  screenToggle.textContent='LIVE · видео';
+  status.textContent='● Прямая видеотрансляция · H.264';
+ }catch(error){
+  if(pc){try{pc.close();}catch(e){}}
+  if(videoPeer===pc)videoPeer=null;
+  screenVideo.srcObject=null;screenVideo.style.display='none';screen.style.display='block';
+  status.textContent=(error&&error.message?error.message:'WebRTC недоступен')+' · резервный режим';
+  if(screenActive)requestScreen();
+ }finally{videoStarting=false;}
+}
+function stopVideoStream(){
+ const pc=videoPeer;videoPeer=null;
+ if(pc){try{pc.close();}catch(e){}}
+ try{screenVideo.pause();screenVideo.srcObject=null;}catch(e){}
+ screenVideo.style.display='none';
+ fetch('/video/stop?k='+encodeURIComponent(token),{method:'POST',keepalive:true}).catch(()=>{});
 }
 function stopScreen(){
  screenActive=false;
  if(screenTimer!==null){clearTimeout(screenTimer);screenTimer=null;}
+ stopVideoStream();
  screenBusy=false;screen.onload=null;screen.onerror=null;screen.removeAttribute('src');screenFrame.style.display='none';screenPointer.style.display='none';screenPointers.clear();screenScrolling=false;screenScrollAxis=null;touchStart=null;dragging=false;cancelPendingSingleClick();if(screenMoveTimer!==null){clearTimeout(screenMoveTimer);screenMoveTimer=null;}pendingScreenMove=null;
  collapseScreen();
  screenToggle.textContent='Показать экран ТВ';screenToggle.classList.add('off');
@@ -2260,14 +2315,14 @@ function stopScreen(){
 }
 function startScreen(){
  screenActive=true;
- screenFrame.style.display='block';screenToggle.textContent='Скрыть экран';screenToggle.classList.remove('off');
- requestScreen();
+ screenFrame.style.display='block';screenToggle.textContent='LIVE · подключение видео…';screenToggle.classList.remove('off');
+ startVideoStream();
 }
 
 function sourcePoint(clientX,clientY){
  const rect=screenFrame.getBoundingClientRect();
  const fw=screenFrame.clientWidth,fh=screenFrame.clientHeight;
- const nw=screen.naturalWidth,nh=screen.naturalHeight;
+ const nw=screenVideo.videoWidth||screen.naturalWidth,nh=screenVideo.videoHeight||screen.naturalHeight;
  if(!nw||!nh||!fw||!fh)return null;
  const fit=Math.min(fw/nw,fh/nh);
  const imageW=nw*fit,imageH=nh*fit;
@@ -2529,6 +2584,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 window.addEventListener('pageshow',checkConnection);
 window.addEventListener('pagehide',()=>{
  screenActive=false;
+ stopVideoStream();
  if(screenTimer!==null)clearTimeout(screenTimer);
  screenTimer=null;
  if(healthTimer!==null)clearInterval(healthTimer);
