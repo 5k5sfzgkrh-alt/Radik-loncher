@@ -258,7 +258,7 @@ object ApkTransferManager {
             try {
                 FileInputStream(source).use { input ->
                     FileOutputStream(temporary).use { output ->
-                        input.copyTo(output, 128 * 1024)
+                        copyApkBytes(input, output)
                         output.fd.sync()
                     }
                 }
@@ -294,6 +294,18 @@ object ApkTransferManager {
         } finally {
             try { process.errorStream.close() } catch (_: Exception) { }
             if (process.isAlive) process.destroyForcibly()
+        }
+    }
+
+    private fun copyApkBytes(input: java.io.InputStream, output: java.io.OutputStream) {
+        val buffer = ByteArray(128 * 1024)
+        var total = 0L
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            if (total > MAX_APK_BYTES) throw IOException("APK превышает лимит 250 МБ")
+            output.write(buffer, 0, count)
         }
     }
 
