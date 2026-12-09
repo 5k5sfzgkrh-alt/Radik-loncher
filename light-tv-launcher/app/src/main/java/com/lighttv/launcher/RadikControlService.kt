@@ -1836,6 +1836,12 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <button id="screen-full" type="button">Во весь экран</button>
 </div>
 </div>
+<div class="screen-workspace" id="screen-workspace">
+<div class="screen-frame" id="screen-frame">
+<button id="screen-collapse" class="screen-collapse" type="button" aria-label="Выйти из полноэкранного режима">✕ Выйти</button>
+<video id="screen-video" autoplay muted playsinline></video><img id="screen" alt="Экран телевизора"><div class="screen-pointer-layer" id="screen-pointer-layer"><div class="screen-pointer" id="screen-pointer"></div></div>
+</div>
+</div>
 
 </section>
 
