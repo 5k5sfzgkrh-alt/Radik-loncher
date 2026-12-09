@@ -277,12 +277,41 @@ object ApkTransferManager {
     }
 
     private fun copyApkThroughRoot(source: File, destination: File) {
-        val command = "cat ${shellQuote(source.absolutePath)} 2>/dev/null"
-        val process = ProcessBuilder("su", "-c", command).start()
+        val expectedBytes = source.length()
+        if (expectedBytes !in 8L..MAX_APK_BYTES) {
+            throw IOException("Размер выбранного APK недопустим")
+        }
+        // Use the same explicit root-user syntax as the working TV terminal:
+        // su 0 sh -c. The previous su -c form was rejected by this device's su.
+        val command = "cat -- ${shellQuote(source.absolutePath)}"
+        val process = ProcessBuilder("su", "0", "sh", "-c", command).start()
+        val errorText = StringBuilder()
+        val errorReader = Thread {
+            try {
+                process.errorStream.bufferedReader().useLines { lines ->
+                    lines.forEach { line ->
+                        synchronized(errorText) {
+                            if (errorText.length < 2048) errorText.append(line).append('\n')
+                        }
+                    }
+                }
+            } catch (_: Exception) { }
+        }.apply { isDaemon = true; start() }
+        var copiedBytes = 0L
         try {
             process.inputStream.use { input ->
                 FileOutputStream(destination).use { output ->
-                    input.copyTo(output, 128 * 1024)
+                    val buffer = ByteArray(128 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        copiedBytes += count
+                        if (copiedBytes > MAX_APK_BYTES) {
+                            process.destroyForcibly()
+                            throw IOException("APK превышает лимит 250 МБ")
+                        }
+                        output.write(buffer, 0, count)
+                    }
                     output.fd.sync()
                 }
             }
@@ -290,7 +319,18 @@ object ApkTransferManager {
                 process.destroyForcibly()
                 throw IOException("Превышено время копирования APK")
             }
-            if (process.exitValue() != 0) throw IOException("ROOT не смог прочитать выбранный APK")
+            errorReader.join(1000)
+            if (process.exitValue() != 0) {
+                val detail = synchronized(errorText) { errorText.toString().trim() }
+                throw IOException("ROOT не смог прочитать выбранный APK" +
+                    if (detail.isBlank()) "" else ": " + detail.take(240))
+            }
+            if (copiedBytes != expectedBytes || destination.length() != expectedBytes) {
+                throw IOException("APK скопирован не полностью: ${copiedBytes} из ${expectedBytes} байт")
+            }
+        } catch (error: Exception) {
+            try { destination.delete() } catch (_: Exception) { }
+            throw error
         } finally {
             try { process.errorStream.close() } catch (_: Exception) { }
             if (process.isAlive) process.destroyForcibly()
