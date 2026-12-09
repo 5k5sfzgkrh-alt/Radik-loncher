@@ -1741,13 +1741,17 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 .files-category[data-category="folders"]{background:#168b9d}
 .files-workspace{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(140px,.8fr);gap:9px;align-items:start}
 .files-list-pane,.files-info{min-width:0;background:#0c151d;border:1px solid #304858;border-radius:6px;padding:9px}
-.files-info{position:sticky;top:8px}
+.files-info{display:none;position:fixed;z-index:2000;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,420px);max-height:82vh;overflow-y:auto;box-shadow:0 0 0 100vmax rgba(0,0,0,.72),0 12px 40px rgba(0,0,0,.55);border:2px solid #29c7ff}
 .files-info h3{font-size:14px;margin:0 0 8px;overflow-wrap:anywhere}
 .files-info p{font-size:11px;color:#b8cbd7;line-height:1.45;overflow-wrap:anywhere;margin:6px 0}
 .files-info .files-info-icon{font-size:30px;margin-bottom:6px}
-.files-info button{width:100%;margin-top:6px;min-height:40px;font-size:12px}
-.files-context{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:9px}
-.files-context button{min-height:40px;font-size:12px}
+.files-info button{width:100%;margin-top:6px;min-height:42px;font-size:12px}
+.files-context{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:9px}
+.files-context button{min-height:40px;font-size:11px;padding:5px 3px}
+.files-selection-toolbar button{min-height:44px}
+.manage-row.multi-selected{background:#183d53;border-color:#29c7ff;box-shadow:inset 4px 0 #29c7ff}
+.files-info-close{background:#465b6b!important}
+.files-info .files-action-primary{background:#087f70!important}
 .files-empty{padding:18px 8px;color:#9eb8c8;font-size:12px;text-align:center}
 #files-operation-status{min-height:18px;margin:8px 0}
 @media(max-width:420px){.files-workspace{grid-template-columns:minmax(0,1fr)}.files-info{position:static}.files-categories{grid-template-columns:repeat(3,minmax(0,1fr))}.files-category{min-height:60px!important}}
@@ -1893,6 +1897,7 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <button class="files-category" type="button" data-category="docs">Документы<span>PDF и офисные</span></button>
 <button class="files-category" type="button" data-category="folders">Папки / прочее<span>Остальные файлы</span></button>
 </div>
+<div class="manage-actions files-selection-toolbar"><button id="files-select-all" type="button">Выбрать всё</button><button id="files-bulk-open" type="button" disabled>Действия · 0</button></div>
 <div id="files-operation-status" class="apk-note" role="status"></div>
 <div class="files-workspace">
 <div class="files-list-pane"><div class="manage-list" id="files-list" aria-label="Содержимое папки"><div class="files-empty">Открой каталог для просмотра.</div></div></div>
@@ -2454,7 +2459,7 @@ document.getElementById('apps-refresh').addEventListener('click',loadApps);
 document.getElementById('apps-search').addEventListener('input',()=>renderApps(remoteAppsCache));
 
 const FILES_ROOT='/storage/emulated/0';
-let filesCurrentPath=FILES_ROOT,filesEntries=[],filesSelected=null,filesCategory='all',filesSortDescending=false;
+let filesCurrentPath=FILES_ROOT,filesEntries=[],filesSelected=null,filesMultiSelected=new Set(),filesCategory='all',filesSortDescending=false;
 function filesCanModify(path){return path===FILES_ROOT||path.startsWith(FILES_ROOT+'/');}
 function filesType(entry){
  if(entry.directory)return 'folders';
@@ -2468,6 +2473,14 @@ function filesType(entry){
 }
 function filesIcon(entry){if(entry.directory)return '📁';return ({video:'🎬',photo:'🖼️',music:'🎵',apk:'📦',docs:'📄'})[filesType(entry)]||'📃';}
 function filesSize(bytes){const n=Number(bytes||0);if(n<1024)return n+' Б';if(n<1048576)return (n/1024).toFixed(1)+' КБ';if(n<1073741824)return (n/1048576).toFixed(2)+' МБ';return (n/1073741824).toFixed(2)+' ГБ';}
+function filesTransferSize(bytes){return (Number(bytes||0)/1048576).toFixed(2)+' МБ';}
+function filesUpdateSelectionUi(){
+ const count=filesMultiSelected.size;
+ const bulk=document.getElementById('files-bulk-open');
+ const all=document.getElementById('files-select-all');
+ if(bulk){bulk.textContent='Действия · '+count;bulk.disabled=count===0;}
+ if(all)all.textContent=count===filesEntries.length&&count>0?'Снять выбор':'Выбрать всё';
+}
 function filesFullPath(entry){return (filesCurrentPath==='/'?'':filesCurrentPath)+'/'+entry.name;}
 async function filesPost(route,payload){
  const response=await fetch(route+'?k='+encodeURIComponent(token),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
@@ -2478,26 +2491,83 @@ async function filesAction(route,payload,refreshPath){
  try{const result=await filesPost(route,payload);statusEl.textContent=result.message||'Готово';await loadFiles(refreshPath||filesCurrentPath);}
  catch(error){statusEl.textContent=error.message||'Ошибка операции';}
 }
+function filesCloseInfo(){
+ const panel=document.getElementById('files-info');
+ if(panel)panel.style.display='none';
+}
+function filesBulkToggle(entry){
+ const path=filesFullPath(entry);
+ if(filesMultiSelected.has(path))filesMultiSelected.delete(path);else filesMultiSelected.add(path);
+ filesRender();
+ filesUpdateSelectionUi();
+}
+function filesShowMultiActions(){
+ const panel=document.getElementById('files-info');panel.replaceChildren();panel.style.display='block';
+ const icon=document.createElement('div');icon.className='files-info-icon';icon.textContent='☑️';
+ const title=document.createElement('h3');title.textContent='Выбрано объектов: '+filesMultiSelected.size;
+ const note=document.createElement('p');note.textContent='Действия применяются ко всем отмеченным файлам и папкам.';
+ const close=document.createElement('button');close.type='button';close.className='files-info-close';close.textContent='Закрыть';close.addEventListener('click',filesCloseInfo);
+ panel.append(icon,title,note,close);
+ const addAction=(label,fn,primary=false)=>{const button=document.createElement('button');button.type='button';if(primary)button.className='files-action-primary';button.textContent=label;button.addEventListener('click',fn);panel.append(button);};
+ const selectedPaths=Array.from(filesMultiSelected);
+ const writable=filesCanModify(filesCurrentPath)&&selectedPaths.length>0;
+ if(writable){
+  addAction('Копировать выбранное',async()=>{
+   const dest=prompt('Папка назначения',filesCurrentPath);if(!dest)return;
+   await filesBulkRun('/files/copy',dest,'Копирование');
+  },true);
+  addAction('Переместить выбранное',async()=>{
+   const dest=prompt('Папка назначения',filesCurrentPath);if(!dest)return;
+   await filesBulkRun('/files/move',dest,'Перемещение');
+  });
+  addAction('В корзину выбранное',async()=>{
+   if(!confirm('Переместить '+selectedPaths.length+' объектов в корзину Radik?'))return;
+   await filesBulkRun('/files/trash',null,'Перемещение в корзину');
+  });
+ }
+ addAction('Снять выделение',()=>{filesMultiSelected.clear();filesRender();filesUpdateSelectionUi();filesCloseInfo();});
+}
+async function filesBulkRun(route,destination,label){
+ const paths=Array.from(filesMultiSelected);
+ const statusEl=document.getElementById('files-operation-status');
+ let completed=0;
+ try{
+  for(const path of paths){
+   statusEl.textContent=label+': '+(completed+1)+' из '+paths.length;
+   const payload={path};
+   if(destination!==null)payload.destination=destination;
+   await filesPost(route,payload);
+   completed++;
+  }
+  filesMultiSelected.clear();filesSelected=null;filesCloseInfo();statusEl.textContent='Готово: обработано '+completed+' объектов';await loadFiles(filesCurrentPath);
+ }catch(error){
+  statusEl.textContent=label+': обработано '+completed+' из '+paths.length+'. '+(error.message||'Ошибка');
+  await loadFiles(filesCurrentPath);
+ }
+}
 function filesShowInfo(entry){
- filesSelected=entry;document.querySelectorAll('#files-list .manage-row').forEach(row=>row.classList.toggle('selected',row.getAttribute('aria-label')===entry.name));const panel=document.getElementById('files-info');panel.replaceChildren();
+ filesSelected=entry;
+ const panel=document.getElementById('files-info');panel.replaceChildren();panel.style.display='block';
+ const close=document.createElement('button');close.type='button';close.className='files-info-close';close.textContent='Закрыть';close.addEventListener('click',filesCloseInfo);
  const icon=document.createElement('div');icon.className='files-info-icon';icon.textContent=filesIcon(entry);
  const title=document.createElement('h3');title.textContent=entry.name;
  const type=document.createElement('p');type.textContent='Тип: '+(entry.directory?'Папка':filesType(entry).toUpperCase());
  const size=document.createElement('p');size.textContent='Размер: '+(entry.directory?'—':filesSize(entry.size));
  const path=document.createElement('p');path.textContent='Путь: '+filesFullPath(entry);
- panel.append(icon,title,type,size,path);
- const addAction=(label,fn)=>{const button=document.createElement('button');button.type='button';button.textContent=label;button.addEventListener('click',fn);panel.append(button);};
- if(entry.directory)addAction('Открыть папку',()=>loadFiles(filesFullPath(entry)));
+ panel.append(close,icon,title,type,size,path);
+ const addAction=(label,fn,primary=false)=>{const button=document.createElement('button');button.type='button';if(primary)button.className='files-action-primary';button.textContent=label;button.addEventListener('click',fn);panel.append(button);};
+ addAction(filesMultiSelected.has(filesFullPath(entry))?'Убрать из выбора':'Добавить в выбор',()=>{filesBulkToggle(entry);if(filesMultiSelected.size)filesShowMultiActions();else filesCloseInfo();});
+ if(entry.directory)addAction('Открыть папку',()=>{filesCloseInfo();loadFiles(filesFullPath(entry));},true);
  else{
   const download=document.createElement('button');download.type='button';download.textContent='Скачать на iPhone';download.disabled=Number(entry.size||0)>5242880;
   download.addEventListener('click',()=>{location.href='/file?k='+encodeURIComponent(token)+'&path='+encodeURIComponent(filesFullPath(entry));});panel.append(download);
  }
  const writable=filesCanModify(filesCurrentPath)&&!entry.name.startsWith('.RadikTrash');
  if(writable){
-  addAction('Переименовать',()=>{const name=prompt('Новое имя',entry.name);if(name&&name!==entry.name)filesAction('/files/rename',{path:filesFullPath(entry),name});});
-  addAction('Копировать',()=>{const dest=prompt('Папка назначения',filesCurrentPath);if(dest)filesAction('/files/copy',{path:filesFullPath(entry),destination:dest});});
-  addAction('Переместить',()=>{const dest=prompt('Папка назначения',filesCurrentPath);if(dest)filesAction('/files/move',{path:filesFullPath(entry),destination:dest});});
-  addAction('В корзину',()=>{if(confirm('Переместить «'+entry.name+'» в корзину Radik?'))filesAction('/files/trash',{path:filesFullPath(entry)});});
+  addAction('Переименовать',()=>{const name=prompt('Новое имя',entry.name);if(name&&name!==entry.name){filesCloseInfo();filesAction('/files/rename',{path:filesFullPath(entry),name});}});
+  addAction('Копировать',()=>{const dest=prompt('Папка назначения',filesCurrentPath);if(dest){filesCloseInfo();filesAction('/files/copy',{path:filesFullPath(entry),destination:dest);}});
+  addAction('Переместить',()=>{const dest=prompt('Папка назначения',filesCurrentPath);if(dest){filesCloseInfo();filesAction('/files/move',{path:filesFullPath(entry),destination:dest);}});
+  addAction('В корзину',()=>{if(confirm('Переместить «'+entry.name+'» в корзину Radik?')){filesCloseInfo();filesAction('/files/trash',{path:filesFullPath(entry)});}});
  }
 }
 function filesRender(){
@@ -2508,18 +2578,19 @@ function filesRender(){
  if(filesSortDescending)entries.reverse();
  if(!entries.length){const empty=document.createElement('div');empty.className='files-empty';empty.textContent='В этой категории ничего не найдено.';list.append(empty);return;}
  entries.forEach(entry=>{
-  const row=document.createElement('div');row.className='manage-row'+(filesSelected&&filesSelected.name===entry.name?' selected':'');row.tabIndex=0;row.setAttribute('role','button');row.setAttribute('aria-label',entry.name);
+  const row=document.createElement('div');row.className='manage-row'+(filesMultiSelected.has(filesFullPath(entry))?' multi-selected':'');row.tabIndex=0;row.setAttribute('role','button');row.setAttribute('aria-label',entry.name);
   const meta=document.createElement('div');meta.className='meta';
   const title=document.createElement('strong');title.textContent=filesIcon(entry)+'  '+entry.name;
   const detail=document.createElement('small');detail.textContent=entry.directory?'ПАПКА':filesSize(entry.size);
   meta.append(title,detail);row.append(meta);
   const actions=document.createElement('div');actions.className='files-context';
-  const select=document.createElement('button');select.type='button';select.textContent='Сведения';select.addEventListener('click',event=>{event.stopPropagation();filesShowInfo(entry);});actions.append(select);
+  const select=document.createElement('button');select.type='button';select.textContent='Выбрать';select.setAttribute('aria-pressed',String(filesMultiSelected.has(filesFullPath(entry))));select.addEventListener('click',event=>{event.stopPropagation();filesBulkToggle(entry);});actions.append(select);
+  const info=document.createElement('button');info.type='button';info.textContent='Сведения';info.addEventListener('click',event=>{event.stopPropagation();filesShowInfo(entry);});actions.append(info);
   const open=document.createElement('button');open.type='button';open.textContent=entry.directory?'Открыть':'Действия';open.addEventListener('click',event=>{event.stopPropagation();if(entry.directory)loadFiles(filesFullPath(entry));else filesShowInfo(entry);});actions.append(open);
   row.append(actions);
   row.addEventListener('click',()=>filesShowInfo(entry));
   row.addEventListener('dblclick',()=>{if(entry.directory)loadFiles(filesFullPath(entry));else filesShowInfo(entry);});
-  row.addEventListener('keydown',event=>{if(event.target!==row)return;if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();const rows=Array.from(document.querySelectorAll('#files-list .manage-row'));const index=rows.indexOf(row);rows[Math.max(0,Math.min(rows.length-1,index+(event.key==='ArrowDown'?1:-1))) ]?.focus();}else if(event.key==='Enter'||event.key===' '){event.preventDefault();if(entry.directory)loadFiles(filesFullPath(entry));else filesShowInfo(entry);}});
+  row.addEventListener('keydown',event=>{if(event.target!==row)return;if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();const rows=Array.from(document.querySelectorAll('#files-list .manage-row'));const index=rows.indexOf(row);rows[Math.max(0,Math.min(rows.length-1,index+(event.key==='ArrowDown'?1:-1))) ]?.focus();}else if(event.key==='Enter'){event.preventDefault();if(entry.directory)loadFiles(filesFullPath(entry));else filesShowInfo(entry);}else if(event.key===' '){event.preventDefault();filesBulkToggle(entry);}});
   list.append(row);
  });
 }
@@ -2528,7 +2599,7 @@ async function loadFiles(path){
  try{
   const response=await fetch('/files?k='+encodeURIComponent(token)+'&path='+encodeURIComponent(path),{cache:'no-store'});
   const data=await response.json();if(!data.ok)throw new Error(data.message||'Каталог недоступен');
-  filesCurrentPath=data.path;filesEntries=data.entries||[];filesSelected=null;
+  filesCurrentPath=data.path;filesEntries=data.entries||[];filesSelected=null;filesMultiSelected.clear();filesCloseInfo();filesUpdateSelectionUi();
   document.getElementById('files-path').value=data.path;
   document.getElementById('files-crumb').textContent=(data.path===FILES_ROOT?'Внутренняя память':data.path.split('/').filter(Boolean).join(' / '))+' · '+data.path;
   const writable=filesCanModify(data.path);
@@ -2543,6 +2614,8 @@ document.getElementById('files-path').addEventListener('keydown',event=>{if(even
 document.getElementById('files-up').addEventListener('click',()=>{const path=filesCurrentPath;loadFiles(path==='/'?'/':path.substring(0,path.lastIndexOf('/'))||'/');});
 document.getElementById('files-new-folder').addEventListener('click',()=>{const name=prompt('Имя новой папки');if(name)filesAction('/files/folder',{parent:filesCurrentPath,name});});
 document.getElementById('files-sort').addEventListener('click',()=>{filesSortDescending=!filesSortDescending;document.getElementById('files-sort').textContent='Сортировка: имя '+(filesSortDescending?'↓':'↑');filesRender();});
+document.getElementById('files-select-all').addEventListener('click',()=>{if(filesMultiSelected.size===filesEntries.length&&filesEntries.length)filesMultiSelected.clear();else filesEntries.forEach(entry=>filesMultiSelected.add(filesFullPath(entry)));filesRender();filesUpdateSelectionUi();if(filesMultiSelected.size)filesShowMultiActions();else filesCloseInfo();});
+document.getElementById('files-bulk-open').addEventListener('click',()=>{if(filesMultiSelected.size)filesShowMultiActions();});
 document.getElementById('files-search').addEventListener('input',filesRender);
 document.querySelectorAll('.files-category').forEach(button=>button.addEventListener('click',()=>{filesCategory=button.dataset.category;document.querySelectorAll('.files-category').forEach(item=>item.classList.toggle('active',item===button));filesRender();}));
 const filesUploadInput=document.getElementById('files-upload-input');
@@ -2559,7 +2632,7 @@ filesUploadInput.addEventListener('change',async()=>{
    const buffer=await file.slice(offset,Math.min(file.size,offset+chunkSize)).arrayBuffer();const bytes=new Uint8Array(buffer);let binary='';
    for(let i=0;i<bytes.length;i+=1)binary+=String.fromCharCode(bytes[i]);
    await filesPost('/files/upload/chunk',{uploadId,data:btoa(binary)});
-   statusEl.textContent='Загружено '+Math.min(file.size,offset+bytes.length).toLocaleString('ru-RU')+' из '+file.size.toLocaleString('ru-RU')+' байт';
+   statusEl.textContent='Загружено '+filesTransferSize(Math.min(file.size,offset+bytes.length))+' из '+filesTransferSize(file.size);
   }
   const done=await filesPost('/files/upload/finish',{uploadId});uploadId='';
   statusEl.textContent=done.message||'Файл загружен';await loadFiles(filesCurrentPath);
