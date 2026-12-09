@@ -34,9 +34,9 @@ class RadikControlPairingActivity : Activity() {
                     address.text = url
                     qr.setImageBitmap(makeQr(url))
                 }
-                status.text = "Пульт активен · сервер продолжит работу после выхода"
+                status.text = "Remote is ready · server stays active after exit"
             } else {
-                status.text = "Запуск защищённого локального сервера…"
+                status.text = "Starting secure local server…"
                 handler.postDelayed(this, 300L)
             }
         }
@@ -57,9 +57,9 @@ class RadikControlPairingActivity : Activity() {
             setBackgroundColor(RadikMetroTheme.background)
         }
         root.addView(TextView(this).apply {
-            text = "ПУЛЬТ"
+            text = "Radik Remote"
             textSize = 28f
-            setTextColor(Color.WHITE)
+            setTextColor(RadikMetroTheme.text)
             gravity = Gravity.CENTER
         })
         qr = ImageView(this).apply { adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER }
