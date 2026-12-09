@@ -2565,8 +2565,8 @@ function filesShowInfo(entry){
  const writable=filesCanModify(filesCurrentPath)&&!entry.name.startsWith('.RadikTrash');
  if(writable){
   addAction('Переименовать',()=>{const name=prompt('Новое имя',entry.name);if(name&&name!==entry.name){filesCloseInfo();filesAction('/files/rename',{path:filesFullPath(entry),name});}});
-  addAction('Копировать',()=>{const dest=prompt('Папка назначения',filesCurrentPath);if(dest){filesCloseInfo();filesAction('/files/copy',{path:filesFullPath(entry),destination:dest);}});
-  addAction('Переместить',()=>{const dest=prompt('Папка назначения',filesCurrentPath);if(dest){filesCloseInfo();filesAction('/files/move',{path:filesFullPath(entry),destination:dest);}});
+  addAction('Копировать',()=>{const dest=prompt('Папка назначения',filesCurrentPath);if(dest){filesCloseInfo();filesAction('/files/copy',{path:filesFullPath(entry),destination:dest});}});
+  addAction('Переместить',()=>{const dest=prompt('Папка назначения',filesCurrentPath);if(dest){filesCloseInfo();filesAction('/files/move',{path:filesFullPath(entry),destination:dest});}});
   addAction('В корзину',()=>{if(confirm('Переместить «'+entry.name+'» в корзину Radik?')){filesCloseInfo();filesAction('/files/trash',{path:filesFullPath(entry)});}});
  }
 }
