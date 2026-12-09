@@ -30,7 +30,7 @@ import java.util.concurrent.TimeUnit
 class TerminalActivity : Activity() {
     private val bg = RadikMetroTheme.background
     private val panel = RadikMetroTheme.surface
-    private val textColor = Color.rgb(220, 240, 230)
+    private val textColor get() = RadikMetroTheme.text
     private val accent = RadikMetroTheme.blue
     private val history = mutableListOf<String>()
     private lateinit var output: TextView
