@@ -1775,7 +1775,7 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 #screen{display:block;width:100%;height:100%;object-fit:contain;margin:0;transform-origin:center center;pointer-events:none;will-change:transform}
 #screen-video{display:none;width:100%;height:100%;object-fit:contain;margin:0;transform-origin:center center;pointer-events:none;background:#000;will-change:transform}
 .screen-pointer-layer{position:absolute;inset:0;pointer-events:none;transform-origin:center center;will-change:transform;z-index:4}
-.screen-pointer{position:absolute;width:18px;height:18px;border:2px solid #fff;background:#1689c7;border-radius:50%;box-shadow:0 0 0 5px #1689c744,0 1px 5px #000;transform:translate(-50%,-50%);display:none}
+.screen-pointer{position:absolute;width:18px;height:18px;border:2px solid #fff;background:#1689c7;border-radius:50%;box-shadow:0 0 0 5px #1689c744,0 1px 5px #000;transform:translate(-50%,-50%);display:none} /* Hidden: keep pointer input logic, remove the blue visual marker from the mirrored screen. */
 .screen-frame.expanded{display:block;position:fixed;inset:8px;width:auto;height:auto;max-height:none;aspect-ratio:auto;z-index:1000;border:1px solid #526a7a;box-shadow:0 0 0 9999px rgba(0,0,0,.92)}
 .screen-workspace{display:block;min-width:0}
 .terminal-card{display:flex;flex-direction:column;gap:10px}
