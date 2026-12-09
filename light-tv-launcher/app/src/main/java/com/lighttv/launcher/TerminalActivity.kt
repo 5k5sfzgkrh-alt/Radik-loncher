@@ -58,18 +58,11 @@ class TerminalActivity : Activity() {
             setBackgroundColor(bg)
         }
         root.addView(TextView(this).apply {
-            text = "ADB SHELL  /  RADIK"
+            text = "ТЕРМИНАЛ"
             textSize = 23f
             setTextColor(Color.WHITE)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         })
-        root.addView(TextView(this).apply {
-            text = "Локальная командная строка телевизора. Обычный shell работает без ROOT; ROOT включается отдельно."
-            textSize = 12f
-            setTextColor(accent)
-            setPadding(0, 3, 0, 7)
-        })
-
         val toolbar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         rootButton = makeButton("ROOT: ВЫКЛ", Color.rgb(74, 83, 94)) { requestRootMode() }
         rootButton.isEnabled = false
@@ -153,12 +146,6 @@ class TerminalActivity : Activity() {
         actions.addView(makeButton("НАЗАД", Color.rgb(70, 70, 70)) { finish() },
             LinearLayout.LayoutParams(0, 50, 1f))
         root.addView(actions)
-        root.addView(TextView(this).apply {
-            text = "Каталог: $workingDirectory   •   Тайм-аут команды: 30 сек.\nИзменяющие систему команды потребуют отдельного подтверждения."
-            textSize = 10f
-            setTextColor(Color.LTGRAY)
-            setPadding(0, 5, 0, 0)
-        })
         setContentView(root)
         if (RadikTerminalBridge.inputText.isNotEmpty()) {
             input.setText(RadikTerminalBridge.inputText)
