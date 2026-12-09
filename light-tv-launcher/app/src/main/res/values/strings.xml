@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Радик Launcher</string>
+    <string name="app_name">Radik iOS</string>
     <string name="file_manager_name">Проводник Радик</string>
     <string name="ime_name">Клавиатура Радик</string>
     <string name="ime_subtype_ru">Русский</string>
