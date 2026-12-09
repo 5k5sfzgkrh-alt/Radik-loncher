@@ -44,8 +44,8 @@ class RadikControlPairingActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.rgb(16, 24, 32)
-        window.navigationBarColor = Color.rgb(16, 24, 32)
+        window.statusBarColor = RadikMetroTheme.background
+        window.navigationBarColor = RadikMetroTheme.background
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
             View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
@@ -54,7 +54,7 @@ class RadikControlPairingActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(32, 20, 32, 20)
-            setBackgroundColor(Color.rgb(16, 24, 32))
+            setBackgroundColor(RadikMetroTheme.background)
         }
         root.addView(TextView(this).apply {
             text = "ПУЛЬТ"
@@ -74,7 +74,7 @@ class RadikControlPairingActivity : Activity() {
         status = TextView(this).apply {
             text = "Запуск сервера…"
             textSize = 14f
-            setTextColor(Color.rgb(0, 190, 120))
+            setTextColor(RadikMetroTheme.teal)
             gravity = Gravity.CENTER
             setPadding(8, 4, 8, 10)
         }
@@ -82,6 +82,10 @@ class RadikControlPairingActivity : Activity() {
         root.addView(Button(this).apply {
             text = "Разрешить видеотрансляцию"
             isAllCaps = false
+            setTextColor(RadikMetroTheme.text)
+            backgroundTintList = null
+            background = RadikMetroTheme.tile(RadikMetroTheme.blue)
+            setOnFocusChangeListener { view, focused -> view.background = RadikMetroTheme.tile(RadikMetroTheme.blue, focused) }
             setOnClickListener {
                 val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 val captureIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -96,6 +100,10 @@ class RadikControlPairingActivity : Activity() {
         root.addView(Button(this).apply {
             text = "Вернуться в Радик"
             isAllCaps = false
+            setTextColor(RadikMetroTheme.text)
+            backgroundTintList = null
+            background = RadikMetroTheme.tile(RadikMetroTheme.blue)
+            setOnFocusChangeListener { view, focused -> view.background = RadikMetroTheme.tile(RadikMetroTheme.blue, focused) }
             setOnClickListener { finish() }
         })
         setContentView(root)
