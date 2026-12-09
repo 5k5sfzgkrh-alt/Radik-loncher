@@ -2106,6 +2106,7 @@ async function sendScreenDoubleClick(){
  await sendPointer('click',pointerX,pointerY);
 }
 let pinchStartDistance=0,pinchStartZoom=1,pinchStartCenter={x:0,y:0},pinchStartPan={x:0,y:0},panGesture=false;
+let twoFingerMode='undecided',twoFingerScrollRemainder=0,twoFingerLastCenterY=0;
 function pointerDistance(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
 function pointerCenter(a,b){return {x:(a.x+b.x)/2,y:(a.y+b.y)/2};}
 function beginPinch(){
@@ -2115,6 +2116,7 @@ function beginPinch(){
  cancelPendingSingleClick();touchStart=null;dragging=false;doubleTapCandidate=false;screenScrolling=true;
  pinchStartDistance=Math.max(1,pointerDistance(pts[0],pts[1]));
  pinchStartZoom=zoom;pinchStartCenter=pointerCenter(pts[0],pts[1]);pinchStartPan={x:panX,y:panY};
+ twoFingerMode='undecided';twoFingerScrollRemainder=0;twoFingerLastCenterY=pinchStartCenter.y;
 }
 screenFrame.addEventListener('pointerdown',event=>{
  if(controlMode!=='mouse'||!screenActive||event.target===screenCollapse)return;
@@ -2139,8 +2141,26 @@ screenFrame.addEventListener('pointermove',event=>{
  if(screenPointers.size>=2&&screenScrolling){
   const pts=Array.from(screenPointers.values()).slice(0,2),center=pointerCenter(pts[0],pts[1]);
   const distance=Math.max(1,pointerDistance(pts[0],pts[1]));
-  zoom=Math.max(1,Math.min(4,pinchStartZoom*distance/pinchStartDistance));
-  panX=pinchStartPan.x+(center.x-pinchStartCenter.x);panY=pinchStartPan.y+(center.y-pinchStartCenter.y);applyZoom();return;
+  const centerDx=center.x-pinchStartCenter.x,centerDy=center.y-pinchStartCenter.y;
+  const distanceDelta=Math.abs(distance-pinchStartDistance);
+  if(twoFingerMode==='undecided'){
+   if(Math.abs(centerDy)>18&&Math.abs(centerDy)>Math.abs(centerDx)*1.2&&Math.abs(centerDy)>distanceDelta*1.25)twoFingerMode='scroll';
+   else if(distanceDelta>10)twoFingerMode='zoom';
+   else if(Math.abs(centerDx)>18&&Math.abs(centerDx)>Math.abs(centerDy)*1.2)twoFingerMode='pan';
+  }
+  if(twoFingerMode==='scroll'){
+   const step=center.y-twoFingerLastCenterY;
+   twoFingerScrollRemainder+=step;
+   twoFingerLastCenterY=center.y;
+   while(twoFingerScrollRemainder<=-42){sendPointer('scrollUp',pointerX,pointerY);twoFingerScrollRemainder+=42;}
+   while(twoFingerScrollRemainder>=42){sendPointer('scrollDown',pointerX,pointerY);twoFingerScrollRemainder-=42;}
+  }else if(twoFingerMode==='zoom'){
+   zoom=Math.max(1,Math.min(4,pinchStartZoom*distance/pinchStartDistance));
+   panX=pinchStartPan.x+(center.x-pinchStartCenter.x);panY=pinchStartPan.y+(center.y-pinchStartCenter.y);applyZoom();
+  }else if(twoFingerMode==='pan'){
+   panX=pinchStartPan.x+centerDx;panY=pinchStartPan.y+centerDy;applyZoom();
+  }
+  return;
  }
  if(!touchStart)return;
  const dx=event.clientX-touchStart.lastX,dy=event.clientY-touchStart.lastY;
@@ -2157,7 +2177,7 @@ screenFrame.addEventListener('pointermove',event=>{
 });
 async function finishScreenPointer(event){
  screenPointers.delete(event.pointerId);
- if(screenScrolling){if(screenPointers.size<2){screenScrolling=false;screenScrollAxis=null;panGesture=false;touchStart=null;}return;}
+ if(screenScrolling){if(screenPointers.size<2){screenScrolling=false;screenScrollAxis=null;panGesture=false;touchStart=null;twoFingerMode='undecided';twoFingerScrollRemainder=0;}return;}
  if(!touchStart)return;
  if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
  if(panGesture){
@@ -2176,7 +2196,7 @@ screenFrame.addEventListener('pointerup',finishScreenPointer);
 screenFrame.addEventListener('pointercancel',event=>{
  screenPointers.delete(event.pointerId);if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
  if(dragging)sendPointer('up',pointerX,pointerY);
- touchStart=null;dragging=false;screenScrolling=false;screenScrollAxis=null;panGesture=false;screenPointers.clear();
+ touchStart=null;dragging=false;screenScrolling=false;screenScrollAxis=null;panGesture=false;twoFingerMode='undecided';twoFingerScrollRemainder=0;screenPointers.clear();
 });
 async function sendCinemaGesture(command){
  if(controlMode!=='cinema')return;
