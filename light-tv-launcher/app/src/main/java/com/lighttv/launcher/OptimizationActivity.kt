@@ -108,12 +108,6 @@ class OptimizationActivity : Activity() {
             setTextColor(white)
             setPadding(4, 8, 4, 6)
         })
-        root.addView(TextView(this).apply {
-            text = "Аудит приложений, служб и процессов. Проверка не меняет систему. APK, разделы и файлы не удаляются."
-            textSize = 13f
-            setTextColor(grey)
-            setPadding(4, 4, 4, 12)
-        })
         val scroll = ScrollView(this).apply { isFillViewport = true; overScrollMode = View.OVER_SCROLL_NEVER }
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroll.addView(body)
@@ -317,8 +311,7 @@ class OptimizationActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(12, 8, 12, 8)
         }
-        panel.addView(info("Красные строки — защищённые: действий нет, процессы не завершаются и пакеты не отключаются. Для остальных доступно отключение приложения или временное завершение процесса."))
-        panel.addView(actionButton("ОБНОВИТЬ СПИСОК", teal) { scanDevice() })
+                panel.addView(actionButton("ОБНОВИТЬ СПИСОК", teal) { scanDevice() })
         val disabled = packages.filter { it.disabled }
         if (disabled.isNotEmpty()) {
             panel.addView(info("ОТКЛЮЧЁННЫЕ ПАКЕТЫ · ${disabled.size}"))
