@@ -3,10 +3,10 @@ name: Radik 0.3.24 Hide Screen Pointer signed release
 
 on:
   push:
-    branches: [radik-0.3.24-file-manager-fixes]
+    branches: [radik-0.3.24-hide-screen-pointer]
     paths:
       - "light-tv-launcher/**"
-      - ".github/workflows/radik-0.3.24-file-manager-fixes-release.yml"
+      - ".github/workflows/radik-0.3.23-file-manager-fixes-release.yml"
   workflow_dispatch:
 
 permissions:
