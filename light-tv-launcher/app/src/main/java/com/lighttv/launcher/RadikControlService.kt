@@ -1920,7 +1920,6 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <textarea id="terminal-copy-buffer" readonly aria-label="Текст для ручного копирования"></textarea>
 </div>
 </section>
-</section>
 <script>
 const token=new URLSearchParams(location.search).get('k');
 const status=document.getElementById('s');
