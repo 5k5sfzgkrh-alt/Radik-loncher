@@ -396,7 +396,7 @@ class RadikControlService : Service() {
                     "/files/rename" -> RadikWebFileManager.rename(payload?.optString("path").orEmpty(), payload?.optString("name").orEmpty())
                     "/files/move" -> RadikWebFileManager.move(payload?.optString("path").orEmpty(), payload?.optString("destination").orEmpty())
                     "/files/copy" -> RadikWebFileManager.copy(payload?.optString("path").orEmpty(), payload?.optString("destination").orEmpty())
-                    "/files/trash" -> RadikWebFileManager.moveToTrash(payload?.optString("path").orEmpty())
+                    "/files/delete" -> RadikWebFileManager.deletePermanently(payload?.optString("path").orEmpty())
                     "/files/upload/start" -> RadikWebFileManager.beginUpload(payload?.optString("parent").orEmpty(), payload?.optString("name").orEmpty(), payload?.optLong("size", -1L) ?: -1L)
                     "/files/upload/chunk" -> RadikWebFileManager.appendUploadChunk(payload?.optString("uploadId").orEmpty(), payload?.optString("data").orEmpty())
                     "/files/upload/finish" -> RadikWebFileManager.finishUpload(payload?.optString("uploadId").orEmpty())
@@ -1714,10 +1714,11 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 .manage-card{background:#172633;border:1px solid #40596b;border-radius:7px;padding:12px;margin:10px 0}
 .manage-card input{width:100%;min-height:46px;border:1px solid #526a7a;border-radius:5px;background:#0c151d;color:#fff;padding:10px;font-size:14px}
 .manage-list{display:grid;gap:8px;margin-top:10px}
-.manage-row{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#0c151d;border:1px solid #304858;border-radius:7px;padding:10px;min-height:58px}
+.manage-row{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;gap:8px;background:#0c151d;border:1px solid #304858;border-radius:7px;padding:10px;min-height:58px}
 .manage-row:focus,.manage-row:focus-within{outline:3px solid #29c7ff;outline-offset:1px;border-color:#29c7ff}
 .manage-row.selected{background:#183d53;border-color:#25baff;box-shadow:inset 5px 0 #25baff}
 .manage-row .meta{min-width:0;overflow-wrap:anywhere;font-size:14px}
+.manage-row .meta strong{display:block;overflow-wrap:anywhere;line-height:1.3}
 .manage-row small{display:block;color:#b8cbd7;font-size:11px;margin-top:4px}
 .manage-row button{min-height:42px;padding:7px 10px;font-size:12px;flex-shrink:0}
 .manage-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}
@@ -1740,22 +1741,26 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 .files-category[data-category="docs"]{background:#3568b8}
 .files-category[data-category="all"]{background:#536879}
 .files-category[data-category="folders"]{background:#168b9d}
-.files-workspace{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(140px,.8fr);gap:9px;align-items:start}
+.files-workspace{display:block}
 .files-list-pane,.files-info{min-width:0;background:#0c151d;border:1px solid #304858;border-radius:6px;padding:9px}
-.files-info{display:none;position:fixed;z-index:2000;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,420px);max-height:82vh;overflow-y:auto;box-shadow:0 0 0 100vmax rgba(0,0,0,.72),0 12px 40px rgba(0,0,0,.55);border:2px solid #29c7ff}
+.files-info{display:none;position:fixed;z-index:2000;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,460px);max-height:min(82dvh,720px);overflow-y:auto;overscroll-behavior:contain;box-shadow:0 0 0 100vmax rgba(0,0,0,.76),0 12px 40px rgba(0,0,0,.55);border:2px solid #29c7ff;padding:14px}
 .files-info h3{font-size:14px;margin:0 0 8px;overflow-wrap:anywhere}
 .files-info p{font-size:11px;color:#b8cbd7;line-height:1.45;overflow-wrap:anywhere;margin:6px 0}
 .files-info .files-info-icon{font-size:30px;margin-bottom:6px}
-.files-info button{width:100%;margin-top:6px;min-height:42px;font-size:12px}
-.files-context{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:9px}
-.files-context button{min-height:40px;font-size:11px;padding:5px 3px}
+.files-info button{width:100%;margin-top:0;min-height:44px;font-size:13px;min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+.files-info-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.files-info-actions button{height:auto;padding:10px 8px}
+.files-info-actions .files-action-primary{grid-column:1/-1}
+.files-info-close{margin-bottom:10px}
+.files-context{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:9px;width:100%}
+.files-context button{min-height:42px;font-size:12px;padding:6px 4px;min-width:0;white-space:normal;line-height:1.2}
 .files-selection-toolbar button{min-height:44px}
 .manage-row.multi-selected{background:#183d53;border-color:#29c7ff;box-shadow:inset 4px 0 #29c7ff}
 .files-info-close{background:#465b6b!important}
 .files-info .files-action-primary{background:#087f70!important}
 .files-empty{padding:18px 8px;color:#9eb8c8;font-size:12px;text-align:center}
 #files-operation-status{min-height:18px;margin:8px 0}
-@media(max-width:420px){.files-workspace{grid-template-columns:minmax(0,1fr)}.files-info{position:static}.files-categories{grid-template-columns:repeat(3,minmax(0,1fr))}.files-category{min-height:60px!important}}
+@media(max-width:420px){.files-workspace{display:block}.files-info{position:fixed;left:50%;top:50%;width:calc(100vw - 28px);max-height:80dvh;transform:translate(-50%,-50%)}.files-info-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.files-categories{grid-template-columns:repeat(3,minmax(0,1fr))}.files-category{min-height:60px!important}}
 .apk-card{background:#172633;border:1px solid #40596b;border-radius:7px;padding:14px}
 .apk-card h3{margin:2px 0 8px;font-size:18px}
 .apk-card p{color:#b7c7d2;font-size:13px;line-height:1.45}
@@ -1775,7 +1780,7 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 #screen{display:block;width:100%;height:100%;object-fit:contain;margin:0;transform-origin:center center;pointer-events:none;will-change:transform}
 #screen-video{display:none;width:100%;height:100%;object-fit:contain;margin:0;transform-origin:center center;pointer-events:none;background:#000;will-change:transform}
 .screen-pointer-layer{position:absolute;inset:0;pointer-events:none;transform-origin:center center;will-change:transform;z-index:4}
-.screen-pointer{position:absolute;width:18px;height:18px;border:2px solid #fff;background:#1689c7;border-radius:50%;box-shadow:0 0 0 5px #1689c744,0 1px 5px #000;transform:translate(-50%,-50%);display:none}
+.screen-pointer{position:absolute;width:18px;height:18px;border:2px solid #fff;background:#1689c7;border-radius:50%;box-shadow:0 0 0 5px #1689c744,0 1px 5px #000;transform:translate(-50%,-50%);display:none!important} /* Hidden: keep pointer input logic, remove the blue visual marker from the mirrored screen. */
 .screen-frame.expanded{display:block;position:fixed;inset:8px;width:auto;height:auto;max-height:none;aspect-ratio:auto;z-index:1000;border:1px solid #526a7a;box-shadow:0 0 0 9999px rgba(0,0,0,.92)}
 .screen-workspace{display:block;min-width:0}
 .terminal-card{display:flex;flex-direction:column;gap:10px}
@@ -1882,7 +1887,7 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <section id="files-panel">
 <div class="manage-card">
 <div class="files-head"><strong>Проводник Radik</strong><span class="files-tag">METRO</span></div>
-<p class="apk-note">Яркие категории, крупный фокус и сведения о выбранном объекте. Изменения разрешены только во внутренней памяти пользователя; удаление отправляет файлы в корзину Radik.</p>
+<p class="apk-note">Яркие категории, крупный фокус и единое окно действий. Изменения разрешены только во внутренней памяти пользователя; удаление выполняется напрямую, без корзины.</p>
 <div class="files-toolbar"><input id="files-path" type="text" value="/storage/emulated/0" autocapitalize="off" spellcheck="false" aria-label="Текущий путь"><button id="files-go" type="button">Перейти</button></div>
 <div class="files-crumb" id="files-crumb">Внутренняя память · /storage/emulated/0</div>
 <div class="manage-actions"><button id="files-up" type="button">↑ Вверх</button><button id="files-new-folder" type="button">＋ Новая папка</button></div>
@@ -2570,7 +2575,8 @@ function filesShowMultiActions(){
  const note=document.createElement('p');note.textContent='Действия применяются ко всем отмеченным файлам и папкам.';
  const close=document.createElement('button');close.type='button';close.className='files-info-close';close.textContent='Закрыть';close.addEventListener('click',filesCloseInfo);
  panel.append(icon,title,note,close);
- const addAction=(label,fn,primary=false)=>{const button=document.createElement('button');button.type='button';if(primary)button.className='files-action-primary';button.textContent=label;button.addEventListener('click',fn);panel.append(button);};
+ const actions=document.createElement('div');actions.className='files-info-actions';panel.append(actions);
+ const addAction=(label,fn,primary=false)=>{const button=document.createElement('button');button.type='button';if(primary)button.className='files-action-primary';button.textContent=label;button.addEventListener('click',fn);actions.append(button);};
  const selectedPaths=Array.from(filesMultiSelected);
  const writable=filesCanModify(filesCurrentPath)&&selectedPaths.length>0;
  if(writable){
@@ -2582,10 +2588,10 @@ function filesShowMultiActions(){
    const dest=prompt('Папка назначения',filesCurrentPath);if(!dest)return;
    await filesBulkRun('/files/move',dest,'Перемещение');
   });
-  addAction('В корзину выбранное',async()=>{
-   if(!confirm('Переместить '+selectedPaths.length+' объектов в корзину Radik?'))return;
-   await filesBulkRun('/files/trash',null,'Перемещение в корзину');
-  });
+   addAction('Удалить выбранное',async()=>{
+    if(!confirm('Безвозвратно удалить '+selectedPaths.length+' объектов? Это действие нельзя отменить.'))return;
+    await filesBulkRun('/files/delete',null,'Удаление');
+   });
  }
  addAction('Снять выделение',()=>{filesMultiSelected.clear();filesRender();filesUpdateSelectionUi();filesCloseInfo();});
 }
@@ -2617,19 +2623,20 @@ function filesShowInfo(entry){
  const size=document.createElement('p');size.textContent='Размер: '+(entry.directory?'—':filesSize(entry.size));
  const path=document.createElement('p');path.textContent='Путь: '+filesFullPath(entry);
  panel.append(close,icon,title,type,size,path);
- const addAction=(label,fn,primary=false)=>{const button=document.createElement('button');button.type='button';if(primary)button.className='files-action-primary';button.textContent=label;button.addEventListener('click',fn);panel.append(button);};
+ const actions=document.createElement('div');actions.className='files-info-actions';panel.append(actions);
+ const addAction=(label,fn,primary=false)=>{const button=document.createElement('button');button.type='button';if(primary)button.className='files-action-primary';button.textContent=label;button.addEventListener('click',fn);actions.append(button);};
  addAction(filesMultiSelected.has(filesFullPath(entry))?'Убрать из выбора':'Добавить в выбор',()=>{filesBulkToggle(entry);if(filesMultiSelected.size)filesShowMultiActions();else filesCloseInfo();});
  if(entry.directory)addAction('Открыть папку',()=>{filesCloseInfo();loadFiles(filesFullPath(entry));},true);
  else{
   const download=document.createElement('button');download.type='button';download.textContent='Скачать на iPhone';download.disabled=Number(entry.size||0)>5242880;
-  download.addEventListener('click',()=>{location.href='/file?k='+encodeURIComponent(token)+'&path='+encodeURIComponent(filesFullPath(entry));});panel.append(download);
+  download.addEventListener('click',()=>{location.href='/file?k='+encodeURIComponent(token)+'&path='+encodeURIComponent(filesFullPath(entry));});actions.append(download);
  }
- const writable=filesCanModify(filesCurrentPath)&&!entry.name.startsWith('.RadikTrash');
+ const writable=filesCanModify(filesCurrentPath);
  if(writable){
   addAction('Переименовать',()=>{const name=prompt('Новое имя',entry.name);if(name&&name!==entry.name){filesCloseInfo();filesAction('/files/rename',{path:filesFullPath(entry),name});}});
   addAction('Копировать',()=>{const dest=prompt('Папка назначения',filesCurrentPath);if(dest){filesCloseInfo();filesAction('/files/copy',{path:filesFullPath(entry),destination:dest});}});
   addAction('Переместить',()=>{const dest=prompt('Папка назначения',filesCurrentPath);if(dest){filesCloseInfo();filesAction('/files/move',{path:filesFullPath(entry),destination:dest});}});
-  addAction('В корзину',()=>{if(confirm('Переместить «'+entry.name+'» в корзину Radik?')){filesCloseInfo();filesAction('/files/trash',{path:filesFullPath(entry)});}});
+  addAction('Удалить безвозвратно',()=>{if(confirm('Безвозвратно удалить «'+entry.name+'»? Это действие нельзя отменить.')){filesCloseInfo();filesAction('/files/delete',{path:filesFullPath(entry)});}});
  }
 }
 function filesRender(){

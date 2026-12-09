@@ -1,9 +1,9 @@
-name: Radik 0.3.23 File Manager Fixes signed release
+name: Radik 0.3.24 Hide Screen Pointer signed release
 # Build the APK staging and remote file-manager improvements from branch HEAD.
 
 on:
   push:
-    branches: [radik-0.3.23-file-manager-fixes]
+    branches: [radik-0.3.24-hide-screen-pointer]
     paths:
       - "light-tv-launcher/**"
       - ".github/workflows/radik-0.3.23-file-manager-fixes-release.yml"
@@ -13,7 +13,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: radik-0.3.23-file-manager-fixes-release
+  group: radik-0.3.24-hide-screen-pointer-release
   cancel-in-progress: false
 
 jobs:
@@ -58,7 +58,7 @@ jobs:
           set -euo pipefail
           APK="light-tv-launcher/app/build/outputs/apk/release/app-release.apk"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee /tmp/radik-badging.txt
-          grep -q "package: name='com.radik.launcher.tv' versionCode='30' versionName='Radik 0.3.23'" /tmp/radik-badging.txt
+          grep -q "package: name='com.radik.launcher.tv' versionCode='31' versionName='Radik 0.3.24'" /tmp/radik-badging.txt
           grep -q "sdkVersion:'26'" /tmp/radik-badging.txt
           grep -q "targetSdkVersion:'34'" /tmp/radik-badging.txt
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
@@ -67,36 +67,36 @@ jobs:
           ACTUAL_CERT="$(awk -F": " '/certificate SHA-256 digest:/ {print tolower($2)}' /tmp/radik-certificate.txt)"
           test "$ACTUAL_CERT" = "$EXPECTED_CERT"
           mkdir -p dist
-          cp "$APK" dist/Radik-0.3.23.apk
+          cp "$APK" dist/Radik-0.3.24.apk
           cp /tmp/radik-badging.txt dist/RADIK-APK-METADATA.txt
           cp /tmp/radik-certificate.txt dist/RADIK-SIGNING-CERTIFICATE.txt
-          sha256sum dist/Radik-0.3.23.apk > dist/SHA256SUMS.txt
+          sha256sum dist/Radik-0.3.24.apk > dist/SHA256SUMS.txt
           cat > dist/INSTALL.txt <<'EOF'
-          Radik 0.3.23
+          Radik 0.3.24
           Package: com.radik.launcher.tv
           Version code: 30
           Minimum Android: API 26. Target SDK: API 34.
           Signed with the existing Radik release key.
-          Fixes APK staging through su 0 and validates the copied file. Displays file-transfer progress in MB. Adds an on-screen action menu and multi-selection to the Safari remote file manager. Replaces the remote APK tab with a standalone Terminal tab, separate from screen streaming, with copy-last-output and copy-all-output controls for iPhone clipboard. Preserves remote video, terminal synchronization and gesture controls.
-          Preserves APK file-manager fix and TV terminal.
+          Fixes APK staging through su 0 and validates the copied file. Displays file-transfer progress in MB. Adds an on-screen action menu and multi-selection to the Safari remote file manager. Permanently deletes selected files and folders directly (no Radik trash folder), with an irreversible-action confirmation. Reworks the file action dialog into a centered responsive modal with aligned two-column buttons and a single-column file list. Replaces the remote APK tab with a standalone Terminal tab, separate from screen streaming, with copy-last-output and copy-all-output controls for iPhone clipboard. Hides only the blue visual pointer marker over the mirrored screen. Keeps touch/pointer event handling, cursor movement commands, clicks, double-click, long press, pinch zoom, panning and two-finger scrolling unchanged. Preserves remote video and terminal synchronization.
+          Preserves APK file-manager fix and TV terminal. The blue visual pointer marker is hidden in the Safari remote; remote input and gestures remain enabled.
           Keep the previous APK until the update and all TV functions are verified.
           EOF
       - name: Upload signed APK and verification data
         uses: actions/upload-artifact@v4
         with:
-          name: Radik-0.3.23-signed-release
+          name: Radik-0.3.24-signed-release
           path: dist/*
           if-no-files-found: error
           retention-days: 30
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: radik-0.3.23
-          name: Radik 0.3.23
+          tag_name: radik-0.3.24
+          name: Radik 0.3.24
           body: |
-            Radik 0.3.23 signed update.
+            Radik 0.3.24 signed update.
             Package: com.radik.launcher.tv. Version code: 30.
-            Built from dedicated radik-0.3.23-file-manager-fixes branch. Existing Radik signing certificate preserved.
+            Built from dedicated radik-0.3.24-hide-screen-pointer branch. Existing Radik signing certificate preserved.
             Fixes APK staging through the device-compatible su 0 root invocation and verifies the copied byte count. Shows file-transfer progress in MB. Adds an on-screen action menu and multi-selection for the Safari remote file manager. Preserves terminal synchronization, remote video and gesture fixes.
             Preserves the APK file-manager fix and Terminal.
             Install as an update over the current Radik. Do not uninstall or clear app data.
