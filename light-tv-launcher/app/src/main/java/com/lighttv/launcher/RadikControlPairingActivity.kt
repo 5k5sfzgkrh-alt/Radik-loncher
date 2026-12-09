@@ -57,17 +57,10 @@ class RadikControlPairingActivity : Activity() {
             setBackgroundColor(Color.rgb(16, 24, 32))
         }
         root.addView(TextView(this).apply {
-            text = "RADIK CONTROL"
+            text = "ПУЛЬТ"
             textSize = 28f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-        })
-        root.addView(TextView(this).apply {
-            text = "1. Подключи iPhone к той же сети Wi-Fi.\n2. Один раз отсканируй QR-код и открой ссылку в Safari.\n3. В Safari нажми «Поделиться» → «На экран Домой» → «Добавить».\n4. В дальнейшем запускай пульт с иконки Радик на экране iPhone — он откроется отдельным окном, без новой вкладки Safari.\n\nСсылка и QR-код сохраняются между перезапусками сервиса."
-            textSize = 16f
-            setTextColor(Color.LTGRAY)
-            gravity = Gravity.CENTER
-            setPadding(8, 14, 8, 14)
         })
         qr = ImageView(this).apply { adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER }
         root.addView(qr, LinearLayout.LayoutParams(260, 260))
