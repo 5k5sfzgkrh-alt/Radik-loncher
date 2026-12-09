@@ -276,6 +276,7 @@ object ApkTransferManager {
         }
     }
 
+    // 0.3.23: root-copy uses the TV's su 0 syntax and validates the complete byte stream.
     private fun copyApkThroughRoot(source: File, destination: File) {
         val expectedBytes = source.length()
         if (expectedBytes !in 8L..MAX_APK_BYTES) {
