@@ -13,11 +13,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.radik.launcher.tv"
+        applicationId = "com.radik.ios.tv"
         minSdk = 26
         targetSdk = 34
-        versionCode = 34
-        versionName = "Radik 0.5.0"
+        versionCode = 35
+        versionName = "Radik iOS 0.6.0"
     }
 
     signingConfigs {
