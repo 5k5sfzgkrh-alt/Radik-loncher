@@ -389,6 +389,25 @@ class RadikControlService : Service() {
                 respond(client, if (result.optBoolean("ok")) 200 else 400, "application/json; charset=utf-8", result.toString())
                 return
             }
+            if (method == "POST" && path == "/files/install") {
+                val payload = readJsonBody(reader, headers, 8192)
+                val candidatePath = payload?.optString("path").orEmpty()
+                val latch = CountDownLatch(1)
+                val installResult = arrayOf("Не удалось запустить установщик.")
+                ApkTransferManager.requestInstallFile(this, java.io.File(candidatePath)) { message ->
+                    installResult[0] = message
+                    latch.countDown()
+                }
+                val completed = try { latch.await(45, TimeUnit.SECONDS) } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    false
+                }
+                val result = JSONObject()
+                    .put("ok", completed)
+                    .put("message", if (completed) installResult[0] else "Подготовка APK заняла слишком много времени. Проверь телевизор.")
+                respond(client, if (completed) 200 else 504, "application/json; charset=utf-8", result.toString())
+                return
+            }
             if (method == "POST" && path.startsWith("/files/")) {
                 val payload = readJsonBody(reader, headers, 400_000)
                 val result = when (path) {
@@ -1966,7 +1985,7 @@ function hapticTick(){
   label.click();
  }catch(e){}
 }
-async function send(command){
+async function sendNow(command){
  if(powerBusy || (tvSleeping && command!=='POWER'))return;
  hapticTick();
  const isPower=command==='POWER';
@@ -1998,6 +2017,14 @@ async function send(command){
   if(timeout!==null)clearTimeout(timeout);
   if(isPower){powerBusy=false;powerButton.disabled=false;}
  }
+}
+// Keep Safari remote key events in the same order in which the user pressed them.
+// The server rejects stale sequence numbers; parallel fetches could otherwise arrive out of order.
+let commandQueue=Promise.resolve();
+function send(command){
+ const queued=commandQueue.then(()=>sendNow(command));
+ commandQueue=queued.catch(()=>false);
+ return queued;
 }
 const mouseModeButton=document.getElementById('mode-mouse');
 const cinemaModeButton=document.getElementById('mode-cinema');
@@ -2628,6 +2655,18 @@ function filesShowInfo(entry){
  addAction(filesMultiSelected.has(filesFullPath(entry))?'Убрать из выбора':'Добавить в выбор',()=>{filesBulkToggle(entry);if(filesMultiSelected.size)filesShowMultiActions();else filesCloseInfo();});
  if(entry.directory)addAction('Открыть папку',()=>{filesCloseInfo();loadFiles(filesFullPath(entry));},true);
  else{
+  if(filesType(entry)==='apk'){
+   addAction('Установить APK на ТВ',async()=>{
+    if(!confirm('Передать этот APK системному установщику телевизора? Установка потребует подтверждения на экране ТВ.'))return;
+    filesCloseInfo();
+    const statusEl=document.getElementById('files-operation-status');
+    statusEl.textContent='Подготавливаю APK для установки…';
+    try{
+     const result=await filesPost('/files/install',{path:filesFullPath(entry)});
+     statusEl.textContent=result.message||'Системный установщик запущен на ТВ.';
+    }catch(error){statusEl.textContent=error.message||'Не удалось запустить установку';}
+   },true);
+  }
   const download=document.createElement('button');download.type='button';download.textContent='Скачать на iPhone';download.disabled=Number(entry.size||0)>5242880;
   download.addEventListener('click',()=>{location.href='/file?k='+encodeURIComponent(token)+'&path='+encodeURIComponent(filesFullPath(entry));});actions.append(download);
  }
