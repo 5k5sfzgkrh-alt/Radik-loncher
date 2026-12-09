@@ -24,14 +24,14 @@ import java.util.concurrent.TimeUnit
  * replacement and dependency assessment has been verified.
  */
 class OptimizationActivity : Activity() {
-    private val bg = Color.rgb(16, 24, 32)
-    private val surface = Color.rgb(35, 45, 55)
-    private val blue = Color.rgb(0, 120, 215)
-    private val teal = Color.rgb(0, 145, 135)
-    private val orange = Color.rgb(205, 105, 25)
-    private val red = Color.rgb(170, 45, 50)
-    private val white = Color.WHITE
-    private val grey = Color.rgb(190, 205, 218)
+    private val bg = RadikMetroTheme.background
+    private val surface = RadikMetroTheme.surface
+    private val blue = RadikMetroTheme.blue
+    private val teal = RadikMetroTheme.teal
+    private val orange = RadikMetroTheme.orange
+    private val red = RadikMetroTheme.red
+    private val white = RadikMetroTheme.text
+    private val grey = RadikMetroTheme.secondaryText
     private val prefs by lazy { getSharedPreferences("radik_optimization", MODE_PRIVATE) }
 
     private lateinit var body: LinearLayout
@@ -560,11 +560,13 @@ class OptimizationActivity : Activity() {
         isAllCaps = false
         textSize = 13f
         setTextColor(white)
-        setBackgroundColor(color)
+        backgroundTintList = null
+        background = RadikMetroTheme.tile(color)
         stateListAnimator = null
         isFocusable = true
         setPadding(10, 7, 10, 7)
         setOnFocusChangeListener { view, focused ->
+            view.background = RadikMetroTheme.tile(color, focused)
             view.alpha = if (focused) 1f else 0.9f
             view.scaleX = if (focused) 1.01f else 1f
             view.scaleY = if (focused) 1.01f else 1f
