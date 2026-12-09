@@ -382,15 +382,13 @@ class MainActivity : Activity() {
                 }
             }
             TAB_REMOTE -> {
-                content.addView(pageTitle("RADIK CONTROL", "ПОДКЛЮЧЕНИЕ IPHONE И УПРАВЛЕНИЕ ТВ"))
-                content.addView(sectionTitle("Выбери подключение, чтобы открыть QR-код на экране телевизора. iPhone и ТВ должны быть в одной сети Wi-Fi."))
+                content.addView(pageTitle("ПУЛЬТ", ""))
                 content.addView(metroButton("▣  ОТКРЫТЬ QR-КОД\nПОДКЛЮЧИТЬ IPHONE  →", tileBlue) {
                     startActivity(Intent(this, RadikControlPairingActivity::class.java))
                 }, LinearLayout.LayoutParams(-1, 116).apply { setMargins(4, 18, 4, 12) })
-                content.addView(sectionTitle("После сканирования QR-кода открой ссылку в Safari. На пульте будут доступны стрелки навигации, OK, Назад, Домой, громкость, отключение звука, воспроизведение и Питание. Повтор экрана включается вручную."))
             }
             TAB_SETTINGS -> {
-                content.addView(pageTitle("НАСТРОЙКИ", "ТЕЛЕВИЗОР И RADIQ LAUNCHER"))
+                content.addView(pageTitle("НАСТРОЙКИ", ""))
                 val settingsLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.TOP }
                 val rail = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 12, 0) }
                 listOf("ОБЩИЕ", "ПОГОДА", "ПРИЛОЖЕНИЯ", "ANDROID", "AIRPLAY", "DOLPHIN", "ОПТИМИЗАЦИЯ").forEachIndexed { index, label ->
@@ -434,13 +432,6 @@ class MainActivity : Activity() {
             TAB_WEATHER -> renderWeatherScreen(content)
         }
 
-        root.addView(TextView(this).apply {
-            text = "◀ ▶  РАЗДЕЛЫ     ▲ ▼  ПЛИТКИ     OK  ОТКРЫТЬ     УДЕРЖАТЬ OK  ИЗБРАННОЕ"
-            textSize = 10f
-            letterSpacing = 0.02f
-            setTextColor(secondary)
-            setPadding(4, 8, 4, 0)
-        })
         setContentView(root)
         root.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
@@ -467,7 +458,7 @@ class MainActivity : Activity() {
             setTextColor(white)
             typeface = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL)
         })
-        addView(TextView(this@MainActivity).apply {
+        if (subtitle.isNotBlank()) addView(TextView(this@MainActivity).apply {
             text = subtitle
             textSize = 10f
             letterSpacing = 0.13f
@@ -510,13 +501,6 @@ class MainActivity : Activity() {
         }
         homeGreeting = greeting
         parent.addView(greeting)
-        parent.addView(TextView(this).apply {
-            text = "ВСЁ ВАЖНОЕ — НА ОДНОМ ЭКРАНЕ"
-            textSize = 11f
-            letterSpacing = 0.12f
-            setTextColor(secondary)
-            setPadding(6, 0, 4, 8)
-        })
         val dashboard = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val clockPanel = LinearLayout(this).apply {
@@ -579,7 +563,7 @@ class MainActivity : Activity() {
         parent.addView(homeAppsContainer)
         val quick = apps.filter { isFavorite(it.packageName) && !isHidden(it.packageName) }.take(4)
         if (quick.isEmpty() && appsLoaded) {
-            homeAppsContainer!!.addView(info("Здесь будут только выбранные вами приложения. В разделе «Приложения» удерживайте OK на нужной плитке, чтобы добавить её в избранное."))
+            homeAppsContainer!!.addView(info("Нет избранных приложений"))
         } else {
             renderApps(homeAppsContainer!!, quick)
         }
@@ -631,9 +615,7 @@ class MainActivity : Activity() {
             prefs.edit().remove("weather_updated").apply(); loadWeather(force = true)
         }, LinearLayout.LayoutParams(0, 58, 1f).apply { setMargins(6, 4, 4, 4) })
         parent.addView(actions)
-        val sourceLabel = info("Источник: ${prefs.getString("weather_source", "ProjectEOL") ?: "ProjectEOL"} · ожидание прогноза")
-        weatherSourceLabel = sourceLabel
-        parent.addView(sourceLabel)
+        weatherSourceLabel = null
         loadWeather()
     }
 
