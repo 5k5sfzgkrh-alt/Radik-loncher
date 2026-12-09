@@ -1776,14 +1776,18 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 .screen-pointer-layer{position:absolute;inset:0;pointer-events:none;transform-origin:center center;will-change:transform;z-index:4}
 .screen-pointer{position:absolute;width:18px;height:18px;border:2px solid #fff;background:#1689c7;border-radius:50%;box-shadow:0 0 0 5px #1689c744,0 1px 5px #000;transform:translate(-50%,-50%);display:none}
 .screen-frame.expanded{display:block;position:fixed;inset:8px;width:auto;height:auto;max-height:none;aspect-ratio:auto;z-index:1000;border:1px solid #526a7a;box-shadow:0 0 0 9999px rgba(0,0,0,.92)}
-.screen-workspace{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(118px,.85fr);gap:8px;align-items:start}
-.remote-terminal{min-width:0;display:flex;flex-direction:column;gap:7px;padding:8px;background:#0c151d;border:1px solid #36566a;border-radius:6px}
+.screen-workspace{display:block;min-width:0}
+.remote-terminal{display:none;min-width:0;width:100%;margin-top:9px;flex-direction:column;gap:8px;padding:10px;background:#0c151d;border:1px solid #36566a;border-radius:6px}
+.screen-workspace.terminal-open .remote-terminal{display:flex}
+#terminal-toggle{display:block;width:100%;min-height:44px;margin:8px 0 0;background:#263b4b;border:1px solid #426176;font-weight:700;text-align:left}
+#terminal-toggle.open{background:#087f70;border-color:#35c8b0}
+#terminal-toggle .terminal-state{float:right;color:#9fe8df}
 .remote-terminal-title{font-size:11px;font-weight:800;letter-spacing:.7px;color:#65d9ee}
 #terminal-output{height:clamp(110px,24vh,230px);min-height:110px;overflow:auto;margin:0;padding:7px;background:#050a0f;border:1px solid #243b4b;border-radius:4px;color:#d9f5e6;font:10px/1.4 ui-monospace,SFMono-Regular,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 #remote-text{width:100%;min-width:0;min-height:48px;border:1px solid #35a9c7;border-radius:5px;background:#13212c;color:#fff;padding:8px;font-size:14px;outline:none}
 #remote-text:focus{border-color:#42d7ff;box-shadow:0 0 0 2px #42d7ff55}
 #terminal-bridge-status{font-size:10px;line-height:1.35;color:#9fb4c4;overflow-wrap:anywhere}
-@media(max-width:420px){.screen-workspace{grid-template-columns:minmax(0,1.2fr) minmax(112px,.8fr);gap:6px}.remote-terminal{padding:6px}#terminal-output{font-size:9px;min-height:105px}#remote-text{font-size:13px;padding:7px}}
+@media(max-width:420px){.remote-terminal{padding:8px}#terminal-output{font-size:10px;min-height:110px}#remote-text{font-size:14px;padding:8px}}
 .screen-collapse{display:none;position:fixed;top:calc(env(safe-area-inset-top) + 12px);right:calc(env(safe-area-inset-right) + 12px);z-index:1100;min-height:50px;padding:10px 16px;background:#a53b3b;font-weight:700;box-shadow:0 2px 14px rgba(0,0,0,.45)}
 .screen-frame.expanded .screen-collapse{display:flex;align-items:center;justify-content:center}
 .text-panel{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin:12px 0 18px;padding:10px;background:#172633;border:1px solid #40596b;border-radius:7px}
@@ -1828,12 +1832,13 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <button id="zoom-in" type="button" aria-label="Увеличить экран">+</button>
 <button id="screen-full" type="button">Во весь экран</button>
 </div>
-<div class="screen-workspace">
+<button id="terminal-toggle" type="button" aria-controls="remote-terminal" aria-expanded="false">⌨ Терминал <span class="terminal-state">Открыть ▾</span></button>
+<div class="screen-workspace" id="screen-workspace">
 <div class="screen-frame" id="screen-frame">
 <button id="screen-collapse" class="screen-collapse" type="button" aria-label="Выйти из полноэкранного режима">✕ Выйти</button>
 <video id="screen-video" autoplay muted playsinline></video><img id="screen" alt="Экран телевизора"><div class="screen-pointer-layer" id="screen-pointer-layer"><div class="screen-pointer" id="screen-pointer"></div></div>
 </div>
-<aside class="remote-terminal" aria-label="Синхронизированный терминал телевизора">
+<aside class="remote-terminal" id="remote-terminal" aria-label="Синхронизированный терминал телевизора">
 <div class="remote-terminal-title">ТЕРМИНАЛ ТВ</div>
 <pre id="terminal-output">Открой ADB Shell / Терминал на телевизоре. Вывод появится здесь автоматически.</pre>
 <input id="remote-text" type="text" maxlength="4096" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" placeholder="Команда…">
@@ -1931,6 +1936,14 @@ const zoomIn=document.getElementById('zoom-in');
 const zoomReset=document.getElementById('zoom-reset');
 const screenFull=document.getElementById('screen-full');
 const screenCollapse=document.getElementById('screen-collapse');
+const terminalToggle=document.getElementById('terminal-toggle');
+const screenWorkspace=document.getElementById('screen-workspace');
+terminalToggle.addEventListener('click',()=>{
+ const opened=screenWorkspace.classList.toggle('terminal-open');
+ terminalToggle.classList.toggle('open',opened);
+ terminalToggle.setAttribute('aria-expanded',String(opened));
+ terminalToggle.querySelector('.terminal-state').textContent=opened?'Скрыть ▴':'Открыть ▾';
+});
 let screenActive=false,tvSleeping=false,powerBusy=false;
 let videoPeer=null,videoStarting=false,videoRetries=0,reconnectTimer=null;
 function scheduleVideoReconnect(delay){
