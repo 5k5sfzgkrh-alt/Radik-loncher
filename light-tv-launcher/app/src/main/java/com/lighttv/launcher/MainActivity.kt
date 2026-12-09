@@ -1409,7 +1409,7 @@ class MainActivity : Activity() {
         if (intent == null) {
             AlertDialog.Builder(this)
                 .setTitle("AirPlay Receiver не установлен")
-                .setMessage("Для работы AirPlay требуется отдельно установленный совместимый приёмник с пакетом io.github.jqssun.airplay. Радик Launcher 2.0 не содержит и не устанавливает этот APK автоматически.")
+                .setMessage("Для работы AirPlay требуется отдельно установленный совместимый приёмник с пакетом io.github.jqssun.airplay. Radik iOS 2.0 не содержит и не устанавливает этот APK автоматически.")
                 .setPositiveButton("Понятно", null)
                 .show()
             return
@@ -1471,8 +1471,8 @@ class MainActivity : Activity() {
             ?.activityInfo?.packageName
         if (currentHome != packageName) {
             AlertDialog.Builder(this)
-                .setTitle("Сначала выберите Радик Launcher")
-                .setMessage("Сейчас HOME: ${currentHome ?: "не выбран"}. Сначала выберите Радик Launcher приложением главного экрана Android. До этого заводской лаунчер отключать нельзя.")
+                .setTitle("Сначала выберите Radik iOS")
+                .setMessage("Сейчас HOME: ${currentHome ?: "не выбран"}. Сначала выберите Radik iOS приложением главного экрана Android. До этого заводской лаунчер отключать нельзя.")
                 .setPositiveButton("Открыть настройки HOME") { _, _ ->
                     try { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
                     catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
@@ -1543,7 +1543,7 @@ class MainActivity : Activity() {
         val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         val currentHome = packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
         if (currentHome != packageName) {
-            AlertDialog.Builder(this).setTitle("Сначала выберите Радик Launcher")
+            AlertDialog.Builder(this).setTitle("Сначала выберите Radik iOS")
                 .setMessage("Dolphin не будет затронут: сначала назначьте Радик главным экраном Android.")
                 .setPositiveButton("Настройки HOME") { _, _ ->
                     try { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
