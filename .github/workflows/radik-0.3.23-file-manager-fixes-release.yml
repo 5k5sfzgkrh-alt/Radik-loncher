@@ -96,7 +96,7 @@ jobs:
           body: |
             Radik 0.3.24 signed update.
             Package: com.radik.launcher.tv. Version code: 30.
-            Built from dedicated radik-0.3.24-file-manager-fixes branch. Existing Radik signing certificate preserved.
+            Built from dedicated radik-0.3.24-hide-screen-pointer branch. Existing Radik signing certificate preserved.
             Fixes APK staging through the device-compatible su 0 root invocation and verifies the copied byte count. Shows file-transfer progress in MB. Adds an on-screen action menu and multi-selection for the Safari remote file manager. Preserves terminal synchronization, remote video and gesture fixes.
             Preserves the APK file-manager fix and Terminal.
             Install as an update over the current Radik. Do not uninstall or clear app data.
