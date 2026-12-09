@@ -1710,7 +1710,8 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 .tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0 14px}
 .tabs .tab{background:#263b4b;min-height:44px;padding:6px 3px;font-size:12px;font-weight:600}
 .tabs .tab.active{background:#087f70}
-#apk-panel,#apps-panel,#files-panel{display:none}\n.manage-card{background:#172633;border:1px solid #40596b;border-radius:7px;padding:12px;margin:10px 0}
+#terminal-panel,#apps-panel,#files-panel{display:none}
+.manage-card{background:#172633;border:1px solid #40596b;border-radius:7px;padding:12px;margin:10px 0}
 .manage-card input{width:100%;min-height:46px;border:1px solid #526a7a;border-radius:5px;background:#0c151d;color:#fff;padding:10px;font-size:14px}
 .manage-list{display:grid;gap:8px;margin-top:10px}
 .manage-row{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#0c151d;border:1px solid #304858;border-radius:7px;padding:10px;min-height:58px}
@@ -1777,17 +1778,19 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 .screen-pointer{position:absolute;width:18px;height:18px;border:2px solid #fff;background:#1689c7;border-radius:50%;box-shadow:0 0 0 5px #1689c744,0 1px 5px #000;transform:translate(-50%,-50%);display:none}
 .screen-frame.expanded{display:block;position:fixed;inset:8px;width:auto;height:auto;max-height:none;aspect-ratio:auto;z-index:1000;border:1px solid #526a7a;box-shadow:0 0 0 9999px rgba(0,0,0,.92)}
 .screen-workspace{display:block;min-width:0}
-.remote-terminal{display:none;min-width:0;width:100%;margin-top:9px;flex-direction:column;gap:8px;padding:10px;background:#0c151d;border:1px solid #36566a;border-radius:6px}
-.screen-workspace.terminal-open .remote-terminal{display:flex}
-#terminal-toggle{display:block;width:100%;min-height:44px;margin:8px 0 0;background:#263b4b;border:1px solid #426176;font-weight:700;text-align:left}
-#terminal-toggle.open{background:#087f70;border-color:#35c8b0}
-#terminal-toggle .terminal-state{float:right;color:#9fe8df}
-.remote-terminal-title{font-size:11px;font-weight:800;letter-spacing:.7px;color:#65d9ee}
-#terminal-output{height:clamp(110px,24vh,230px);min-height:110px;overflow:auto;margin:0;padding:7px;background:#050a0f;border:1px solid #243b4b;border-radius:4px;color:#d9f5e6;font:10px/1.4 ui-monospace,SFMono-Regular,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
-#remote-text{width:100%;min-width:0;min-height:48px;border:1px solid #35a9c7;border-radius:5px;background:#13212c;color:#fff;padding:8px;font-size:14px;outline:none}
+.terminal-card{display:flex;flex-direction:column;gap:10px}
+.terminal-card h3{margin:0;font-size:19px}
+.terminal-card p{margin:0;color:#b7c7d2;font-size:12px;line-height:1.45}
+#terminal-output{height:clamp(260px,48vh,520px);min-height:220px;overflow:auto;margin:0;padding:10px;background:#050a0f;border:1px solid #243b4b;border-radius:4px;color:#d9f5e6;font:11px/1.45 ui-monospace,SFMono-Regular,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.terminal-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.terminal-actions button{min-height:48px;font-size:12px;font-weight:700}
+#terminal-copy-last{background:#087f70}
+#terminal-copy-all{background:#176b9b}
+#remote-text{width:100%;min-width:0;min-height:50px;border:1px solid #35a9c7;border-radius:5px;background:#13212c;color:#fff;padding:9px;font-size:15px;outline:none}
 #remote-text:focus{border-color:#42d7ff;box-shadow:0 0 0 2px #42d7ff55}
-#terminal-bridge-status{font-size:10px;line-height:1.35;color:#9fb4c4;overflow-wrap:anywhere}
-@media(max-width:420px){.remote-terminal{padding:8px}#terminal-output{font-size:10px;min-height:110px}#remote-text{font-size:14px;padding:8px}}
+#terminal-bridge-status,#terminal-copy-status{font-size:11px;line-height:1.4;color:#9fb4c4;overflow-wrap:anywhere}
+#terminal-copy-buffer{display:none;width:100%;min-height:120px;background:#050a0f;color:#fff;border:1px solid #35a9c7;border-radius:5px;padding:8px;font:11px/1.4 ui-monospace,monospace}
+@media(max-width:420px){#terminal-output{font-size:10px;min-height:220px}.terminal-actions button{font-size:11px;padding:7px 4px}#remote-text{font-size:14px;padding:8px}}
 .screen-collapse{display:none;position:fixed;top:calc(env(safe-area-inset-top) + 12px);right:calc(env(safe-area-inset-right) + 12px);z-index:1100;min-height:50px;padding:10px 16px;background:#a53b3b;font-weight:700;box-shadow:0 2px 14px rgba(0,0,0,.45)}
 .screen-frame.expanded .screen-collapse{display:flex;align-items:center;justify-content:center}
 .text-panel{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin:12px 0 18px;padding:10px;background:#172633;border:1px solid #40596b;border-radius:7px}
@@ -1822,7 +1825,7 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <div class="status" id="s">● <a href="/assistant?k=$token" style="color:#66d7e8">Ассист</a></div>
 <input class="haptic-switch" id="haptic-switch" type="checkbox" switch aria-hidden="true" tabindex="-1">
 <label class="haptic-label" id="haptic-label" for="haptic-switch" aria-hidden="true"></label>
-<div class="tabs"><button type="button" class="tab active" id="tab-remote">Пульт</button><button type="button" class="tab" id="tab-apps">Приложения</button><button type="button" class="tab" id="tab-files">Файлы</button><button type="button" class="tab" id="tab-apk">APK</button></div>
+<div class="tabs"><button type="button" class="tab active" id="tab-remote">Пульт</button><button type="button" class="tab" id="tab-apps">Приложения</button><button type="button" class="tab" id="tab-files">Файлы</button><button type="button" class="tab" id="tab-terminal">Терминал</button></div>
 <section id="remote-panel">
 <section class="screen-panel">
 <div id="screen-toggle" class="off" role="status">LIVE · экран ТВ запускается автоматически</div>
@@ -1832,18 +1835,6 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <button id="zoom-in" type="button" aria-label="Увеличить экран">+</button>
 <button id="screen-full" type="button">Во весь экран</button>
 </div>
-<button id="terminal-toggle" type="button" aria-controls="remote-terminal" aria-expanded="false">⌨ Терминал <span class="terminal-state">Открыть ▾</span></button>
-<div class="screen-workspace" id="screen-workspace">
-<div class="screen-frame" id="screen-frame">
-<button id="screen-collapse" class="screen-collapse" type="button" aria-label="Выйти из полноэкранного режима">✕ Выйти</button>
-<video id="screen-video" autoplay muted playsinline></video><img id="screen" alt="Экран телевизора"><div class="screen-pointer-layer" id="screen-pointer-layer"><div class="screen-pointer" id="screen-pointer"></div></div>
-</div>
-<aside class="remote-terminal" id="remote-terminal" aria-label="Синхронизированный терминал телевизора">
-<div class="remote-terminal-title">ТЕРМИНАЛ ТВ</div>
-<pre id="terminal-output">Открой ADB Shell / Терминал на телевизоре. Вывод появится здесь автоматически.</pre>
-<input id="remote-text" type="text" maxlength="4096" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" placeholder="Команда…">
-<div id="terminal-bridge-status">Ожидание терминала на ТВ</div>
-</aside>
 </div>
 
 </section>
@@ -1909,19 +1900,21 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <aside class="files-info" id="files-info" aria-live="polite"><div class="files-info-icon">📂</div><h3>Выбери файл или папку</h3><p>Здесь появятся тип, размер и полный путь выбранного объекта.</p></aside>
 </div>
 </div></section>
-<section id="apk-panel">
-<div class="apk-card">
-<h3>Передача APK на телевизор</h3>
-<p>Вставь прямую HTTPS-ссылку на APK. Телевизор скачает файл сам.</p>
-<label for="apk-url">Ссылка на APK</label>
-<input id="apk-url" type="url" inputmode="url" autocomplete="url" placeholder="https://example.com/app.apk">
-<label for="apk-sha">SHA-256 (необязательно)</label>
-<input id="apk-sha" type="text" autocapitalize="off" spellcheck="false" placeholder="64 символа для проверки">
-<button type="button" id="apk-download">Скачать и проверить</button>
-<div id="apk-result" role="status"></div>
-<button type="button" id="apk-install" hidden>Установить на ТВ</button>
-<p class="apk-note">Перед установкой проверь имя пакета и SHA-256. Android дополнительно покажет системное подтверждение установки.</p>
+<section id="terminal-panel">
+<div class="manage-card terminal-card">
+<h3>Терминал телевизора</h3>
+<p>Терминал работает отдельно от трансляции экрана. Открой ADB Shell / Терминал на телевизоре — команды и ответы появятся здесь. Копирование отправляет текст в буфер обмена iPhone.</p>
+<pre id="terminal-output">Открой ADB Shell / Терминал на телевизоре. Вывод появится здесь автоматически.</pre>
+<div class="terminal-actions">
+<button type="button" id="terminal-copy-last">Копировать последний вывод</button>
+<button type="button" id="terminal-copy-all">Копировать весь вывод</button>
 </div>
+<input id="remote-text" type="text" maxlength="4096" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" placeholder="Введи команду…">
+<div id="terminal-bridge-status">Ожидание терминала на ТВ</div>
+<div id="terminal-copy-status" role="status">Кнопки копирования доступны в Safari на iPhone.</div>
+<textarea id="terminal-copy-buffer" readonly aria-label="Текст для ручного копирования"></textarea>
+</div>
+</section>
 </section>
 <script>
 const token=new URLSearchParams(location.search).get('k');
@@ -1936,14 +1929,6 @@ const zoomIn=document.getElementById('zoom-in');
 const zoomReset=document.getElementById('zoom-reset');
 const screenFull=document.getElementById('screen-full');
 const screenCollapse=document.getElementById('screen-collapse');
-const terminalToggle=document.getElementById('terminal-toggle');
-const screenWorkspace=document.getElementById('screen-workspace');
-terminalToggle.addEventListener('click',()=>{
- const opened=screenWorkspace.classList.toggle('terminal-open');
- terminalToggle.classList.toggle('open',opened);
- terminalToggle.setAttribute('aria-expanded',String(opened));
- terminalToggle.querySelector('.terminal-state').textContent=opened?'Скрыть ▴':'Открыть ▾';
-});
 let screenActive=false,tvSleeping=false,powerBusy=false;
 let videoPeer=null,videoStarting=false,videoRetries=0,reconnectTimer=null;
 function scheduleVideoReconnect(delay){
@@ -2274,6 +2259,46 @@ const terminalInput=document.getElementById('remote-text');
 const terminalOutput=document.getElementById('terminal-output');
 const terminalBridgeStatus=document.getElementById('terminal-bridge-status');
 let terminalInputTimer=null,terminalPollTimer=null,terminalPollBusy=false,lastTerminalOutput='',lastTerminalOutputRevision=-1;
+const terminalCopyStatus=document.getElementById('terminal-copy-status');
+const terminalCopyBuffer=document.getElementById('terminal-copy-buffer');
+function getLastTerminalBlock(value){
+ const rootStart=value.lastIndexOf('\nroot@');
+ const shellStart=value.lastIndexOf('\nshell@');
+ const start=Math.max(rootStart,shellStart);
+ return (start>=0?value.slice(start+1):value).trim();
+}
+function showManualCopy(value){
+ terminalCopyBuffer.value=value;
+ terminalCopyBuffer.style.display='block';
+ terminalCopyBuffer.focus();terminalCopyBuffer.select();terminalCopyBuffer.setSelectionRange(0,value.length);
+ terminalCopyStatus.textContent='Safari не разрешил автоматическое копирование. Удерживай выделенный текст и нажми «Копировать».';
+}
+function copyTextToIPhone(value){
+ const text=value||'';
+ if(!text){terminalCopyStatus.textContent='Пока нечего копировать: терминал не прислал вывод.';return;}
+ let copied=false;
+ const helper=document.createElement('textarea');
+ helper.value=text;helper.setAttribute('readonly','');
+ helper.style.position='fixed';helper.style.left='-9999px';helper.style.top='0';
+ document.body.appendChild(helper);
+ helper.focus();helper.select();helper.setSelectionRange(0,helper.value.length);
+ try{copied=document.execCommand('copy');}catch(error){copied=false;}
+ helper.remove();
+ if(copied){
+  terminalCopyBuffer.style.display='none';
+  terminalCopyStatus.textContent='✓ Текст скопирован в буфер обмена iPhone. Теперь вставь его в чат.';
+  return;
+ }
+ if(navigator.clipboard&&navigator.clipboard.writeText){
+  navigator.clipboard.writeText(text).then(()=>{
+   terminalCopyBuffer.style.display='none';
+   terminalCopyStatus.textContent='✓ Текст скопирован в буфер обмена iPhone. Теперь вставь его в чат.';
+  }).catch(()=>showManualCopy(text));
+ }else showManualCopy(text);
+}
+document.getElementById('terminal-copy-last').addEventListener('click',()=>copyTextToIPhone(getLastTerminalBlock(lastTerminalOutput)));
+document.getElementById('terminal-copy-all').addEventListener('click',()=>copyTextToIPhone(lastTerminalOutput));
+
 async function postTerminalInput(submit){
  try{
   const response=await fetch('/terminal/input?k='+encodeURIComponent(token),{
@@ -2409,7 +2434,7 @@ function sourcePoint(clientX,clientY){
  if(x<0||y<0||x>=nw||y>=nh)return null;
  return {x,y};
 }
-const tabNames=['remote','apps','files','apk'];
+const tabNames=['remote','apps','files','terminal'];
 function selectTab(name){
  tabNames.forEach(tab=>{
   document.getElementById(tab+'-panel').style.display=tab===name?'block':'none';
@@ -2652,41 +2677,6 @@ filesUploadInput.addEventListener('change',async()=>{
  }catch(error){if(uploadId){try{await filesPost('/files/upload/cancel',{uploadId});}catch(ignore){}}statusEl.textContent=error.message||'Не удалось загрузить файл';}
  finally{filesUploadInput.value='';}
 });
-const apkUrl=document.getElementById('apk-url');
-const apkSha=document.getElementById('apk-sha');
-const apkResult=document.getElementById('apk-result');
-const apkDownload=document.getElementById('apk-download');
-const apkInstall=document.getElementById('apk-install');
-apkDownload.addEventListener('click',async()=>{
- const url=apkUrl.value.trim();
- if(!url){apkResult.textContent='Вставь ссылку на APK.';return;}
- let normalizedUrl;
- try{normalizedUrl=new URL(url).href;}catch(e){apkResult.textContent='Некорректная ссылка.';return;}
- apkDownload.disabled=true;apkInstall.hidden=true;apkResult.textContent='Телевизор скачивает и проверяет APK…';
- try{
-  const response=await fetch('/apk/download?k='+encodeURIComponent(token),{
-   method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({url:normalizedUrl,sha256:apkSha.value.trim()})
-  });
-  const result=await response.json();
-  if(!result.ok){apkResult.textContent='Отклонено: '+(result.message||'ошибка загрузки');return;}
-  const size=(result.size/1024/1024).toFixed(2)+' МБ';
-  apkResult.textContent='Файл: '+result.file+'\nРазмер: '+size+'\nПакет: '+result.packageName+'\nSHA-256: '+result.sha256+'\nСертификат: '+result.signerSha256+'\n'+result.message;
-  apkInstall.hidden=!result.installAllowed;
-  if(!result.installAllowed)apkResult.textContent+='\nУстановка поверх установленного приложения заблокирована из-за несовпадения подписи.';
- }catch(error){apkResult.textContent='Ошибка связи с телевизором.';}
- finally{apkDownload.disabled=false;}
-});
-apkInstall.addEventListener('click',async()=>{
- apkInstall.disabled=true;apkResult.textContent+='\nОткрываю системный установщик…';
- try{
-  const response=await fetch('/apk/install?k='+encodeURIComponent(token),{method:'POST'});
-  const result=await response.json();
-  apkResult.textContent+='\n'+(result.message||'Запрос передан телевизору.');
- }catch(error){apkResult.textContent+='\nНе удалось связаться с телевизором.';}
- finally{apkInstall.disabled=false;}
-});
-
 let healthTimer=null,healthBusy=false;
 async function checkConnection(){
  if(healthBusy||document.visibilityState==='hidden')return;
