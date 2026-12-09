@@ -1835,7 +1835,6 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <button id="zoom-in" type="button" aria-label="Увеличить экран">+</button>
 <button id="screen-full" type="button">Во весь экран</button>
 </div>
-</div>
 <div class="screen-workspace" id="screen-workspace">
 <div class="screen-frame" id="screen-frame">
 <button id="screen-collapse" class="screen-collapse" type="button" aria-label="Выйти из полноэкранного режима">✕ Выйти</button>
