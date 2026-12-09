@@ -28,10 +28,10 @@ import java.util.concurrent.TimeUnit
  * endpoint: it runs the TV's own /system/bin/sh, optionally through su.
  */
 class TerminalActivity : Activity() {
-    private val bg = Color.rgb(9, 15, 22)
-    private val panel = Color.rgb(18, 27, 36)
+    private val bg = RadikMetroTheme.background
+    private val panel = RadikMetroTheme.surface
     private val textColor = Color.rgb(220, 240, 230)
-    private val accent = Color.rgb(70, 218, 211)
+    private val accent = RadikMetroTheme.blue
     private val history = mutableListOf<String>()
     private lateinit var output: TextView
     private lateinit var input: EditText
@@ -194,14 +194,12 @@ class TerminalActivity : Activity() {
         minHeight = 0
         setTextColor(Color.WHITE)
         backgroundTintList = null
-        background = android.graphics.drawable.GradientDrawable().apply {
-            setColor(color)
-            cornerRadius = 3f
-        }
+        background = RadikMetroTheme.tile(color)
         stateListAnimator = null
         isFocusable = true
         isFocusableInTouchMode = false
         setOnFocusChangeListener { view, focused ->
+            view.background = RadikMetroTheme.tile(color, focused)
             view.alpha = if (focused) 1f else 0.88f
             view.scaleX = if (focused) 1.035f else 1f
             view.scaleY = if (focused) 1.035f else 1f
