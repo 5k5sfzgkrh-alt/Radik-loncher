@@ -1717,7 +1717,8 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 .manage-row{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;gap:8px;background:#0c151d;border:1px solid #304858;border-radius:7px;padding:10px;min-height:58px}
 .manage-row:focus,.manage-row:focus-within{outline:3px solid #29c7ff;outline-offset:1px;border-color:#29c7ff}
 .manage-row.selected{background:#183d53;border-color:#25baff;box-shadow:inset 5px 0 #25baff}
-.manage-row .meta{min-width:0;overflow-wrap:anywhere;font-size:14px}\n.manage-row .meta strong{display:block;overflow-wrap:anywhere;line-height:1.3}
+.manage-row .meta{min-width:0;overflow-wrap:anywhere;font-size:14px}
+.manage-row .meta strong{display:block;overflow-wrap:anywhere;line-height:1.3}
 .manage-row small{display:block;color:#b8cbd7;font-size:11px;margin-top:4px}
 .manage-row button{min-height:42px;padding:7px 10px;font-size:12px;flex-shrink:0}
 .manage-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}
@@ -1746,7 +1747,11 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 .files-info h3{font-size:14px;margin:0 0 8px;overflow-wrap:anywhere}
 .files-info p{font-size:11px;color:#b8cbd7;line-height:1.45;overflow-wrap:anywhere;margin:6px 0}
 .files-info .files-info-icon{font-size:30px;margin-bottom:6px}
-.files-info button{width:100%;margin-top:0;min-height:44px;font-size:13px;min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.25}\n.files-info-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}\n.files-info-actions button{height:auto;padding:10px 8px}\n.files-info-actions .files-action-primary{grid-column:1/-1}\n.files-info-close{margin-bottom:10px}
+.files-info button{width:100%;margin-top:0;min-height:44px;font-size:13px;min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+.files-info-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.files-info-actions button{height:auto;padding:10px 8px}
+.files-info-actions .files-action-primary{grid-column:1/-1}
+.files-info-close{margin-bottom:10px}
 .files-context{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:9px;width:100%}
 .files-context button{min-height:42px;font-size:12px;padding:6px 4px;min-width:0;white-space:normal;line-height:1.2}
 .files-selection-toolbar button{min-height:44px}
@@ -2570,6 +2575,7 @@ function filesShowMultiActions(){
  const note=document.createElement('p');note.textContent='Действия применяются ко всем отмеченным файлам и папкам.';
  const close=document.createElement('button');close.type='button';close.className='files-info-close';close.textContent='Закрыть';close.addEventListener('click',filesCloseInfo);
  panel.append(icon,title,note,close);
+ const actions=document.createElement('div');actions.className='files-info-actions';panel.append(actions);
  const addAction=(label,fn,primary=false)=>{const button=document.createElement('button');button.type='button';if(primary)button.className='files-action-primary';button.textContent=label;button.addEventListener('click',fn);actions.append(button);};
  const selectedPaths=Array.from(filesMultiSelected);
  const writable=filesCanModify(filesCurrentPath)&&selectedPaths.length>0;
@@ -2617,7 +2623,8 @@ function filesShowInfo(entry){
  const size=document.createElement('p');size.textContent='Размер: '+(entry.directory?'—':filesSize(entry.size));
  const path=document.createElement('p');path.textContent='Путь: '+filesFullPath(entry);
  panel.append(close,icon,title,type,size,path);
- const addAction=(label,fn,primary=false)=>{const button=document.createElement('button');button.type='button';if(primary)button.className='files-action-primary';button.textContent=label;button.addEventListener('click',fn);panel.append(button);};
+ const actions=document.createElement('div');actions.className='files-info-actions';panel.append(actions);
+ const addAction=(label,fn,primary=false)=>{const button=document.createElement('button');button.type='button';if(primary)button.className='files-action-primary';button.textContent=label;button.addEventListener('click',fn);actions.append(button);};
  addAction(filesMultiSelected.has(filesFullPath(entry))?'Убрать из выбора':'Добавить в выбор',()=>{filesBulkToggle(entry);if(filesMultiSelected.size)filesShowMultiActions();else filesCloseInfo();});
  if(entry.directory)addAction('Открыть папку',()=>{filesCloseInfo();loadFiles(filesFullPath(entry));},true);
  else{
