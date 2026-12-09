@@ -1710,7 +1710,8 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 .tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0 14px}
 .tabs .tab{background:#263b4b;min-height:44px;padding:6px 3px;font-size:12px;font-weight:600}
 .tabs .tab.active{background:#087f70}
-#apk-panel,#apps-panel,#files-panel{display:none}\n.manage-card{background:#172633;border:1px solid #40596b;border-radius:7px;padding:12px;margin:10px 0}
+#terminal-panel,#apps-panel,#files-panel{display:none}
+.manage-card{background:#172633;border:1px solid #40596b;border-radius:7px;padding:12px;margin:10px 0}
 .manage-card input{width:100%;min-height:46px;border:1px solid #526a7a;border-radius:5px;background:#0c151d;color:#fff;padding:10px;font-size:14px}
 .manage-list{display:grid;gap:8px;margin-top:10px}
 .manage-row{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#0c151d;border:1px solid #304858;border-radius:7px;padding:10px;min-height:58px}
@@ -1741,13 +1742,17 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 .files-category[data-category="folders"]{background:#168b9d}
 .files-workspace{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(140px,.8fr);gap:9px;align-items:start}
 .files-list-pane,.files-info{min-width:0;background:#0c151d;border:1px solid #304858;border-radius:6px;padding:9px}
-.files-info{position:sticky;top:8px}
+.files-info{display:none;position:fixed;z-index:2000;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,420px);max-height:82vh;overflow-y:auto;box-shadow:0 0 0 100vmax rgba(0,0,0,.72),0 12px 40px rgba(0,0,0,.55);border:2px solid #29c7ff}
 .files-info h3{font-size:14px;margin:0 0 8px;overflow-wrap:anywhere}
 .files-info p{font-size:11px;color:#b8cbd7;line-height:1.45;overflow-wrap:anywhere;margin:6px 0}
 .files-info .files-info-icon{font-size:30px;margin-bottom:6px}
-.files-info button{width:100%;margin-top:6px;min-height:40px;font-size:12px}
-.files-context{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:9px}
-.files-context button{min-height:40px;font-size:12px}
+.files-info button{width:100%;margin-top:6px;min-height:42px;font-size:12px}
+.files-context{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:9px}
+.files-context button{min-height:40px;font-size:11px;padding:5px 3px}
+.files-selection-toolbar button{min-height:44px}
+.manage-row.multi-selected{background:#183d53;border-color:#29c7ff;box-shadow:inset 4px 0 #29c7ff}
+.files-info-close{background:#465b6b!important}
+.files-info .files-action-primary{background:#087f70!important}
 .files-empty{padding:18px 8px;color:#9eb8c8;font-size:12px;text-align:center}
 #files-operation-status{min-height:18px;margin:8px 0}
 @media(max-width:420px){.files-workspace{grid-template-columns:minmax(0,1fr)}.files-info{position:static}.files-categories{grid-template-columns:repeat(3,minmax(0,1fr))}.files-category{min-height:60px!important}}
@@ -1772,14 +1777,20 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 .screen-pointer-layer{position:absolute;inset:0;pointer-events:none;transform-origin:center center;will-change:transform;z-index:4}
 .screen-pointer{position:absolute;width:18px;height:18px;border:2px solid #fff;background:#1689c7;border-radius:50%;box-shadow:0 0 0 5px #1689c744,0 1px 5px #000;transform:translate(-50%,-50%);display:none}
 .screen-frame.expanded{display:block;position:fixed;inset:8px;width:auto;height:auto;max-height:none;aspect-ratio:auto;z-index:1000;border:1px solid #526a7a;box-shadow:0 0 0 9999px rgba(0,0,0,.92)}
-.screen-workspace{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(118px,.85fr);gap:8px;align-items:start}
-.remote-terminal{min-width:0;display:flex;flex-direction:column;gap:7px;padding:8px;background:#0c151d;border:1px solid #36566a;border-radius:6px}
-.remote-terminal-title{font-size:11px;font-weight:800;letter-spacing:.7px;color:#65d9ee}
-#terminal-output{height:clamp(110px,24vh,230px);min-height:110px;overflow:auto;margin:0;padding:7px;background:#050a0f;border:1px solid #243b4b;border-radius:4px;color:#d9f5e6;font:10px/1.4 ui-monospace,SFMono-Regular,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
-#remote-text{width:100%;min-width:0;min-height:48px;border:1px solid #35a9c7;border-radius:5px;background:#13212c;color:#fff;padding:8px;font-size:14px;outline:none}
+.screen-workspace{display:block;min-width:0}
+.terminal-card{display:flex;flex-direction:column;gap:10px}
+.terminal-card h3{margin:0;font-size:19px}
+.terminal-card p{margin:0;color:#b7c7d2;font-size:12px;line-height:1.45}
+#terminal-output{height:clamp(260px,48vh,520px);min-height:220px;overflow:auto;margin:0;padding:10px;background:#050a0f;border:1px solid #243b4b;border-radius:4px;color:#d9f5e6;font:11px/1.45 ui-monospace,SFMono-Regular,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.terminal-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.terminal-actions button{min-height:48px;font-size:12px;font-weight:700}
+#terminal-copy-last{background:#087f70}
+#terminal-copy-all{background:#176b9b}
+#remote-text{width:100%;min-width:0;min-height:50px;border:1px solid #35a9c7;border-radius:5px;background:#13212c;color:#fff;padding:9px;font-size:15px;outline:none}
 #remote-text:focus{border-color:#42d7ff;box-shadow:0 0 0 2px #42d7ff55}
-#terminal-bridge-status{font-size:10px;line-height:1.35;color:#9fb4c4;overflow-wrap:anywhere}
-@media(max-width:420px){.screen-workspace{grid-template-columns:minmax(0,1.2fr) minmax(112px,.8fr);gap:6px}.remote-terminal{padding:6px}#terminal-output{font-size:9px;min-height:105px}#remote-text{font-size:13px;padding:7px}}
+#terminal-bridge-status,#terminal-copy-status{font-size:11px;line-height:1.4;color:#9fb4c4;overflow-wrap:anywhere}
+#terminal-copy-buffer{display:none;width:100%;min-height:120px;background:#050a0f;color:#fff;border:1px solid #35a9c7;border-radius:5px;padding:8px;font:11px/1.4 ui-monospace,monospace}
+@media(max-width:420px){#terminal-output{font-size:10px;min-height:220px}.terminal-actions button{font-size:11px;padding:7px 4px}#remote-text{font-size:14px;padding:8px}}
 .screen-collapse{display:none;position:fixed;top:calc(env(safe-area-inset-top) + 12px);right:calc(env(safe-area-inset-right) + 12px);z-index:1100;min-height:50px;padding:10px 16px;background:#a53b3b;font-weight:700;box-shadow:0 2px 14px rgba(0,0,0,.45)}
 .screen-frame.expanded .screen-collapse{display:flex;align-items:center;justify-content:center}
 .text-panel{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin:12px 0 18px;padding:10px;background:#172633;border:1px solid #40596b;border-radius:7px}
@@ -1814,7 +1825,7 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <div class="status" id="s">● <a href="/assistant?k=$token" style="color:#66d7e8">Ассист</a></div>
 <input class="haptic-switch" id="haptic-switch" type="checkbox" switch aria-hidden="true" tabindex="-1">
 <label class="haptic-label" id="haptic-label" for="haptic-switch" aria-hidden="true"></label>
-<div class="tabs"><button type="button" class="tab active" id="tab-remote">Пульт</button><button type="button" class="tab" id="tab-apps">Приложения</button><button type="button" class="tab" id="tab-files">Файлы</button><button type="button" class="tab" id="tab-apk">APK</button></div>
+<div class="tabs"><button type="button" class="tab active" id="tab-remote">Пульт</button><button type="button" class="tab" id="tab-apps">Приложения</button><button type="button" class="tab" id="tab-files">Файлы</button><button type="button" class="tab" id="tab-terminal">Терминал</button></div>
 <section id="remote-panel">
 <section class="screen-panel">
 <div id="screen-toggle" class="off" role="status">LIVE · экран ТВ запускается автоматически</div>
@@ -1824,17 +1835,11 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <button id="zoom-in" type="button" aria-label="Увеличить экран">+</button>
 <button id="screen-full" type="button">Во весь экран</button>
 </div>
-<div class="screen-workspace">
+<div class="screen-workspace" id="screen-workspace">
 <div class="screen-frame" id="screen-frame">
 <button id="screen-collapse" class="screen-collapse" type="button" aria-label="Выйти из полноэкранного режима">✕ Выйти</button>
 <video id="screen-video" autoplay muted playsinline></video><img id="screen" alt="Экран телевизора"><div class="screen-pointer-layer" id="screen-pointer-layer"><div class="screen-pointer" id="screen-pointer"></div></div>
 </div>
-<aside class="remote-terminal" aria-label="Синхронизированный терминал телевизора">
-<div class="remote-terminal-title">ТЕРМИНАЛ ТВ</div>
-<pre id="terminal-output">Открой ADB Shell / Терминал на телевизоре. Вывод появится здесь автоматически.</pre>
-<input id="remote-text" type="text" maxlength="4096" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" placeholder="Команда…">
-<div id="terminal-bridge-status">Ожидание терминала на ТВ</div>
-</aside>
 </div>
 
 </section>
@@ -1893,24 +1898,26 @@ button:active{filter:brightness(1.2);transform:scale(.98)}
 <button class="files-category" type="button" data-category="docs">Документы<span>PDF и офисные</span></button>
 <button class="files-category" type="button" data-category="folders">Папки / прочее<span>Остальные файлы</span></button>
 </div>
+<div class="manage-actions files-selection-toolbar"><button id="files-select-all" type="button">Выбрать всё</button><button id="files-bulk-open" type="button" disabled>Действия · 0</button></div>
 <div id="files-operation-status" class="apk-note" role="status"></div>
 <div class="files-workspace">
 <div class="files-list-pane"><div class="manage-list" id="files-list" aria-label="Содержимое папки"><div class="files-empty">Открой каталог для просмотра.</div></div></div>
 <aside class="files-info" id="files-info" aria-live="polite"><div class="files-info-icon">📂</div><h3>Выбери файл или папку</h3><p>Здесь появятся тип, размер и полный путь выбранного объекта.</p></aside>
 </div>
 </div></section>
-<section id="apk-panel">
-<div class="apk-card">
-<h3>Передача APK на телевизор</h3>
-<p>Вставь прямую HTTPS-ссылку на APK. Телевизор скачает файл сам.</p>
-<label for="apk-url">Ссылка на APK</label>
-<input id="apk-url" type="url" inputmode="url" autocomplete="url" placeholder="https://example.com/app.apk">
-<label for="apk-sha">SHA-256 (необязательно)</label>
-<input id="apk-sha" type="text" autocapitalize="off" spellcheck="false" placeholder="64 символа для проверки">
-<button type="button" id="apk-download">Скачать и проверить</button>
-<div id="apk-result" role="status"></div>
-<button type="button" id="apk-install" hidden>Установить на ТВ</button>
-<p class="apk-note">Перед установкой проверь имя пакета и SHA-256. Android дополнительно покажет системное подтверждение установки.</p>
+<section id="terminal-panel">
+<div class="manage-card terminal-card">
+<h3>Терминал телевизора</h3>
+<p>Терминал работает отдельно от трансляции экрана. Открой ADB Shell / Терминал на телевизоре — команды и ответы появятся здесь. Копирование отправляет текст в буфер обмена iPhone.</p>
+<pre id="terminal-output">Открой ADB Shell / Терминал на телевизоре. Вывод появится здесь автоматически.</pre>
+<div class="terminal-actions">
+<button type="button" id="terminal-copy-last">Копировать последний вывод</button>
+<button type="button" id="terminal-copy-all">Копировать весь вывод</button>
+</div>
+<input id="remote-text" type="text" maxlength="4096" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" placeholder="Введи команду…">
+<div id="terminal-bridge-status">Ожидание терминала на ТВ</div>
+<div id="terminal-copy-status" role="status">Кнопки копирования доступны в Safari на iPhone.</div>
+<textarea id="terminal-copy-buffer" readonly aria-label="Текст для ручного копирования"></textarea>
 </div>
 </section>
 <script>
@@ -2099,6 +2106,7 @@ async function sendScreenDoubleClick(){
  await sendPointer('click',pointerX,pointerY);
 }
 let pinchStartDistance=0,pinchStartZoom=1,pinchStartCenter={x:0,y:0},pinchStartPan={x:0,y:0},panGesture=false;
+let twoFingerMode='undecided',twoFingerScrollRemainder=0,twoFingerLastCenterY=0;
 function pointerDistance(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
 function pointerCenter(a,b){return {x:(a.x+b.x)/2,y:(a.y+b.y)/2};}
 function beginPinch(){
@@ -2108,6 +2116,7 @@ function beginPinch(){
  cancelPendingSingleClick();touchStart=null;dragging=false;doubleTapCandidate=false;screenScrolling=true;
  pinchStartDistance=Math.max(1,pointerDistance(pts[0],pts[1]));
  pinchStartZoom=zoom;pinchStartCenter=pointerCenter(pts[0],pts[1]);pinchStartPan={x:panX,y:panY};
+ twoFingerMode='undecided';twoFingerScrollRemainder=0;twoFingerLastCenterY=pinchStartCenter.y;
 }
 screenFrame.addEventListener('pointerdown',event=>{
  if(controlMode!=='mouse'||!screenActive||event.target===screenCollapse)return;
@@ -2132,8 +2141,26 @@ screenFrame.addEventListener('pointermove',event=>{
  if(screenPointers.size>=2&&screenScrolling){
   const pts=Array.from(screenPointers.values()).slice(0,2),center=pointerCenter(pts[0],pts[1]);
   const distance=Math.max(1,pointerDistance(pts[0],pts[1]));
-  zoom=Math.max(1,Math.min(4,pinchStartZoom*distance/pinchStartDistance));
-  panX=pinchStartPan.x+(center.x-pinchStartCenter.x);panY=pinchStartPan.y+(center.y-pinchStartCenter.y);applyZoom();return;
+  const centerDx=center.x-pinchStartCenter.x,centerDy=center.y-pinchStartCenter.y;
+  const distanceDelta=Math.abs(distance-pinchStartDistance);
+  if(twoFingerMode==='undecided'){
+   if(Math.abs(centerDy)>18&&Math.abs(centerDy)>Math.abs(centerDx)*1.2&&Math.abs(centerDy)>distanceDelta*1.25)twoFingerMode='scroll';
+   else if(distanceDelta>10)twoFingerMode='zoom';
+   else if(Math.abs(centerDx)>18&&Math.abs(centerDx)>Math.abs(centerDy)*1.2)twoFingerMode='pan';
+  }
+  if(twoFingerMode==='scroll'){
+   const step=center.y-twoFingerLastCenterY;
+   twoFingerScrollRemainder+=step;
+   twoFingerLastCenterY=center.y;
+   while(twoFingerScrollRemainder<=-42){sendPointer('scrollUp',pointerX,pointerY);twoFingerScrollRemainder+=42;}
+   while(twoFingerScrollRemainder>=42){sendPointer('scrollDown',pointerX,pointerY);twoFingerScrollRemainder-=42;}
+  }else if(twoFingerMode==='zoom'){
+   zoom=Math.max(1,Math.min(4,pinchStartZoom*distance/pinchStartDistance));
+   panX=pinchStartPan.x+(center.x-pinchStartCenter.x);panY=pinchStartPan.y+(center.y-pinchStartCenter.y);applyZoom();
+  }else if(twoFingerMode==='pan'){
+   panX=pinchStartPan.x+centerDx;panY=pinchStartPan.y+centerDy;applyZoom();
+  }
+  return;
  }
  if(!touchStart)return;
  const dx=event.clientX-touchStart.lastX,dy=event.clientY-touchStart.lastY;
@@ -2150,7 +2177,7 @@ screenFrame.addEventListener('pointermove',event=>{
 });
 async function finishScreenPointer(event){
  screenPointers.delete(event.pointerId);
- if(screenScrolling){if(screenPointers.size<2){screenScrolling=false;screenScrollAxis=null;panGesture=false;touchStart=null;}return;}
+ if(screenScrolling){if(screenPointers.size<2){screenScrolling=false;screenScrollAxis=null;panGesture=false;touchStart=null;twoFingerMode='undecided';twoFingerScrollRemainder=0;}return;}
  if(!touchStart)return;
  if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
  if(panGesture){
@@ -2169,7 +2196,7 @@ screenFrame.addEventListener('pointerup',finishScreenPointer);
 screenFrame.addEventListener('pointercancel',event=>{
  screenPointers.delete(event.pointerId);if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
  if(dragging)sendPointer('up',pointerX,pointerY);
- touchStart=null;dragging=false;screenScrolling=false;screenScrollAxis=null;panGesture=false;screenPointers.clear();
+ touchStart=null;dragging=false;screenScrolling=false;screenScrollAxis=null;panGesture=false;twoFingerMode='undecided';twoFingerScrollRemainder=0;screenPointers.clear();
 });
 async function sendCinemaGesture(command){
  if(controlMode!=='cinema')return;
@@ -2256,6 +2283,46 @@ const terminalInput=document.getElementById('remote-text');
 const terminalOutput=document.getElementById('terminal-output');
 const terminalBridgeStatus=document.getElementById('terminal-bridge-status');
 let terminalInputTimer=null,terminalPollTimer=null,terminalPollBusy=false,lastTerminalOutput='',lastTerminalOutputRevision=-1;
+const terminalCopyStatus=document.getElementById('terminal-copy-status');
+const terminalCopyBuffer=document.getElementById('terminal-copy-buffer');
+function getLastTerminalBlock(value){
+ const rootStart=value.lastIndexOf('\nroot@');
+ const shellStart=value.lastIndexOf('\nshell@');
+ const start=Math.max(rootStart,shellStart);
+ return (start>=0?value.slice(start+1):value).trim();
+}
+function showManualCopy(value){
+ terminalCopyBuffer.value=value;
+ terminalCopyBuffer.style.display='block';
+ terminalCopyBuffer.focus();terminalCopyBuffer.select();terminalCopyBuffer.setSelectionRange(0,value.length);
+ terminalCopyStatus.textContent='Safari не разрешил автоматическое копирование. Удерживай выделенный текст и нажми «Копировать».';
+}
+function copyTextToIPhone(value){
+ const text=value||'';
+ if(!text){terminalCopyStatus.textContent='Пока нечего копировать: терминал не прислал вывод.';return;}
+ let copied=false;
+ const helper=document.createElement('textarea');
+ helper.value=text;helper.setAttribute('readonly','');
+ helper.style.position='fixed';helper.style.left='-9999px';helper.style.top='0';
+ document.body.appendChild(helper);
+ helper.focus();helper.select();helper.setSelectionRange(0,helper.value.length);
+ try{copied=document.execCommand('copy');}catch(error){copied=false;}
+ helper.remove();
+ if(copied){
+  terminalCopyBuffer.style.display='none';
+  terminalCopyStatus.textContent='✓ Текст скопирован в буфер обмена iPhone. Теперь вставь его в чат.';
+  return;
+ }
+ if(navigator.clipboard&&navigator.clipboard.writeText){
+  navigator.clipboard.writeText(text).then(()=>{
+   terminalCopyBuffer.style.display='none';
+   terminalCopyStatus.textContent='✓ Текст скопирован в буфер обмена iPhone. Теперь вставь его в чат.';
+  }).catch(()=>showManualCopy(text));
+ }else showManualCopy(text);
+}
+document.getElementById('terminal-copy-last').addEventListener('click',()=>copyTextToIPhone(getLastTerminalBlock(lastTerminalOutput)));
+document.getElementById('terminal-copy-all').addEventListener('click',()=>copyTextToIPhone(lastTerminalOutput));
+
 async function postTerminalInput(submit){
  try{
   const response=await fetch('/terminal/input?k='+encodeURIComponent(token),{
@@ -2391,7 +2458,7 @@ function sourcePoint(clientX,clientY){
  if(x<0||y<0||x>=nw||y>=nh)return null;
  return {x,y};
 }
-const tabNames=['remote','apps','files','apk'];
+const tabNames=['remote','apps','files','terminal'];
 function selectTab(name){
  tabNames.forEach(tab=>{
   document.getElementById(tab+'-panel').style.display=tab===name?'block':'none';
@@ -2454,7 +2521,7 @@ document.getElementById('apps-refresh').addEventListener('click',loadApps);
 document.getElementById('apps-search').addEventListener('input',()=>renderApps(remoteAppsCache));
 
 const FILES_ROOT='/storage/emulated/0';
-let filesCurrentPath=FILES_ROOT,filesEntries=[],filesSelected=null,filesCategory='all',filesSortDescending=false;
+let filesCurrentPath=FILES_ROOT,filesEntries=[],filesSelected=null,filesMultiSelected=new Set(),filesCategory='all',filesSortDescending=false;
 function filesCanModify(path){return path===FILES_ROOT||path.startsWith(FILES_ROOT+'/');}
 function filesType(entry){
  if(entry.directory)return 'folders';
@@ -2468,6 +2535,14 @@ function filesType(entry){
 }
 function filesIcon(entry){if(entry.directory)return '📁';return ({video:'🎬',photo:'🖼️',music:'🎵',apk:'📦',docs:'📄'})[filesType(entry)]||'📃';}
 function filesSize(bytes){const n=Number(bytes||0);if(n<1024)return n+' Б';if(n<1048576)return (n/1024).toFixed(1)+' КБ';if(n<1073741824)return (n/1048576).toFixed(2)+' МБ';return (n/1073741824).toFixed(2)+' ГБ';}
+function filesTransferSize(bytes){return (Number(bytes||0)/1048576).toFixed(2)+' МБ';}
+function filesUpdateSelectionUi(){
+ const count=filesMultiSelected.size;
+ const bulk=document.getElementById('files-bulk-open');
+ const all=document.getElementById('files-select-all');
+ if(bulk){bulk.textContent='Действия · '+count;bulk.disabled=count===0;}
+ if(all)all.textContent=count===filesEntries.length&&count>0?'Снять выбор':'Выбрать всё';
+}
 function filesFullPath(entry){return (filesCurrentPath==='/'?'':filesCurrentPath)+'/'+entry.name;}
 async function filesPost(route,payload){
  const response=await fetch(route+'?k='+encodeURIComponent(token),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
@@ -2478,26 +2553,83 @@ async function filesAction(route,payload,refreshPath){
  try{const result=await filesPost(route,payload);statusEl.textContent=result.message||'Готово';await loadFiles(refreshPath||filesCurrentPath);}
  catch(error){statusEl.textContent=error.message||'Ошибка операции';}
 }
+function filesCloseInfo(){
+ const panel=document.getElementById('files-info');
+ if(panel)panel.style.display='none';
+}
+function filesBulkToggle(entry){
+ const path=filesFullPath(entry);
+ if(filesMultiSelected.has(path))filesMultiSelected.delete(path);else filesMultiSelected.add(path);
+ filesRender();
+ filesUpdateSelectionUi();
+}
+function filesShowMultiActions(){
+ const panel=document.getElementById('files-info');panel.replaceChildren();panel.style.display='block';
+ const icon=document.createElement('div');icon.className='files-info-icon';icon.textContent='☑️';
+ const title=document.createElement('h3');title.textContent='Выбрано объектов: '+filesMultiSelected.size;
+ const note=document.createElement('p');note.textContent='Действия применяются ко всем отмеченным файлам и папкам.';
+ const close=document.createElement('button');close.type='button';close.className='files-info-close';close.textContent='Закрыть';close.addEventListener('click',filesCloseInfo);
+ panel.append(icon,title,note,close);
+ const addAction=(label,fn,primary=false)=>{const button=document.createElement('button');button.type='button';if(primary)button.className='files-action-primary';button.textContent=label;button.addEventListener('click',fn);panel.append(button);};
+ const selectedPaths=Array.from(filesMultiSelected);
+ const writable=filesCanModify(filesCurrentPath)&&selectedPaths.length>0;
+ if(writable){
+  addAction('Копировать выбранное',async()=>{
+   const dest=prompt('Папка назначения',filesCurrentPath);if(!dest)return;
+   await filesBulkRun('/files/copy',dest,'Копирование');
+  },true);
+  addAction('Переместить выбранное',async()=>{
+   const dest=prompt('Папка назначения',filesCurrentPath);if(!dest)return;
+   await filesBulkRun('/files/move',dest,'Перемещение');
+  });
+  addAction('В корзину выбранное',async()=>{
+   if(!confirm('Переместить '+selectedPaths.length+' объектов в корзину Radik?'))return;
+   await filesBulkRun('/files/trash',null,'Перемещение в корзину');
+  });
+ }
+ addAction('Снять выделение',()=>{filesMultiSelected.clear();filesRender();filesUpdateSelectionUi();filesCloseInfo();});
+}
+async function filesBulkRun(route,destination,label){
+ const paths=Array.from(filesMultiSelected);
+ const statusEl=document.getElementById('files-operation-status');
+ let completed=0;
+ try{
+  for(const path of paths){
+   statusEl.textContent=label+': '+(completed+1)+' из '+paths.length;
+   const payload={path};
+   if(destination!==null)payload.destination=destination;
+   await filesPost(route,payload);
+   completed++;
+  }
+  filesMultiSelected.clear();filesSelected=null;filesCloseInfo();statusEl.textContent='Готово: обработано '+completed+' объектов';await loadFiles(filesCurrentPath);
+ }catch(error){
+  statusEl.textContent=label+': обработано '+completed+' из '+paths.length+'. '+(error.message||'Ошибка');
+  await loadFiles(filesCurrentPath);
+ }
+}
 function filesShowInfo(entry){
- filesSelected=entry;document.querySelectorAll('#files-list .manage-row').forEach(row=>row.classList.toggle('selected',row.getAttribute('aria-label')===entry.name));const panel=document.getElementById('files-info');panel.replaceChildren();
+ filesSelected=entry;
+ const panel=document.getElementById('files-info');panel.replaceChildren();panel.style.display='block';
+ const close=document.createElement('button');close.type='button';close.className='files-info-close';close.textContent='Закрыть';close.addEventListener('click',filesCloseInfo);
  const icon=document.createElement('div');icon.className='files-info-icon';icon.textContent=filesIcon(entry);
  const title=document.createElement('h3');title.textContent=entry.name;
  const type=document.createElement('p');type.textContent='Тип: '+(entry.directory?'Папка':filesType(entry).toUpperCase());
  const size=document.createElement('p');size.textContent='Размер: '+(entry.directory?'—':filesSize(entry.size));
  const path=document.createElement('p');path.textContent='Путь: '+filesFullPath(entry);
- panel.append(icon,title,type,size,path);
- const addAction=(label,fn)=>{const button=document.createElement('button');button.type='button';button.textContent=label;button.addEventListener('click',fn);panel.append(button);};
- if(entry.directory)addAction('Открыть папку',()=>loadFiles(filesFullPath(entry)));
+ panel.append(close,icon,title,type,size,path);
+ const addAction=(label,fn,primary=false)=>{const button=document.createElement('button');button.type='button';if(primary)button.className='files-action-primary';button.textContent=label;button.addEventListener('click',fn);panel.append(button);};
+ addAction(filesMultiSelected.has(filesFullPath(entry))?'Убрать из выбора':'Добавить в выбор',()=>{filesBulkToggle(entry);if(filesMultiSelected.size)filesShowMultiActions();else filesCloseInfo();});
+ if(entry.directory)addAction('Открыть папку',()=>{filesCloseInfo();loadFiles(filesFullPath(entry));},true);
  else{
   const download=document.createElement('button');download.type='button';download.textContent='Скачать на iPhone';download.disabled=Number(entry.size||0)>5242880;
   download.addEventListener('click',()=>{location.href='/file?k='+encodeURIComponent(token)+'&path='+encodeURIComponent(filesFullPath(entry));});panel.append(download);
  }
  const writable=filesCanModify(filesCurrentPath)&&!entry.name.startsWith('.RadikTrash');
  if(writable){
-  addAction('Переименовать',()=>{const name=prompt('Новое имя',entry.name);if(name&&name!==entry.name)filesAction('/files/rename',{path:filesFullPath(entry),name});});
-  addAction('Копировать',()=>{const dest=prompt('Папка назначения',filesCurrentPath);if(dest)filesAction('/files/copy',{path:filesFullPath(entry),destination:dest});});
-  addAction('Переместить',()=>{const dest=prompt('Папка назначения',filesCurrentPath);if(dest)filesAction('/files/move',{path:filesFullPath(entry),destination:dest});});
-  addAction('В корзину',()=>{if(confirm('Переместить «'+entry.name+'» в корзину Radik?'))filesAction('/files/trash',{path:filesFullPath(entry)});});
+  addAction('Переименовать',()=>{const name=prompt('Новое имя',entry.name);if(name&&name!==entry.name){filesCloseInfo();filesAction('/files/rename',{path:filesFullPath(entry),name});}});
+  addAction('Копировать',()=>{const dest=prompt('Папка назначения',filesCurrentPath);if(dest){filesCloseInfo();filesAction('/files/copy',{path:filesFullPath(entry),destination:dest});}});
+  addAction('Переместить',()=>{const dest=prompt('Папка назначения',filesCurrentPath);if(dest){filesCloseInfo();filesAction('/files/move',{path:filesFullPath(entry),destination:dest});}});
+  addAction('В корзину',()=>{if(confirm('Переместить «'+entry.name+'» в корзину Radik?')){filesCloseInfo();filesAction('/files/trash',{path:filesFullPath(entry)});}});
  }
 }
 function filesRender(){
@@ -2508,18 +2640,19 @@ function filesRender(){
  if(filesSortDescending)entries.reverse();
  if(!entries.length){const empty=document.createElement('div');empty.className='files-empty';empty.textContent='В этой категории ничего не найдено.';list.append(empty);return;}
  entries.forEach(entry=>{
-  const row=document.createElement('div');row.className='manage-row'+(filesSelected&&filesSelected.name===entry.name?' selected':'');row.tabIndex=0;row.setAttribute('role','button');row.setAttribute('aria-label',entry.name);
+  const row=document.createElement('div');row.className='manage-row'+(filesMultiSelected.has(filesFullPath(entry))?' multi-selected':'');row.tabIndex=0;row.setAttribute('role','button');row.setAttribute('aria-label',entry.name);
   const meta=document.createElement('div');meta.className='meta';
   const title=document.createElement('strong');title.textContent=filesIcon(entry)+'  '+entry.name;
   const detail=document.createElement('small');detail.textContent=entry.directory?'ПАПКА':filesSize(entry.size);
   meta.append(title,detail);row.append(meta);
   const actions=document.createElement('div');actions.className='files-context';
-  const select=document.createElement('button');select.type='button';select.textContent='Сведения';select.addEventListener('click',event=>{event.stopPropagation();filesShowInfo(entry);});actions.append(select);
+  const select=document.createElement('button');select.type='button';select.textContent='Выбрать';select.setAttribute('aria-pressed',String(filesMultiSelected.has(filesFullPath(entry))));select.addEventListener('click',event=>{event.stopPropagation();filesBulkToggle(entry);});actions.append(select);
+  const info=document.createElement('button');info.type='button';info.textContent='Сведения';info.addEventListener('click',event=>{event.stopPropagation();filesShowInfo(entry);});actions.append(info);
   const open=document.createElement('button');open.type='button';open.textContent=entry.directory?'Открыть':'Действия';open.addEventListener('click',event=>{event.stopPropagation();if(entry.directory)loadFiles(filesFullPath(entry));else filesShowInfo(entry);});actions.append(open);
   row.append(actions);
   row.addEventListener('click',()=>filesShowInfo(entry));
   row.addEventListener('dblclick',()=>{if(entry.directory)loadFiles(filesFullPath(entry));else filesShowInfo(entry);});
-  row.addEventListener('keydown',event=>{if(event.target!==row)return;if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();const rows=Array.from(document.querySelectorAll('#files-list .manage-row'));const index=rows.indexOf(row);rows[Math.max(0,Math.min(rows.length-1,index+(event.key==='ArrowDown'?1:-1))) ]?.focus();}else if(event.key==='Enter'||event.key===' '){event.preventDefault();if(entry.directory)loadFiles(filesFullPath(entry));else filesShowInfo(entry);}});
+  row.addEventListener('keydown',event=>{if(event.target!==row)return;if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();const rows=Array.from(document.querySelectorAll('#files-list .manage-row'));const index=rows.indexOf(row);rows[Math.max(0,Math.min(rows.length-1,index+(event.key==='ArrowDown'?1:-1))) ]?.focus();}else if(event.key==='Enter'){event.preventDefault();if(entry.directory)loadFiles(filesFullPath(entry));else filesShowInfo(entry);}else if(event.key===' '){event.preventDefault();filesBulkToggle(entry);}});
   list.append(row);
  });
 }
@@ -2528,7 +2661,7 @@ async function loadFiles(path){
  try{
   const response=await fetch('/files?k='+encodeURIComponent(token)+'&path='+encodeURIComponent(path),{cache:'no-store'});
   const data=await response.json();if(!data.ok)throw new Error(data.message||'Каталог недоступен');
-  filesCurrentPath=data.path;filesEntries=data.entries||[];filesSelected=null;
+  filesCurrentPath=data.path;filesEntries=data.entries||[];filesSelected=null;filesMultiSelected.clear();filesCloseInfo();filesUpdateSelectionUi();
   document.getElementById('files-path').value=data.path;
   document.getElementById('files-crumb').textContent=(data.path===FILES_ROOT?'Внутренняя память':data.path.split('/').filter(Boolean).join(' / '))+' · '+data.path;
   const writable=filesCanModify(data.path);
@@ -2543,6 +2676,8 @@ document.getElementById('files-path').addEventListener('keydown',event=>{if(even
 document.getElementById('files-up').addEventListener('click',()=>{const path=filesCurrentPath;loadFiles(path==='/'?'/':path.substring(0,path.lastIndexOf('/'))||'/');});
 document.getElementById('files-new-folder').addEventListener('click',()=>{const name=prompt('Имя новой папки');if(name)filesAction('/files/folder',{parent:filesCurrentPath,name});});
 document.getElementById('files-sort').addEventListener('click',()=>{filesSortDescending=!filesSortDescending;document.getElementById('files-sort').textContent='Сортировка: имя '+(filesSortDescending?'↓':'↑');filesRender();});
+document.getElementById('files-select-all').addEventListener('click',()=>{if(filesMultiSelected.size===filesEntries.length&&filesEntries.length)filesMultiSelected.clear();else filesEntries.forEach(entry=>filesMultiSelected.add(filesFullPath(entry)));filesRender();filesUpdateSelectionUi();if(filesMultiSelected.size)filesShowMultiActions();else filesCloseInfo();});
+document.getElementById('files-bulk-open').addEventListener('click',()=>{if(filesMultiSelected.size)filesShowMultiActions();});
 document.getElementById('files-search').addEventListener('input',filesRender);
 document.querySelectorAll('.files-category').forEach(button=>button.addEventListener('click',()=>{filesCategory=button.dataset.category;document.querySelectorAll('.files-category').forEach(item=>item.classList.toggle('active',item===button));filesRender();}));
 const filesUploadInput=document.getElementById('files-upload-input');
@@ -2559,48 +2694,13 @@ filesUploadInput.addEventListener('change',async()=>{
    const buffer=await file.slice(offset,Math.min(file.size,offset+chunkSize)).arrayBuffer();const bytes=new Uint8Array(buffer);let binary='';
    for(let i=0;i<bytes.length;i+=1)binary+=String.fromCharCode(bytes[i]);
    await filesPost('/files/upload/chunk',{uploadId,data:btoa(binary)});
-   statusEl.textContent='Загружено '+Math.min(file.size,offset+bytes.length).toLocaleString('ru-RU')+' из '+file.size.toLocaleString('ru-RU')+' байт';
+   statusEl.textContent='Загружено '+filesTransferSize(Math.min(file.size,offset+bytes.length))+' из '+filesTransferSize(file.size);
   }
   const done=await filesPost('/files/upload/finish',{uploadId});uploadId='';
   statusEl.textContent=done.message||'Файл загружен';await loadFiles(filesCurrentPath);
  }catch(error){if(uploadId){try{await filesPost('/files/upload/cancel',{uploadId});}catch(ignore){}}statusEl.textContent=error.message||'Не удалось загрузить файл';}
  finally{filesUploadInput.value='';}
 });
-const apkUrl=document.getElementById('apk-url');
-const apkSha=document.getElementById('apk-sha');
-const apkResult=document.getElementById('apk-result');
-const apkDownload=document.getElementById('apk-download');
-const apkInstall=document.getElementById('apk-install');
-apkDownload.addEventListener('click',async()=>{
- const url=apkUrl.value.trim();
- if(!url){apkResult.textContent='Вставь ссылку на APK.';return;}
- let normalizedUrl;
- try{normalizedUrl=new URL(url).href;}catch(e){apkResult.textContent='Некорректная ссылка.';return;}
- apkDownload.disabled=true;apkInstall.hidden=true;apkResult.textContent='Телевизор скачивает и проверяет APK…';
- try{
-  const response=await fetch('/apk/download?k='+encodeURIComponent(token),{
-   method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({url:normalizedUrl,sha256:apkSha.value.trim()})
-  });
-  const result=await response.json();
-  if(!result.ok){apkResult.textContent='Отклонено: '+(result.message||'ошибка загрузки');return;}
-  const size=(result.size/1024/1024).toFixed(2)+' МБ';
-  apkResult.textContent='Файл: '+result.file+'\nРазмер: '+size+'\nПакет: '+result.packageName+'\nSHA-256: '+result.sha256+'\nСертификат: '+result.signerSha256+'\n'+result.message;
-  apkInstall.hidden=!result.installAllowed;
-  if(!result.installAllowed)apkResult.textContent+='\nУстановка поверх установленного приложения заблокирована из-за несовпадения подписи.';
- }catch(error){apkResult.textContent='Ошибка связи с телевизором.';}
- finally{apkDownload.disabled=false;}
-});
-apkInstall.addEventListener('click',async()=>{
- apkInstall.disabled=true;apkResult.textContent+='\nОткрываю системный установщик…';
- try{
-  const response=await fetch('/apk/install?k='+encodeURIComponent(token),{method:'POST'});
-  const result=await response.json();
-  apkResult.textContent+='\n'+(result.message||'Запрос передан телевизору.');
- }catch(error){apkResult.textContent+='\nНе удалось связаться с телевизором.';}
- finally{apkInstall.disabled=false;}
-});
-
 let healthTimer=null,healthBusy=false;
 async function checkConnection(){
  if(healthBusy||document.visibilityState==='hidden')return;
