@@ -37,21 +37,20 @@ import android.widget.TextView
 import android.widget.Toast
 
 class MainActivity : Activity() {
-    // Lumia / Windows Phone Metro: saturated flat tiles, generous typography, no rounded cards.
-    // Windows Phone 8 / Lumia palette: true black canvas and saturated live-tile colours.
-    private val bg = Color.rgb(0, 0, 0)
-    private val surface = Color.rgb(32, 32, 32)
-    private val focus = Color.rgb(0, 80, 239)
-    private val accent = Color.rgb(0, 80, 239)
-    private val white = Color.rgb(255, 255, 255)
-    private val secondary = Color.rgb(190, 190, 190)
-    private val tileBlue = Color.rgb(0, 80, 239)
-    private val tileCyan = Color.rgb(27, 161, 226)
-    private val tileGreen = Color.rgb(96, 169, 23)
-    private val tileOrange = Color.rgb(250, 104, 0)
-    private val tilePurple = Color.rgb(170, 0, 255)
-    private val tileTeal = Color.rgb(0, 171, 169)
-    private val tileRed = Color.rgb(229, 20, 0)
+    // Radik iOS: opaque iOS-like surfaces, automatic system appearance, Apple-blue focus.
+    private val bg get() = RadikMetroTheme.background
+    private val surface get() = RadikMetroTheme.surface
+    private val focus get() = RadikMetroTheme.blue
+    private val accent get() = RadikMetroTheme.blue
+    private val white get() = RadikMetroTheme.text
+    private val secondary get() = RadikMetroTheme.secondaryText
+    private val tileBlue get() = RadikMetroTheme.blue
+    private val tileCyan get() = RadikMetroTheme.surfaceAlt
+    private val tileGreen get() = RadikMetroTheme.surface
+    private val tileOrange get() = RadikMetroTheme.surface
+    private val tilePurple get() = RadikMetroTheme.surface
+    private val tileTeal get() = RadikMetroTheme.surfaceAlt
+    private val tileRed get() = RadikMetroTheme.surfaceAlt
     private val prefs by lazy { getSharedPreferences("radik_launcher", MODE_PRIVATE) }
     private val tabButtons = mutableListOf<Button>()
     private var currentTab = TAB_HOME
@@ -470,95 +469,116 @@ class MainActivity : Activity() {
         private fun metroButton(label: String, color: Int, action: () -> Unit) = Button(this).apply {
         text = label
         isAllCaps = false
-        textSize = 14f
+        textSize = 15f
         includeFontPadding = false
         minHeight = 0
         setTextColor(white)
         backgroundTintList = null
         isFocusable = true
         isFocusableInTouchMode = false
-        background = flat(color)
+        val base = if (color == tileBlue || color == focus || color == accent) accent else surface
+        background = flat(base)
         stateListAnimator = null
-        setPadding(14, 10, 14, 10)
+        setPadding(18, 12, 18, 12)
         setOnFocusChangeListener { view, focused ->
-            view.background = if (focused) focusedTile(color) else flat(color)
+            view.background = if (focused) focusedTile(base) else flat(base)
             view.backgroundTintList = null
-            val scale = focusScale()
-            view.scaleX = if (focused) scale else 1f
-            view.scaleY = if (focused) scale else 1f
-            view.elevation = if (focused && scale > 1f) 10f else 0f
+            view.scaleX = if (focused) 1.035f else 1f
+            view.scaleY = if (focused) 1.035f else 1f
+            view.elevation = if (focused) 5f else 0f
         }
         setOnClickListener { action() }
     }
 
         private fun renderHomeScreen(parent: LinearLayout) {
-        val greeting = TextView(this).apply {
-            textSize = 25f
-            letterSpacing = 0.02f
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(4, 8, 4, 10)
+        }
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        brand.addView(TextView(this).apply {
+            text = "Radik"
+            textSize = 34f
             setTextColor(white)
-            typeface = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL)
-            setPadding(6, 2, 4, 2)
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+        })
+        val greeting = TextView(this).apply {
+            textSize = 16f
+            setTextColor(secondary)
         }
         homeGreeting = greeting
-        parent.addView(greeting)
-        val dashboard = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val clockPanel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.START
-            setPadding(22, 12, 12, 10)
-            background = flat(tileBlue)
-            isFocusable = true
-            isClickable = true
-            setOnFocusChangeListener { view, focused ->
-                view.background = if (focused) focusedTile(tileBlue) else flat(tileBlue)
-                view.scaleX = if (focused) focusScale() else 1f
-                view.scaleY = if (focused) focusScale() else 1f
-            }
-            setOnClickListener {
-                openSystemSettings("Дата и время", listOf(Settings.ACTION_DATE_SETTINGS, Settings.ACTION_SETTINGS))
-            }
-        }
+        brand.addView(greeting)
+        top.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        val time = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.END }
         val timeText = TextView(this).apply {
-            textSize = 87f
+            textSize = 31f
             setTextColor(white)
             typeface = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL)
-            includeFontPadding = false
         }
         clockTile = timeText
         val dateText = TextView(this).apply {
-            textSize = 15f
-            letterSpacing = 0.04f
-            setTextColor(white)
-            includeFontPadding = false
+            textSize = 12f
+            setTextColor(secondary)
         }
         clockDateTile = dateText
-        clockPanel.addView(timeText)
-        clockPanel.addView(dateText)
-        left.addView(clockPanel, LinearLayout.LayoutParams(-1, 168).apply { setMargins(4, 4, 6, 6) })
-        left.addView(metroButton("▦  ПРИЛОЖЕНИЯ", tileOrange) { currentTab = TAB_APPS; render() },
-            LinearLayout.LayoutParams(-1, 82).apply { setMargins(4, 4, 6, 4) })
-        dashboard.addView(left, LinearLayout.LayoutParams(0, -2, 1.15f))
+        time.addView(timeText)
+        time.addView(dateText)
+        top.addView(time)
+        parent.addView(top)
 
-        val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val weather = metroButton("", tileCyan) { currentTab = TAB_WEATHER; render() }.apply {
-            contentDescription = "Погода"
+        val weather = metroButton("Погода  ·  загрузка…", tileCyan) {
+            currentTab = TAB_WEATHER
+            render()
+        }.apply {
+            textSize = 17f
             gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.START
-            textSize = 30f
-            setPadding(18, 12, 12, 10)
         }
         weatherTile = weather
-        right.addView(weather, LinearLayout.LayoutParams(-1, 168).apply { setMargins(6, 4, 4, 6) })
-        right.addView(metroButton("⚙  НАСТРОЙКИ", tilePurple) { currentTab = TAB_SETTINGS; render() },
-            LinearLayout.LayoutParams(-1, 64).apply { setMargins(6, 4, 4, 6) })
-        right.addView(metroButton("▣  ПУЛЬТ", tileGreen) { currentTab = TAB_REMOTE; render() },
-            LinearLayout.LayoutParams(-1, 64).apply { setMargins(6, 4, 4, 4) })
-        dashboard.addView(right, LinearLayout.LayoutParams(0, -2, 1f))
-        parent.addView(dashboard)
-        updateClock()
-        updateWeatherTile()
+        parent.addView(weather, LinearLayout.LayoutParams(-1, 62).apply { setMargins(4, 4, 4, 14) })
 
-        parent.addView(sectionTitle("ИЗБРАННОЕ  /  БЫСТРЫЙ ДОСТУП"))
+        parent.addView(sectionTitle("БЫСТРЫЙ ДОСТУП"))
+        val primaryGrid = android.widget.GridLayout(this).apply {
+            columnCount = 2
+            useDefaultMargins = false
+        }
+        fun addPrimary(label: String, subtitle: String, blue: Boolean = false, action: () -> Unit) {
+            val button = metroButton("$label\n$subtitle", if (blue) tileBlue else surface, action).apply {
+                textSize = 17f
+                gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.START
+                setPadding(20, 14, 16, 14)
+                minHeight = 88
+            }
+            primaryGrid.addView(button, android.widget.GridLayout.LayoutParams().apply {
+                width = 0
+                height = (88 * resources.displayMetrics.density).toInt()
+                columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1, 1f)
+                setMargins(4, 4, 4, 4)
+            })
+        }
+        addPrimary("▶  Видео", "Фильмы и приложения", true) { currentTab = TAB_APPS; render() }
+        addPrimary("✦  Ася", "Помощник на iPhone") {
+            startActivity(Intent(this, RadikControlPairingActivity::class.java))
+        }
+        addPrimary("▣  Проводник", "Файлы и накопители") {
+            startActivity(Intent(this, FileManagerActivity::class.java))
+        }
+        addPrimary("⌖  Пульт", "Подключить iPhone") {
+            startActivity(Intent(this, RadikControlPairingActivity::class.java))
+        }
+        parent.addView(primaryGrid)
+
+        val quickActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        quickActions.addView(metroButton("Приложения", surface) { currentTab = TAB_APPS; render() },
+            LinearLayout.LayoutParams(0, 52, 1f).apply { setMargins(4, 8, 4, 4) })
+        quickActions.addView(metroButton("Настройки", surface) { currentTab = TAB_SETTINGS; render() },
+            LinearLayout.LayoutParams(0, 52, 1f).apply { setMargins(4, 8, 4, 4) })
+        quickActions.addView(metroButton("Система", surface) {
+            startActivity(Intent(this, OptimizationActivity::class.java))
+        }, LinearLayout.LayoutParams(0, 52, 1f).apply { setMargins(4, 8, 4, 4) })
+        parent.addView(quickActions)
+
+        parent.addView(sectionTitle("ИЗБРАННОЕ"))
         homeAppsContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         parent.addView(homeAppsContainer)
         val quick = apps.filter { isFavorite(it.packageName) && !isHidden(it.packageName) }.take(4)
@@ -568,10 +588,12 @@ class MainActivity : Activity() {
             renderApps(homeAppsContainer!!, quick)
         }
         if (!appsLoaded) {
-            val loadingInfo = info(if (appsLoading) "Загружаем плитки приложений…" else "Подготавливаем приложения…")
+            val loadingInfo = info(if (appsLoading) "Загружаем приложения…" else "Подготавливаем приложения…")
             appsLoadingInfo = loadingInfo
             parent.addView(loadingInfo)
         }
+        updateClock()
+        updateWeatherTile()
     }
 
         private fun renderWeatherScreen(parent: LinearLayout) {
@@ -786,7 +808,12 @@ class MainActivity : Activity() {
             in 16..21 -> "ДОБРЫЙ ВЕЧЕР"
             else -> "ДОБРОЙ НОЧИ"
         }
-        homeGreeting?.text = greeting
+        homeGreeting?.text = when (hour) {
+            in 5..10 -> "Доброе утро"
+            in 11..15 -> "Добрый день"
+            in 16..21 -> "Добрый вечер"
+            else -> "Доброй ночи"
+        }
         clockTile?.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
         clockDateTile?.text = SimpleDateFormat("EEEE, d MMMM", Locale("ru")).format(now)
             .uppercase(Locale("ru"))
@@ -1647,17 +1674,21 @@ class MainActivity : Activity() {
     private fun flat(color: Int): android.graphics.drawable.GradientDrawable =
         android.graphics.drawable.GradientDrawable().apply {
             setColor(color)
-            cornerRadius = 0f
+            cornerRadius = 16f * resources.displayMetrics.density
         }
 
     private fun focusedTile(color: Int): android.graphics.drawable.GradientDrawable =
         android.graphics.drawable.GradientDrawable().apply {
             setColor(color)
-            cornerRadius = 0f
-            setStroke((7 * resources.displayMetrics.density).toInt().coerceAtLeast(6), Color.WHITE)
+            cornerRadius = 16f * resources.displayMetrics.density
+            setStroke((3 * resources.displayMetrics.density).toInt().coerceAtLeast(3), accent)
         }
 
     private fun tileColor(packageName: String, label: String): Int {
+        return surface
+    }
+
+    private fun legacyTileColor(packageName: String, label: String): Int {
         val name = (packageName + " " + label).lowercase()
         return when {
             "youtube" in name -> Color.rgb(229, 20, 0)
