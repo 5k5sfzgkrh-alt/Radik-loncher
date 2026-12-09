@@ -261,7 +261,11 @@ class RadikControlService : Service() {
         return generated
     }
 
-    private fun serverPort(): Int = if (packageName.endsWith(".assisdev")) 8766 else SERVER_PORT
+    private fun serverPort(): Int = when {
+        packageName.endsWith(".assisdev") -> 8766
+        packageName == "com.radik.ios.tv" -> 8767
+        else -> SERVER_PORT
+    }
 
     private fun localIpv4(): String {
         val interfaces = Collections.list(NetworkInterface.getNetworkInterfaces())
