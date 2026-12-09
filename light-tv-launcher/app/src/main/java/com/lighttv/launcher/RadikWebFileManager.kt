@@ -116,14 +116,12 @@ object RadikWebFileManager {
         return result(ok, if (ok) "Копия создана" else "Не удалось скопировать")
     }
 
-    /** Move to a recoverable hidden folder instead of permanently deleting. */
-    fun moveToTrash(path: String): JSONObject {
+    /** Permanently delete one user-storage item. Root and paths outside user storage are rejected. */
+    fun deletePermanently(path: String): JSONObject {
         val source = existing(path) ?: return error("Файл недоступен")
-        if (source.path == File(STORAGE_ROOT).canonicalPath) return error("Нельзя переместить корневую папку")
-        val trash = File(STORAGE_ROOT, ".RadikTrash")
-        val destination = File(trash, System.currentTimeMillis().toString() + "_" + source.name)
-        val ok = root("mkdir -p " + quote(trash.path) + " && mv " + quote(source.path) + " " + quote(destination.path))
-        return result(ok, if (ok) "Перемещено в корзину Radik" else "Не удалось переместить в корзину")
+        if (source.path == File(STORAGE_ROOT).canonicalPath) return error("Нельзя удалить корневую папку")
+        val ok = root("rm -rf -- " + quote(source.path), 30_000L)
+        return result(ok, if (ok) "Удалено без корзины" else "Не удалось удалить")
     }
 
     @Synchronized fun beginUpload(parentPath: String, name: String, expectedBytes: Long): JSONObject {
