@@ -22,8 +22,8 @@ import java.util.concurrent.TimeUnit
  */
 class FileManagerActivity : Activity() {
     private val bg = RadikMetroTheme.background
-    private val surface = RadikMetroTheme.blue
-    private val tileAlt = RadikMetroTheme.teal
+    private val surface = RadikMetroTheme.surface
+    private val tileAlt = RadikMetroTheme.blue
     private val white = RadikMetroTheme.text
     private val muted = RadikMetroTheme.secondaryText
     private val maxEntries = 350
