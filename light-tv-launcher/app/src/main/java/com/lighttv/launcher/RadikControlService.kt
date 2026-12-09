@@ -2631,12 +2631,12 @@ function filesShowInfo(entry){
   const download=document.createElement('button');download.type='button';download.textContent='Скачать на iPhone';download.disabled=Number(entry.size||0)>5242880;
   download.addEventListener('click',()=>{location.href='/file?k='+encodeURIComponent(token)+'&path='+encodeURIComponent(filesFullPath(entry));});actions.append(download);
  }
- const writable=filesCanModify(filesCurrentPath)&&!entry.name.startsWith('.RadikTrash');
+ const writable=filesCanModify(filesCurrentPath);
  if(writable){
   addAction('Переименовать',()=>{const name=prompt('Новое имя',entry.name);if(name&&name!==entry.name){filesCloseInfo();filesAction('/files/rename',{path:filesFullPath(entry),name});}});
   addAction('Копировать',()=>{const dest=prompt('Папка назначения',filesCurrentPath);if(dest){filesCloseInfo();filesAction('/files/copy',{path:filesFullPath(entry),destination:dest});}});
   addAction('Переместить',()=>{const dest=prompt('Папка назначения',filesCurrentPath);if(dest){filesCloseInfo();filesAction('/files/move',{path:filesFullPath(entry),destination:dest});}});
-   addAction('Удалить безвозвратно',()=>{if(confirm('Безвозвратно удалить «'+entry.name+'»? Это действие нельзя отменить.')){filesCloseInfo();filesAction('/files/delete',{path:filesFullPath(entry)});}});
+  addAction('Удалить безвозвратно',()=>{if(confirm('Безвозвратно удалить «'+entry.name+'»? Это действие нельзя отменить.')){filesCloseInfo();filesAction('/files/delete',{path:filesFullPath(entry)});}});
  }
 }
 function filesRender(){
