@@ -5,7 +5,7 @@ on:
     branches: [radik-0.4.1-remote-fixes]
     paths:
       - "light-tv-launcher/**"
-      - ".github/workflows/radik-0.4-release.yml"
+      - ".github/workflows/radik-0.4.1-release.yml"
   workflow_dispatch:
 
 permissions:
