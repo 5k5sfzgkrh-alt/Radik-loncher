@@ -1,9 +1,9 @@
 name: Radik 0.3.23 File Manager Fixes signed release
-# Build the terminal bridge, live Safari input mirroring, and remote output polling from branch HEAD.
+# Build the APK staging and remote file-manager improvements from branch HEAD.
 
 on:
   push:
-    branches: [radik-0.3.23-terminal-remote-sync]
+    branches: [radik-0.3.23-file-manager-fixes]
     paths:
       - "light-tv-launcher/**"
       - ".github/workflows/radik-0.3.23-file-manager-fixes-release.yml"
@@ -95,8 +95,8 @@ jobs:
           name: Radik 0.3.23
           body: |
             Radik 0.3.23 signed update.
-            Package: com.radik.launcher.tv. Version code: 29.
-            Built from dedicated radik-0.3.23-terminal-remote-sync branch. Existing Radik signing certificate preserved.
+            Package: com.radik.launcher.tv. Version code: 30.
+            Built from dedicated radik-0.3.23-file-manager-fixes branch. Existing Radik signing certificate preserved.
             Fixes APK staging through the device-compatible su 0 root invocation and verifies the copied byte count. Shows file-transfer progress in MB. Adds an on-screen action menu and multi-selection for the Safari remote file manager. Preserves terminal synchronization, remote video and gesture fixes.
             Preserves the APK file-manager fix and Terminal.
             Install as an update over the current Radik. Do not uninstall or clear app data.
