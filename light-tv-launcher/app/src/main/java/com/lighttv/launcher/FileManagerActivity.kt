@@ -21,11 +21,11 @@ import java.util.concurrent.TimeUnit
  * No write, delete, rename, remount or partition commands are exposed by this screen.
  */
 class FileManagerActivity : Activity() {
-    private val bg = Color.rgb(12, 18, 26)
-    private val surface = Color.rgb(0, 120, 215)
-    private val tileAlt = Color.rgb(0, 150, 136)
-    private val white = Color.WHITE
-    private val muted = Color.rgb(190, 205, 218)
+    private val bg = RadikMetroTheme.background
+    private val surface = RadikMetroTheme.blue
+    private val tileAlt = RadikMetroTheme.teal
+    private val white = RadikMetroTheme.text
+    private val muted = RadikMetroTheme.secondaryText
     private val maxEntries = 350
     private var currentPath = "/"
     private var rootAvailable = false
@@ -101,15 +101,12 @@ class FileManagerActivity : Activity() {
             isAllCaps = false
             setTextColor(white)
             background = tile(color)
-            setOnFocusChangeListener { view, focused -> view.background = tile(if (focused) Color.rgb(20, 85, 125) else color) }
+            setOnFocusChangeListener { view, focused -> view.background = RadikMetroTheme.tile(color, focused) }
             setOnClickListener { action() }
         }, LinearLayout.LayoutParams(0, 44, 1f).apply { setMargins(3, 3, 3, 3) })
     }
 
-    private fun tile(color: Int) = android.graphics.drawable.GradientDrawable().apply {
-        setColor(color)
-        cornerRadius = 2f
-    }
+    private fun tile(color: Int) = RadikMetroTheme.tile(color)
 
     private fun navigate(path: String) {
         currentPath = File(path).absoluteFile.toPath().normalize().toString()
@@ -206,9 +203,9 @@ class FileManagerActivity : Activity() {
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 isAllCaps = false
                 setTextColor(white)
-                background = tile(Color.rgb(26, 38, 51))
+                background = tile(RadikMetroTheme.surface)
                 setOnFocusChangeListener { view, focused ->
-                    view.background = tile(if (focused) Color.rgb(0, 94, 160) else Color.rgb(26, 38, 51))
+                    view.background = RadikMetroTheme.tile(RadikMetroTheme.surface, focused)
                 }
                 setOnClickListener {
                     if (entry.directory) {
