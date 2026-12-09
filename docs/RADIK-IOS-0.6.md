@@ -1,0 +1,46 @@
+# Radik iOS 0.6.0 — parallel-install development build
+
+## Branch and identity
+- Branch: `radik-ios-style-side-by-side`
+- Base: `radik-0.5-metro-full-ui`
+- Display name: Radik iOS
+- Package: `com.radik.ios.tv` (distinct from stable `com.radik.launcher.tv`)
+- Version: `0.6.0`, versionCode `35`
+- English product name; existing feature labels and assistant conversations remain in Russian until separately localized.
+
+## Design
+- iOS 18 / tvOS-inspired hierarchy: opaque surfaces, rounded cards, simple system typography, blue selection/focus.
+- Automatic light/dark palette follows Android's current UI mode.
+- No glass, transparency, blur, Compose, new runtime libraries, or continuous decorative animation.
+- Hybrid home: four primary actions, compact quick actions, weather, favorites.
+- D-pad focus remains visible and actions remain accessible through OK/Back.
+- Safari Remote CSS uses opaque iOS-like surfaces and blue focus; honors iPhone light/dark preference.
+
+## Existing functionality that must remain
+| Feature | Existing implementation retained |
+|---|---|
+| ROOT file browser and partition visibility | `FileManagerActivity.kt` |
+| APK transfer/install | `ApkTransferManager.kt`, `RadikWebFileManager.kt` and existing install intents |
+| On-device terminal / ROOT shell | `TerminalActivity.kt`, `RadikTerminalBridge.kt` |
+| Safari Remote, touchpad, TV keys, screen mirroring | `RadikControlService.kt`, `RadikScreenCapturer.kt`, `RadikWebRtcStreamer.kt`, pairing activity |
+| AirPlay receiver integration | Existing receiver discovery/launch/autostart code; external receiver package is not bundled or replaced |
+| Radik keyboard | `RadiqKeyboardService.kt` and input-method manifest registration |
+| Weather and city preference | Existing Open-Meteo implementation and cached preferences |
+| Favorites and hidden-app management | Existing package index and SharedPreferences logic |
+| Process/package management and diagnostics | `OptimizationActivity.kt` |
+| Asya assistant | Existing `AssistantWebUi.kt` served by Safari Remote; confirmation flow retained |
+
+## Parallel installation and remote service isolation
+- The distinct application ID allows Android to install Radik iOS next to the stable Radik without uninstalling it or overwriting its app data.
+- The iOS variant uses TCP port 8767 for its Safari Remote; the stable launcher retains 8765 and the isolated assistant test package retains 8766.
+- Its boot receiver is disabled to avoid two installed launchers both starting persistent remote services on every boot. Launching Radik iOS starts its own service from MainActivity.
+- Both apps may remain installed. Do not keep both launchers actively running as HOME simultaneously; test one at a time to avoid unnecessary RAM/CPU use on the 1 GB TV.
+
+## Performance and safety constraints
+- Keep the existing Android View implementation and current dependencies.
+- Do not alter system/vendor partitions, disable system packages, or modify AirPlay receiver binaries.
+- ROOT browsing remains governed by existing safeguards; destructive actions require explicit confirmation.
+- Do not promote to stable until CI passes and physical-TV checks cover D-pad navigation, ROOT, APK install, terminal, remote QR, iPhone Safari, AirPlay, keyboard, weather, favorites, and Asya.
+
+## Validation status
+This branch is a development build. CI and physical-TV validation are required. A successful APK build does not prove that every function works on the HiSilicon television.
