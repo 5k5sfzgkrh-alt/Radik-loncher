@@ -43,8 +43,7 @@ class FileManagerActivity : Activity() {
         renderShell()
         runCommand("id", useRoot = true) { code, output ->
             rootAvailable = code == 0 && output.contains("uid=0")
-            rootLabel.text = if (rootAvailable) "ROOT активен · системные каталоги доступны только для чтения"
-                else "Обычные права · часть системных каталогов будет недоступна"
+            rootLabel.text = if (rootAvailable) "ROOT: ВКЛ" else "ROOT: НЕТ"
             loadDirectory()
         }
     }
@@ -83,13 +82,6 @@ class FileManagerActivity : Activity() {
         addAction(actions, "Обновить", surface) { loadDirectory() }
         addAction(actions, "Закрыть", Color.rgb(75, 85, 95)) { finish() }
         root.addView(actions)
-        root.addView(TextView(this).apply {
-            text = "БЫСТРЫЙ ДОСТУП"
-            textSize = 10f
-            letterSpacing = 0.12f
-            setTextColor(Color.rgb(0, 190, 210))
-            setPadding(2, 8, 2, 3)
-        })
         val shortcuts = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf("/storage", "/system", "/vendor", "/data", "/product", "/odm").forEachIndexed { index, path ->
             addAction(shortcuts, path.removePrefix("/"), if (index % 2 == 0) surface else tileAlt) { navigate(path) }
@@ -99,12 +91,6 @@ class FileManagerActivity : Activity() {
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 6, 0, 6) }
         scroll.addView(content)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(TextView(this).apply {
-            text = "Только чтение · предпросмотр текста до 16 КБ · миниатюры и фоновые сканирования отключены"
-            textSize = 11f
-            setTextColor(muted)
-            setPadding(0, 7, 0, 0)
-        })
         setContentView(root)
     }
 
