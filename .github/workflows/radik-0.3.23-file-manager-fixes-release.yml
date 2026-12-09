@@ -74,10 +74,10 @@ jobs:
           cat > dist/INSTALL.txt <<'EOF'
           Radik 0.3.23
           Package: com.radik.launcher.tv
-          Version code: 29
+          Version code: 30
           Minimum Android: API 26. Target SDK: API 34.
           Signed with the existing Radik release key.
-          Fixes APK staging through su 0 and validates the copied file. Displays file transfer progress in MB. Adds a same-screen action menu and multi-selection to the Safari remote file manager. Preserves terminal synchronization, remote video and gesture fixes.
+          Fixes APK staging through su 0 and validates the copied file. Displays file-transfer progress in MB. Adds an on-screen action menu and multi-selection to the Safari remote file manager. Replaces the remote APK tab with a standalone Terminal tab, separate from screen streaming, with copy-last-output and copy-all-output controls for iPhone clipboard. Preserves remote video, terminal synchronization and gesture controls.
           Preserves APK file-manager fix and TV terminal.
           Keep the previous APK until the update and all TV functions are verified.
           EOF
