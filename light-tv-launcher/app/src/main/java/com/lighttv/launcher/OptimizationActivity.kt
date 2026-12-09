@@ -83,7 +83,7 @@ class OptimizationActivity : Activity() {
         "com.google.android.webview",
         "com.android.webview",
         "com.android.vending",
-        "com.radik.launcher.tv.standalone"
+        "com.radik.launcher.tv.standalone",\n        "com.radik.ios.tv"
     )
 
     private val protectedTokens = listOf(
