@@ -156,6 +156,11 @@ class RadikControlService : Service() {
         }
         registerDisplayPowerReceiver()
         startServerIfNeeded()
+        // Start the persistent root input injector before the first iPhone key press.
+        // Warm-up runs off the main thread; button events then only write one short line.
+        Thread({
+            synchronized(adbInputLock) { ensureAdbInputServerLocked() }
+        }, "radik-input-warmup").apply { isDaemon = true; start() }
         // Keep the WLAN interface available while VK Video or another foreground app
         // is using the decoder/network. CPU is held only during standby.
         acquireWifiWakeLock()
