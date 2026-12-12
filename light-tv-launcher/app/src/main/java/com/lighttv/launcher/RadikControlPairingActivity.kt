@@ -110,14 +110,21 @@ class RadikControlPairingActivity : Activity() {
         else startService(serviceIntent)
         handler.post(refresh)
         if (autoRequestCapture && !RadikControlService.screenCaptureReady) {
-            // Let the Activity become visible before Android presents its system consent UI.
-            handler.postDelayed({ requestScreenCapture() }, 350L)
+            val capturePrefs = getSharedPreferences("radik_capture_state", MODE_PRIVATE)
+            if (!capturePrefs.getBoolean("auto_prompt_attempted", false)) {
+                capturePrefs.edit().putBoolean("auto_prompt_attempted", true).apply()
+                handler.postDelayed({ requestScreenCapture() }, 350L)
+            } else {
+                status.text = "Запрос уже выполнялся · повтори вручную кнопкой ниже"
+            }
         }
     }
 
     private fun requestScreenCapture() {
         if (captureRequestStarted || isFinishing || isDestroyed) return
         captureRequestStarted = true
+        if (autoRequestCapture) getSharedPreferences("radik_capture_state", MODE_PRIVATE).edit()
+            .putBoolean("auto_prompt_attempted", true).putString("last_result", "pending").apply()
         status.text = "Подтверди системный запрос Android для автоматического видео на iPhone"
         val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         val captureIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -134,10 +141,12 @@ class RadikControlPairingActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQUEST_SCREEN_CAPTURE) return
         if (resultCode != RESULT_OK || data == null) {
+            getSharedPreferences("radik_capture_state", MODE_PRIVATE).edit().putString("last_result", "denied").apply()
             status.text = "Видеотрансляция не разрешена · кнопки пульта работают"
             if (autoRequestCapture) finish()
             return
         }
+        getSharedPreferences("radik_capture_state", MODE_PRIVATE).edit().putString("last_result", "granted_pending_service").apply()
         val serviceIntent = Intent(this, RadikControlService::class.java).apply {
             action = RadikControlService.ACTION_START_SCREEN_CAPTURE
             putExtra(RadikControlService.EXTRA_PROJECTION_RESULT, resultCode)
@@ -145,8 +154,19 @@ class RadikControlPairingActivity : Activity() {
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
         else startService(serviceIntent)
-        status.text = "Разрешение получено · Safari Remote подключится автоматически"
-        if (autoRequestCapture) handler.postDelayed({ if (!isFinishing && !isDestroyed) finish() }, 500L)
+        status.text = "Разрешение получено · проверяю запуск захвата"
+        handler.postDelayed({
+            if (isFinishing || isDestroyed) return@postDelayed
+            val state = getSharedPreferences("radik_capture_state", MODE_PRIVATE)
+            if (RadikControlService.screenCaptureReady) {
+                state.edit().putString("last_result", "accepted").apply()
+                status.text = "Разрешение принято · Safari Remote подключится автоматически"
+                if (autoRequestCapture) handler.postDelayed({ if (!isFinishing && !isDestroyed) finish() }, 500L)
+            } else {
+                state.edit().putString("last_result", "service_failed").apply()
+                status.text = "Android не принял разрешение · повтори вручную"
+            }
+        }, 900L)
     }
 
     private fun makeQr(value: String): Bitmap {
