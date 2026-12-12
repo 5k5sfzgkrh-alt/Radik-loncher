@@ -1430,13 +1430,15 @@ class MainActivity : Activity() {
         val button = Button(this).apply {
             text = label
             isAllCaps = false
-            textSize = 15f
+            textSize = 22f
+            minHeight = 76
             setTextColor(white)
             background = flat(surface)
+            setPadding(22, 10, 22, 10)
             setOnClickListener { openSystemSettings(label, actions.toList()) }
         }
         styleFocusable(button, surface)
-        parent.addView(button, LinearLayout.LayoutParams(-1, 50).apply { setMargins(0, 3, 0, 3) })
+        parent.addView(button, LinearLayout.LayoutParams(-1, 76).apply { setMargins(0, 5, 0, 5) })
     }
 
     private fun openSystemSettings(label: String, actions: List<String>) {
