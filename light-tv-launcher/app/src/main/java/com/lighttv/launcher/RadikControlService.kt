@@ -2312,6 +2312,9 @@ screenFrame.addEventListener('pointerdown',event=>{
  if(zoom>1.001){
   const resetTap=pendingClickTimer!==null&&Date.now()-pendingClickAt<=280&&Math.hypot(event.clientX-pendingClickX,event.clientY-pendingClickY)<=44;
   doubleTapCandidate=resetTap;if(resetTap)cancelPendingSingleClick();
+  // Capture the tapped image coordinate before any pan gesture. Without this,
+  // a tap at non-100% zoom reused the previous pointer position.
+  moveScreenPointer(event.clientX,event.clientY);
   panGesture=true;touchStart={x:event.clientX,y:event.clientY,lastX:event.clientX,lastY:event.clientY,moved:false};return;
  }
  panGesture=false;
