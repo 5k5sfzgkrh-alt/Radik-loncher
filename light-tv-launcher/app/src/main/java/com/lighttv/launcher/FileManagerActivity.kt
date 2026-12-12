@@ -188,7 +188,7 @@ class FileManagerActivity : Activity() {
             } else showError("Нет доступа к этому каталогу.")
             return
         }
-        runCommand("ls -1Ap -- \${shellQuote(path)}", useRoot = true) { code, output ->
+        runCommand("ls -1Ap -- ${shellQuote(path)}", useRoot = true) { code, output ->
             if (path != currentPath) return@runCommand
             if (code != 0) {
                 showError(output.ifBlank { "Каталог недоступен или не смонтирован." })
@@ -296,7 +296,7 @@ class FileManagerActivity : Activity() {
         if (!::selectionLabel.isInitialized) return
         selectionLabel.text = when {
             selectedPaths.isEmpty() -> if (selectionMode) "Режим выбора" else " "
-            else -> "Выбрано: \${selectedPaths.size}"
+            else -> "Выбрано: ${selectedPaths.size}"
         }
     }
 
@@ -339,8 +339,8 @@ class FileManagerActivity : Activity() {
     private fun showInfo(entry: Entry) {
         val body = buildString {
             append(if (entry.directory) "Папка" else "Файл")
-            append("\\nРазмер: ").append(if (entry.directory) "—" else formatSize(entry.size))
-            append("\\nПуть: ").append(entry.path)
+            append("\nРазмер: ").append(if (entry.directory) "—" else formatSize(entry.size))
+            append("\nПуть: ").append(entry.path)
         }
         AlertDialog.Builder(this).setTitle(entry.name).setMessage(body)
             .setPositiveButton("Открыть") { _, _ -> openEntry(entry) }
@@ -417,7 +417,7 @@ class FileManagerActivity : Activity() {
             return
         }
         val options = arrayOf("Копировать выбранное", "Переместить выбранное", "Удалить выбранное", "Снять выделение")
-        AlertDialog.Builder(this).setTitle("Выбрано: \${paths.size}").setItems(options) { _, which ->
+        AlertDialog.Builder(this).setTitle("Выбрано: ${paths.size}").setItems(options) { _, which ->
             when (which) {
                 0 -> askDestination("Копировать в папку") { destination ->
                     runBulkOperation(paths) { path -> RadikWebFileManager.copy(path, destination) }
@@ -468,7 +468,7 @@ class FileManagerActivity : Activity() {
             runOnUiThread {
                 selectedPaths.clear()
                 selectionMode = false
-                val message = if (failure.isBlank()) "Обработано: $completed" else "Обработано: $completed из \${paths.size}. $failure"
+                val message = if (failure.isBlank()) "Обработано: $completed" else "Обработано: $completed из ${paths.size}. $failure"
                 Toast.makeText(this, message, Toast.LENGTH_LONG).show()
                 loadDirectory()
             }
@@ -485,19 +485,19 @@ class FileManagerActivity : Activity() {
         runCommand("cat /proc/mounts; echo '\\n--BLOCKS--'; ls -1A /dev/block/by-name 2>/dev/null; echo '\\n--BOOTDEVICE--'; ls -1A /dev/block/bootdevice/by-name 2>/dev/null", true) { _, output ->
             val mounts = linkedSetOf<String>()
             output.substringBefore("--BLOCKS--").lineSequence().forEach { line ->
-                val parts = line.split(Regex("\\\\s+"))
-                if (parts.size >= 3) mounts.add(parts[1].replace("\\\\040", " "))
+                val parts = line.split(Regex("\\s+"))
+                if (parts.size >= 3) mounts.add(parts[1].replace("\\040", " "))
             }
             val blockNames = output.substringAfter("--BLOCKS--").substringBefore("--BOOTDEVICE--")
                 .lineSequence().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("--") }.toList()
             val bootNames = output.substringAfter("--BOOTDEVICE--").lineSequence()
                 .map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("--") }.toList()
             val body = buildString {
-                append("ТОЧКИ МОНТИРОВАНИЯ\\n")
-                mounts.sorted().forEach { append("• ").append(it).append('\\n') }
-                append("\\nРАЗДЕЛЫ /dev/block/by-name\\n")
+                append("ТОЧКИ МОНТИРОВАНИЯ\n")
+                mounts.sorted().forEach { append("• ").append(it).append('\n') }
+                append("\nРАЗДЕЛЫ /dev/block/by-name\n")
                 blockNames.forEach { append("• ").append(it).append('\\n') }
-                append("\\nРАЗДЕЛЫ bootdevice/by-name\\n")
+                append("\nРАЗДЕЛЫ bootdevice/by-name\n")
                 bootNames.forEach { append("• ").append(it).append('\\n') }
             }
             AlertDialog.Builder(this).setTitle("Разделы и точки монтирования")
@@ -516,7 +516,7 @@ class FileManagerActivity : Activity() {
             Toast.makeText(this, "Файл недоступен без ROOT.", Toast.LENGTH_LONG).show()
             return
         }
-        runCommand("head -c 16384 -- \${shellQuote(entry.path)}", useRoot = rootAvailable) { code, output ->
+        runCommand("head -c 16384 -- ${shellQuote(entry.path)}", useRoot = rootAvailable) { code, output ->
             if (code == 0) AlertDialog.Builder(this).setTitle(entry.name)
                 .setMessage(output.ifBlank { "(пустой файл)" }.take(12000))
                 .setPositiveButton("Закрыть", null).show()
@@ -536,7 +536,7 @@ class FileManagerActivity : Activity() {
         setPadding(dp(12), dp(18), dp(12), dp(18))
     }
 
-    private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\\\''") + "'"
+    private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
     private fun runCommand(command: String, useRoot: Boolean, callback: (Int, String) -> Unit) {
         Thread {
@@ -579,8 +579,8 @@ class FileManagerActivity : Activity() {
     }
 
     private fun formatSize(bytes: Long): String = when {
-        bytes >= 1024L * 1024L -> "\${"%.1f".format(bytes / (1024f * 1024f))} МБ"
-        bytes >= 1024L -> "\${bytes / 1024L} КБ"
+        bytes >= 1024L * 1024L -> "${"%.1f".format(bytes / (1024f * 1024f))} МБ"
+        bytes >= 1024L -> "${bytes / 1024L} КБ"
         else -> "$bytes Б"
     }
 
