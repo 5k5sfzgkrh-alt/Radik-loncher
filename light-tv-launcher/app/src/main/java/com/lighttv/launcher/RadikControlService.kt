@@ -707,9 +707,9 @@ class RadikControlService : Service() {
             writer.write(command)
             writer.newLine()
             writer.flush()
-            val deadline = System.currentTimeMillis() + 1800L
+            val deadline = System.currentTimeMillis() + 500L
             while (System.currentTimeMillis() < deadline) {
-                val line = responses.poll(250, TimeUnit.MILLISECONDS) ?: continue
+                val line = responses.poll(25, TimeUnit.MILLISECONDS) ?: continue
                 if (line == "RADIQ_OK") {
                     lastMouseInjectorError = ""
                     return@synchronized true
@@ -819,6 +819,7 @@ class RadikControlService : Service() {
 
     private fun executeKey(key: String): Boolean {
         if (key == "POWER") return executePowerToggle()
+        if (key == "3" && runInputCommand(listOf("am", "start", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.HOME"))) return true
         return sendAdbInputCommand("K $key 0 0") || runInputCommand(listOf("keyevent", key))
     }
 
@@ -1931,7 +1932,15 @@ button:active{filter:brightness(1.08)}
 .haptic-switch,.haptic-label{position:fixed;left:-100px;top:-100px;width:1px;height:1px;opacity:0;pointer-events:none}
 
 @media(max-width:360px){body{padding:12px}.controls,.dpad{gap:7px}.controls button,.dpad button{font-size:14px;min-height:56px}}
-@media(prefers-color-scheme:light){body{background:#f2f2f7;color:#000}.status{color:#6c6c70}.screen-panel,.manage-card,.manage-row{background:#fff;color:#000;border-color:#d1d1d6}.manage-card input{background:#f2f2f7;color:#000;border-color:#c7c7cc}.tabs .tab{background:#e5e5ea;color:#000}.manage-row small,.files-crumb{color:#6c6c70}}
+/* Fixed dark appearance for the entire Safari remote, independent of iOS theme. */
+:root{color-scheme:dark}
+body{background:#000!important;color:#f5f5f7!important}
+.status{color:#98989d!important}
+.screen-panel,.manage-card,.manage-row{background:#1c1c1e!important;color:#f5f5f7!important;border-color:#38383a!important}
+.manage-card input,.text-panel input,#remote-text{background:#141414!important;color:#fff!important;border-color:#48484d!important}
+.tabs .tab{background:#2c2c2e!important;color:#f5f5f7!important}
+.tabs .tab.active{background:#0a84ff!important;color:#fff!important}
+.manage-row small,.files-crumb{color:#98989d!important}
  
 /* Apple Files-inspired file workspace; follows the iPhone's light/dark appearance. */
 #files-panel{color-scheme:light dark}
