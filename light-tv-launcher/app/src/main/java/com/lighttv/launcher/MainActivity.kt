@@ -1335,11 +1335,16 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = android.view.Gravity.CENTER_VERTICAL
             setPadding(24, 12, 24, 12)
-            background = flat(color)
+            setBackgroundResource(R.drawable.bg_settings_focus)
             isFocusable = true
             isFocusableInTouchMode = false
             isClickable = true
             setOnClickListener { action() }
+            setOnFocusChangeListener { view, focused ->
+                view.scaleX = if (focused) 1.035f else 1f
+                view.scaleY = if (focused) 1.035f else 1f
+                view.elevation = if (focused) 10f else 0f
+            }
         }
         card.addView(TextView(this).apply {
             text = title
@@ -1353,7 +1358,6 @@ class MainActivity : Activity() {
             setTextColor(secondary)
             setPadding(0, 4, 0, 0)
         })
-        styleFocusable(card, color)
         return card
     }
 
