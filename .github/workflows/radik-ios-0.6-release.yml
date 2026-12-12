@@ -96,7 +96,7 @@ jobs:
           name: Radik iOS 0.6.1 parallel-install test
           body: |
             iOS 18 / tvOS-inspired lightweight interface, automatic light/dark palette, opaque surfaces and blue focus.
-            Package: com.radik.ios.tv. Version code: 35.
+            Package: com.radik.ios.tv. Version code: 36.
             Separate package ID keeps the stable Radik installation intact.
             Existing feature implementations are retained; this is a test build for physical-TV validation.
             Do not uninstall the stable launcher or clear app data.
