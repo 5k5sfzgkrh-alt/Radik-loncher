@@ -45,6 +45,7 @@ import java.util.Collections
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import android.util.Base64
 import org.json.JSONObject
@@ -108,6 +109,9 @@ class RadikControlService : Service() {
     @Volatile private var cinemaLastSeenAt: Long = 0L
     @Volatile private var lastCommandSequence: Long = 0L
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val localCommandExecutor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "radik-local-remote").apply { isDaemon = true }
+    }
     private val releaseWakeLocksTask = Runnable { releaseCpuWakeLock() }
     private val serviceWatchdog = object : Runnable {
         override fun run() {
@@ -175,6 +179,16 @@ class RadikControlService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         registerDisplayPowerReceiver()
         startServerIfNeeded()
+        if (intent?.action == ACTION_LOCAL_COMMAND) {
+            val command = intent.getStringExtra(EXTRA_LOCAL_COMMAND).orEmpty()
+            if (command in keyEvents.keys) {
+                localCommandExecutor.execute {
+                    if (command != "POWER") synchronized(adbInputLock) { ensureAdbInputServerLocked() }
+                    val ok = processRemoteCommand(command)
+                    android.util.Log.d("РадикRemote", "In-app command=$command ok=$ok")
+                }
+            }
+        }
         if (intent?.action == ACTION_START_SCREEN_CAPTURE) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(
@@ -3212,6 +3226,7 @@ window.addEventListener('pagehide',()=>{
             displayPowerReceiverRegistered = false
         }
         releaseRemoteWakeLocks()
+        localCommandExecutor.shutdownNow()
         try { assistantTts?.stop(); assistantTts?.shutdown() } catch (_: Exception) { }
         assistantTts = null
         assistantTtsReady = false
@@ -3233,6 +3248,8 @@ window.addEventListener('pagehide',()=>{
         private const val CHANNEL_ID = "radik_control_service"
         private const val NOTIFICATION_ID = 2402
         const val ACTION_START_SCREEN_CAPTURE = "com.lighttv.launcher.START_SCREEN_CAPTURE"
+        const val ACTION_LOCAL_COMMAND = "com.lighttv.launcher.LOCAL_REMOTE_COMMAND"
+        const val EXTRA_LOCAL_COMMAND = "local_remote_command"
         const val EXTRA_PROJECTION_RESULT = "projection_result"
         const val EXTRA_PROJECTION_DATA = "projection_data"
         private const val SERVER_PORT = 8765
