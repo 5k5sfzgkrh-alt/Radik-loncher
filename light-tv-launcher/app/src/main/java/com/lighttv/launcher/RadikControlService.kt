@@ -2040,7 +2040,7 @@ button:active{filter:brightness(1.08)}
 <button class="volume" type="button" onclick="send('VOL_UP')">◀+</button>
 <button class="extra" type="button" onclick="send('MUTE')">🔇</button>
 <button class="extra" type="button" onclick="send('PLAY_PAUSE')">▶Ⅱ</button>
-<button class="extra" type="button" onclick="send('FAST_FORWARD')">▶▶</button>
+<button class="extra" type="button" onclick="send('SEEK_FORWARD')">▶▶</button>
 <button class="power" id="power" type="button" onclick="send('POWER')">⏻ Питание</button>
 </div>
 </section>
