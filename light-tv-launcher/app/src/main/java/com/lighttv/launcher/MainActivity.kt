@@ -379,8 +379,8 @@ class MainActivity : Activity() {
                 content.addView(pageTitle("НАСТРОЙКИ", ""))
                 val settingsLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.TOP }
                 val rail = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 12, 0) }
-                listOf("ОБЩИЕ", "ПОГОДА", "ПРИЛОЖЕНИЯ", "ANDROID", "AIRPLAY", "DOLPHIN", "ОПТИМИЗАЦИЯ").forEachIndexed { index, label ->
-                    val colors = intArrayOf(tileBlue, tileTeal, tileOrange, tilePurple, tileGreen, tileRed, tileCyan)
+                listOf("ВНЕШНИЙ ВИД", "ПУЛЬТ", "ПРИЛОЖЕНИЯ", "ПОДКЛЮЧЕНИЯ", "СИСТЕМА", "О RADIK").forEachIndexed { index, label ->
+                    val colors = intArrayOf(tileBlue, tileTeal, tileOrange, tilePurple, tileGreen, tileCyan)
                     val item = TextView(this).apply {
                         text = label
                         textSize = 11f
@@ -401,7 +401,7 @@ class MainActivity : Activity() {
                 settingsLayout.addView(settingsBody, LinearLayout.LayoutParams(0, -2, 1f))
                 content.addView(settingsLayout)
                 renderSettings(settingsBody)
-                val sectionKeys = listOf("ОБЩИЕ", "ПОГОДА", "ПРИЛОЖЕНИЯ", "ANDROID", "AIRPLAY", "DOLPHIN", "ОПТИМИЗАЦИЯ")
+                val sectionKeys = listOf("ОБЩИЕ", "ПУЛЬТ", "ПРИЛОЖЕНИЯ", "AIRPLAY", "ANDROID", "О RADIK")
                 for (index in 0 until rail.childCount) {
                     rail.getChildAt(index).setOnClickListener {
                         val target = settingsSectionViews[sectionKeys[index]] ?: return@setOnClickListener
@@ -1110,7 +1110,19 @@ class MainActivity : Activity() {
         }
         styleFocusable(refresh, surface)
         parent.addView(refresh, LinearLayout.LayoutParams(-1, 48).apply { setMargins(0, 0, 0, 12) })
-        addSettingsSection(parent, "ANDROID", "Полные настройки Android")
+
+        addSettingsSection(parent, "ПУЛЬТ", "Пульт и управление")
+        val pairRemote = Button(this).apply {
+            text = "Подключить iPhone — показать QR-код"
+            isAllCaps = false
+            setTextColor(white)
+            background = flat(focus)
+            setOnClickListener { startActivity(Intent(this@MainActivity, RadikControlPairingActivity::class.java)) }
+        }
+        styleFocusable(pairRemote, focus)
+        parent.addView(pairRemote, LinearLayout.LayoutParams(-1, 54).apply { setMargins(0, 4, 0, 10) })
+
+        addSettingsSection(parent, "ANDROID", "Система и диагностика")
         val terminal = Button(this).apply {
             text = "⌨  ОТКРЫТЬ ADB SHELL / ТЕРМИНАЛ"
             isAllCaps = false
@@ -1122,8 +1134,6 @@ class MainActivity : Activity() {
         styleFocusable(terminal, tileTeal)
         parent.addView(terminal, LinearLayout.LayoutParams(-1, 58).apply { setMargins(0, 4, 0, 10) })
         addSystemSetting(parent, "Все настройки Android", Settings.ACTION_SETTINGS)
-        addSystemSetting(parent, "Сеть и Wi-Fi", Settings.ACTION_WIFI_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS)
-        addSystemSetting(parent, "Bluetooth", Settings.ACTION_BLUETOOTH_SETTINGS, Settings.ACTION_SETTINGS)
         addSystemSetting(parent, "Приложения и разрешения", Settings.ACTION_APPLICATION_SETTINGS, Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS)
         addSystemSetting(parent, "Экран", Settings.ACTION_DISPLAY_SETTINGS, Settings.ACTION_SETTINGS)
         addSystemSetting(parent, "Звук", Settings.ACTION_SOUND_SETTINGS, Settings.ACTION_SETTINGS)
@@ -1162,7 +1172,10 @@ class MainActivity : Activity() {
         styleFocusable(enableStock, surface)
         parent.addView(enableStock, LinearLayout.LayoutParams(-1, 54).apply { setMargins(0, 0, 0, 10) })
 
-        addSettingsSection(parent, "AIRPLAY", "AirPlay с iPhone")
+        addSettingsSection(parent, "AIRPLAY", "Сеть и подключения")
+        addSystemSetting(parent, "Сеть и Wi-Fi", Settings.ACTION_WIFI_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS)
+        addSystemSetting(parent, "Bluetooth", Settings.ACTION_BLUETOOTH_SETTINGS, Settings.ACTION_SETTINGS)
+        addSettingsSection(parent, "AIRPLAY_RECEIVER", "AirPlay с iPhone")
         val airplayAutoStart = Button(this).apply {
             text = "Проверить и включить автозапуск AirPlay (ROOT)"
             isAllCaps = false
@@ -1234,6 +1247,9 @@ class MainActivity : Activity() {
         }
         styleFocusable(zramStatus, surface)
         parent.addView(zramStatus, LinearLayout.LayoutParams(-1, 50).apply { setMargins(0, 2, 0, 8) })
+
+        addSettingsSection(parent, "О RADIK", "О Radik")
+        parent.addView(info("Radik iOS 0.6.1  ·  ${BuildConfig.APPLICATION_ID}\nВерсия ${BuildConfig.VERSION_NAME}"))
     }
 
 
