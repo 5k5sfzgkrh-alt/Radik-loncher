@@ -17,7 +17,8 @@ import java.lang.reflect.InvocationTargetException;
  * the TV's stock remote, pointer settings, or system configuration.
  */
 public final class RootMouseInjector {
-    private static final int INJECT_INPUT_EVENT_MODE_WAIT_FOR_FINISH = 2;
+    private static final int INJECT_INPUT_EVENT_MODE_ASYNC = 0;
+    private static int mouseDeviceId = 0;
     private static Object inputManager;
     private static Method injectMethod;
     private static Method setDisplayIdMethod;
@@ -53,6 +54,14 @@ public final class RootMouseInjector {
                 setDisplayIdMethod.setAccessible(true);
             } catch (Throwable unavailable) {
                 setDisplayIdMethod = null;
+            }
+            // Cache a real mouse device once; enumerating every input device on every move is unnecessary.
+            for (int candidate : InputDevice.getDeviceIds()) {
+                InputDevice device = InputDevice.getDevice(candidate);
+                if (device != null && device.supportsSource(InputDevice.SOURCE_MOUSE)) {
+                    mouseDeviceId = candidate;
+                    break;
+                }
             }
             System.out.println("RADIQ_READY");
             System.out.flush();
@@ -211,14 +220,7 @@ public final class RootMouseInjector {
             coords.setAxisValue(MotionEvent.AXIS_HSCROLL, horizontalScroll);
         }
 
-        int deviceId = 0;
-        for (int candidate : InputDevice.getDeviceIds()) {
-            InputDevice device = InputDevice.getDevice(candidate);
-            if (device != null && device.supportsSource(InputDevice.SOURCE_MOUSE)) {
-                deviceId = candidate;
-                break;
-            }
-        }
+        int deviceId = mouseDeviceId;
         MotionEvent event = MotionEvent.obtain(
                 eventDownTime, now, action, 1,
                 new MotionEvent.PointerProperties[]{properties},
@@ -233,7 +235,7 @@ public final class RootMouseInjector {
                 catch (Throwable ignored) { /* Default display is used when vendor API rejects reflection. */ }
             }
             boolean accepted = Boolean.TRUE.equals(injectMethod.invoke(
-                    inputManager, event, INJECT_INPUT_EVENT_MODE_WAIT_FOR_FINISH));
+                    inputManager, event, INJECT_INPUT_EVENT_MODE_ASYNC));
             lastError = accepted ? "" : "INJECTION_REJECTED display=0 source=SOURCE_MOUSE deviceId=" + deviceId + " action=" + action;
             return accepted;
         } finally {
