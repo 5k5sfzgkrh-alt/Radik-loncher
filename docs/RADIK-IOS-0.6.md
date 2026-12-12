@@ -1,11 +1,11 @@
-# Radik iOS 0.6.2 — parallel-install development build
+# Radik iOS 0.6.3 — parallel-install development build
 
 ## Branch and identity
 - Branch: `radik-ios-style-side-by-side`
 - Base: `radik-0.5-metro-full-ui`
 - Display name: Radik iOS
 - Package: `com.radik.ios.tv` (distinct from stable `com.radik.launcher.tv`)
-- Version: `0.6.2`, versionCode `37`
+- Version: `0.6.3`, versionCode `38`
 - English product name; existing feature labels and assistant conversations remain in Russian until separately localized.
 
 ## Design
@@ -61,3 +61,17 @@ This branch is a development build. CI and physical-TV validation are required. 
 - After consent, the Activity returns to the launcher; Safari Remote starts its WebRTC receiver automatically when the page opens.
 - Android 14 still requires the user to confirm the system screen-capture prompt. The app does not bypass or automate that security confirmation.
 - Declining consent leaves ordinary remote buttons available; the prompt is not looped within the same launch.
+
+
+## 0.6.3 reliability fixes
+- MediaProjection auto-consent is attempted only once per installation state. Denial or service initialization failure does not trigger an automatic consent loop on the next launcher recreation.
+- A manual retry remains available from the Remote pairing screen and always uses a new Android system consent flow.
+- Duplicate projection-grant service intents are ignored while a valid grant is active.
+- The WebRTC capturer marks the one-time consent token as consumed before calling `getMediaProjection()`; a failed first acquisition is not retried with the same token.
+- If capture startup fails after permission was accepted, the grant is invalidated and the UI is informed that a fresh manual consent is required.
+- The clock refreshes on Android time, date, and timezone change broadcasts in addition to the existing minute tick and Activity resume.
+- Android system time/timezone are displayed as supplied by the device; the app does not silently change system clock settings.
+
+## 0.6.3 validation
+- CI runs assistant-core unit tests, Android lint, release APK build, package/version checks, and signing-certificate verification.
+- Physical-TV verification remains required for MediaProjection consent, repeated Safari connection attempts, manual retry after denial, and clock behavior after time/timezone changes.
