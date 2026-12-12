@@ -70,7 +70,7 @@ jobs:
           cp "$APK" dist/Radik-iOS-0.6.4.apk
           cp /tmp/radik-ios-badging.txt dist/RADIK-IOS-APK-METADATA.txt
           cp /tmp/radik-ios-certificate.txt dist/RADIK-IOS-SIGNING-CERTIFICATE.txt
-          sha256sum dist/Radik-iOS-0.6.3-test.apk > dist/SHA256SUMS.txt
+          sha256sum dist/Radik-iOS-0.6.4.apk > dist/SHA256SUMS.txt
           cat > dist/INSTALL.txt <<'EOF'
           Radik iOS 0.6.4 compact remote test build
           Package: com.radik.ios.tv
@@ -85,7 +85,7 @@ jobs:
       - name: Upload signed APK and verification data
         uses: actions/upload-artifact@v4
         with:
-          name: Radik-iOS-0.6.3-test
+          name: Radik-iOS-0.6.4
           path: dist/*
           if-no-files-found: error
           retention-days: 30
