@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="spatial_bg_deep_space">#05070E</color>
+    <color name="spatial_glass_surface">#26FFFFFF</color>
+    <color name="spatial_glass_surface_focused">#4DFFFFFF</color>
+    <color name="spatial_glass_stroke">#40FFFFFF</color>
+    <color name="spatial_glass_stroke_focused">#CCFFFFFF</color>
+    <color name="spatial_text_primary">#FFFFFFFF</color>
+    <color name="spatial_text_secondary">#B3FFFFFF</color>
+    <color name="spatial_accent_blue">#0A84FF</color>
+    <color name="spatial_accent_cyan">#5AC8FA</color>
+</resources>
