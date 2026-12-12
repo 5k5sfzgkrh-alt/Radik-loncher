@@ -2,7 +2,7 @@ name: Radik iOS 0.6.6 auto mirror, touch and Files
 
 on:
   push:
-    branches: [radik-ios-0.6.6-auto-mirror-touch-files]
+    branches: [radik-ios-0.6.6-remote-apps-dark]
     paths:
       - "light-tv-launcher/**"
       - "docs/RADIK-IOS-0.6.md"
