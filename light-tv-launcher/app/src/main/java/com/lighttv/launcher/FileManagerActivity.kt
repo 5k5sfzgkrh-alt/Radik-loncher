@@ -27,7 +27,7 @@ class FileManagerActivity : Activity() {
     private val white = RadikMetroTheme.text
     private val muted = RadikMetroTheme.secondaryText
     private val maxEntries = 350
-    private var currentPath = "/"
+    private var currentPath = "/storage/emulated/0"
     private var rootAvailable = false
     private lateinit var content: LinearLayout
     private lateinit var pathLabel: TextView
