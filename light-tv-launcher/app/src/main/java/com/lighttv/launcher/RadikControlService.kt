@@ -184,7 +184,11 @@ class RadikControlService : Service() {
             if (resultCode == android.app.Activity.RESULT_OK && data != null) {
                 val streamer = webRtcStreamer ?: RadikWebRtcStreamer(this).also { webRtcStreamer = it }
                 if (!streamer.acceptProjection(resultCode, data)) {
+                    screenCaptureReady = false
                     android.util.Log.e("RadikWebRTC", "MediaProjection initialization failed")
+                } else {
+                    screenCaptureReady = true
+                    android.util.Log.i("RadikWebRTC", "Screen capture permission accepted; Safari Remote auto-connect is ready")
                 }
             }
         }
@@ -2900,6 +2904,7 @@ window.addEventListener('pagehide',()=>{
         RadikWebFileManager.clearPendingUploads()
         webRtcStreamer?.dispose()
         webRtcStreamer = null
+        screenCaptureReady = false
         serverReady = false
         serverUrl = ""
         try { serverSocket?.close() } catch (_: Exception) { }
@@ -2926,6 +2931,11 @@ window.addEventListener('pagehide',()=>{
     companion object {
         @Volatile var serverReady: Boolean = false
             private set
+        @Volatile var screenCaptureReady: Boolean = false
+            private set
+        internal fun updateScreenCaptureReady(ready: Boolean) {
+            screenCaptureReady = ready
+        }
         @Volatile var serverUrl: String = ""
             private set
         private const val CHANNEL_ID = "radik_control_service"

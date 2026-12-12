@@ -139,6 +139,15 @@ class MainActivity : Activity() {
         registerScreenOnReceiver()
         registerPackageChangeReceiver()
         ensureRemoteServiceRunning()
+        // Android 14 requires explicit consent for every new MediaProjection session.
+        // Ask once per active app process; the foreground service retains the grant.
+        uiHandler.postDelayed({
+            if (!isFinishing && !isDestroyed && !RadikControlService.screenCaptureReady) {
+                startActivity(Intent(this, RadikControlPairingActivity::class.java).apply {
+                    putExtra(RadikControlPairingActivity.EXTRA_AUTO_REQUEST_CAPTURE, true)
+                })
+            }
+        }, 1_800L)
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
             View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY

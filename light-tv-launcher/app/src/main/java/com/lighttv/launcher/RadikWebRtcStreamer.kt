@@ -41,6 +41,7 @@ class RadikWebRtcStreamer(private val context: Context) {
                     captureStarted = false
                     projectionGranted = false
                     lastError = "Система остановила захват экрана"
+                    RadikControlService.updateScreenCaptureReady(false)
                 }
                 capturer!!.initialize(textureHelper!!, context, source!!.capturerObserver)
             } else if (!initialized) {
@@ -82,6 +83,7 @@ class RadikWebRtcStreamer(private val context: Context) {
             captureStarted = false
             projectionGranted = false
             lastError = "Система остановила захват экрана"
+            RadikControlService.updateScreenCaptureReady(false)
         }
         textureHelper = SurfaceTextureHelper.create("RadikWebRtcCapture", rootEgl.eglBaseContext)
         source = factory!!.createVideoSource(true)

@@ -21,7 +21,12 @@ import com.google.zxing.qrcode.QRCodeWriter
 
 /** QR pairing screen. The foreground server is owned by RadikControlService, not this Activity. */
 class RadikControlPairingActivity : Activity() {
-    companion object { private const val REQUEST_SCREEN_CAPTURE = 4107 }
+    companion object {
+        private const val REQUEST_SCREEN_CAPTURE = 4107
+        const val EXTRA_AUTO_REQUEST_CAPTURE = "auto_request_screen_capture"
+    }
+    private var autoRequestCapture = false
+    private var captureRequestStarted = false
     private lateinit var status: TextView
     private lateinit var qr: ImageView
     private lateinit var address: TextView
@@ -44,6 +49,7 @@ class RadikControlPairingActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        autoRequestCapture = intent.getBooleanExtra(EXTRA_AUTO_REQUEST_CAPTURE, false)
         window.statusBarColor = RadikMetroTheme.background
         window.navigationBarColor = RadikMetroTheme.background
         @Suppress("DEPRECATION")
@@ -86,16 +92,7 @@ class RadikControlPairingActivity : Activity() {
             backgroundTintList = null
             background = RadikMetroTheme.tile(RadikMetroTheme.blue)
             setOnFocusChangeListener { view, focused -> view.background = RadikMetroTheme.tile(RadikMetroTheme.blue, focused) }
-            setOnClickListener {
-                val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                val captureIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
-                } else {
-                    manager.createScreenCaptureIntent()
-                }
-                @Suppress("DEPRECATION")
-                startActivityForResult(captureIntent, REQUEST_SCREEN_CAPTURE)
-            }
+            setOnClickListener { requestScreenCapture() }
         })
         root.addView(Button(this).apply {
             text = "Вернуться в Радик"
@@ -112,6 +109,24 @@ class RadikControlPairingActivity : Activity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
         else startService(serviceIntent)
         handler.post(refresh)
+        if (autoRequestCapture && !RadikControlService.screenCaptureReady) {
+            // Let the Activity become visible before Android presents its system consent UI.
+            handler.postDelayed({ requestScreenCapture() }, 350L)
+        }
+    }
+
+    private fun requestScreenCapture() {
+        if (captureRequestStarted || isFinishing || isDestroyed) return
+        captureRequestStarted = true
+        status.text = "Подтверди системный запрос Android для автоматического видео на iPhone"
+        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        val captureIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+        } else {
+            manager.createScreenCaptureIntent()
+        }
+        @Suppress("DEPRECATION")
+        startActivityForResult(captureIntent, REQUEST_SCREEN_CAPTURE)
     }
 
     @Deprecated("Deprecated in Android API; retained for TV compatibility")
@@ -120,6 +135,7 @@ class RadikControlPairingActivity : Activity() {
         if (requestCode != REQUEST_SCREEN_CAPTURE) return
         if (resultCode != RESULT_OK || data == null) {
             status.text = "Видеотрансляция не разрешена · кнопки пульта работают"
+            if (autoRequestCapture) finish()
             return
         }
         val serviceIntent = Intent(this, RadikControlService::class.java).apply {
@@ -129,7 +145,8 @@ class RadikControlPairingActivity : Activity() {
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
         else startService(serviceIntent)
-        status.text = "Разрешение получено · открой пульт на iPhone"
+        status.text = "Разрешение получено · Safari Remote подключится автоматически"
+        if (autoRequestCapture) handler.postDelayed({ if (!isFinishing && !isDestroyed) finish() }, 500L)
     }
 
     private fun makeQr(value: String): Bitmap {

@@ -1,11 +1,11 @@
-# Radik iOS 0.6.1 — parallel-install development build
+# Radik iOS 0.6.2 — parallel-install development build
 
 ## Branch and identity
 - Branch: `radik-ios-style-side-by-side`
 - Base: `radik-0.5-metro-full-ui`
 - Display name: Radik iOS
 - Package: `com.radik.ios.tv` (distinct from stable `com.radik.launcher.tv`)
-- Version: `0.6.1`, versionCode `36`
+- Version: `0.6.2`, versionCode `37`
 - English product name; existing feature labels and assistant conversations remain in Russian until separately localized.
 
 ## Design
@@ -46,7 +46,7 @@
 This branch is a development build. CI and physical-TV validation are required. A successful APK build does not prove that every function works on the HiSilicon television.
 
 
-## 0.6.1 changes
+## 0.6.2 changes
 - Safari Remote command sequence persistence uses asynchronous SharedPreferences apply instead of blocking commit on every key event.
 - The command endpoint returns server-side processing time; Safari records round-trip latency for diagnostics.
 - Small HTTP responses enable TCP_NODELAY to reduce avoidable acknowledgement delay.
@@ -54,3 +54,10 @@ This branch is a development build. CI and physical-TV validation are required. 
 - No new runtime libraries, services, or polling loops were added.
 
 - Safari Remote Files now uses a light/dark Apple Files-inspired layout and an «Открыть на ТВ» action. Compatible media and documents are streamed read-only through a root-backed content provider; APKs go to the Android system installer.
+
+
+## 0.6.2 screen mirroring startup
+- On Radik iOS cold launch, the launcher opens the existing pairing Activity and requests Android's system MediaProjection consent if no grant is active in the process.
+- After consent, the Activity returns to the launcher; Safari Remote starts its WebRTC receiver automatically when the page opens.
+- Android 14 still requires the user to confirm the system screen-capture prompt. The app does not bypass or automate that security confirmation.
+- Declining consent leaves ordinary remote buttons available; the prompt is not looped within the same launch.
