@@ -634,7 +634,8 @@ class RadikControlService : Service() {
         val size = cachedDisplaySize ?: synchronized(this) {
             cachedDisplaySize ?: run {
                 val sizeOutput = runRootOutput("wm size") ?: ""
-                val sizeMatch = Regex("(?:Physical|Override) size: (\\d+)x(\\d+)").find(sizeOutput)
+                val sizeMatch = Regex("Override size: (\\d+)x(\\d+)").find(sizeOutput)
+                    ?: Regex("Physical size: (\\d+)x(\\d+)").find(sizeOutput)
                 Pair(
                     sizeMatch?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 1920,
                     sizeMatch?.groupValues?.getOrNull(2)?.toIntOrNull() ?: 1080
@@ -1960,6 +1961,37 @@ button:active{filter:brightness(1.08)}
 #files-panel #files-operation-status{color:var(--files-secondary)}
 :root{--files-bg:#f2f2f7;--files-card:#fff;--files-text:#1c1c1e;--files-secondary:#8e8e93;--files-line:#d1d1d6;--files-blue:#007aff;--files-chip:#e5e5ea;--files-selected:#eaf3ff}
 @media(prefers-color-scheme:dark){:root{--files-bg:#000;--files-card:#1c1c1e;--files-text:#f5f5f7;--files-secondary:#98989d;--files-line:#38383a;--files-blue:#0a84ff;--files-chip:#2c2c2e;--files-selected:#142b45}}
+/* Radik Files: fixed dark iOS Files appearance, independent of iPhone appearance. */
+#files-panel{color-scheme:dark;background:#000;color:#f5f5f7}
+#files-panel .manage-card{background:#1c1c1e!important;border:1px solid #38383a!important;border-radius:16px!important;padding:14px!important}
+#files-panel .files-head strong{font-size:22px;font-weight:700;color:#f5f5f7}
+#files-panel .files-tag{background:transparent;color:#0a84ff;padding:0;border-radius:0;letter-spacing:.2px;font-size:11px}
+#files-panel .files-toolbar input,#files-panel #files-search{background:#2c2c2e!important;color:#f5f5f7!important;border:1px solid #38383a!important;border-radius:12px!important}
+#files-panel .files-toolbar button,#files-panel .manage-actions button,#files-panel .files-selection-toolbar button{background:#2c2c2e!important;color:#0a84ff!important;border:1px solid #38383a!important;border-radius:12px!important}
+#files-panel .files-crumb{color:#98989d;font-size:12px}
+#files-panel .files-categories{display:flex;gap:7px;overflow-x:auto;padding:2px 2px 8px;scrollbar-width:none}
+#files-panel .files-category{flex:0 0 auto;min-height:36px!important;border-radius:18px!important;padding:7px 13px!important;background:#2c2c2e!important;color:#f5f5f7!important;border:1px solid #38383a!important;font-size:12px!important;font-weight:600}
+#files-panel .files-category span{display:none}
+#files-panel .files-category.active{background:#0a84ff!important;color:#fff!important;border-color:#0a84ff!important;outline:0}
+#files-panel .files-list-pane{background:#1c1c1e!important;border:1px solid #38383a!important;border-radius:14px!important;padding:0 12px!important}
+#files-panel .manage-list{gap:0!important;margin-top:0}
+#files-panel .manage-row{display:flex!important;align-items:center;justify-content:space-between;gap:10px;background:#1c1c1e!important;border:0!important;border-bottom:1px solid #38383a!important;border-radius:0!important;padding:13px 4px!important;min-height:64px;color:#f5f5f7!important;box-shadow:none!important}
+#files-panel .manage-row:last-child{border-bottom:0!important}
+#files-panel .manage-row .meta{flex:1;min-width:0}
+#files-panel .manage-row .meta strong{display:block;color:#f5f5f7!important;font-size:14px;font-weight:500;line-height:1.35}
+#files-panel .manage-row small{color:#98989d!important;font-size:11px}
+#files-panel .manage-row:after{content:"›";color:#8e8e93;font-size:25px;line-height:1}
+#files-panel .files-context{display:flex;gap:5px;margin:0}
+#files-panel .files-context button{min-height:32px!important;width:32px!important;padding:0!important;border-radius:50%!important;background:#2c2c2e!important;color:#0a84ff!important;border:1px solid #38383a!important;font-size:17px!important}
+#files-panel .files-info{background:#1c1c1e!important;color:#f5f5f7!important;border:1px solid #48484a!important;box-shadow:0 18px 50px #000b!important}
+#files-panel .files-info h3{color:#f5f5f7}
+#files-panel .files-info p{color:#98989d!important}
+#files-panel .files-info button{background:#2c2c2e;color:#f5f5f7;border:1px solid #38383a;border-radius:12px}
+#files-panel .files-info .files-action-primary{background:#0a84ff!important;color:#fff!important;border-color:#0a84ff!important}
+#files-panel .files-empty,#files-panel #files-operation-status{color:#98989d!important}
+#files-panel .manage-row.multi-selected{background:#142b45!important;box-shadow:inset 3px 0 #0a84ff!important}
+#files-panel .files-info-close{background:#2c2c2e!important;color:#f5f5f7!important}
+
 /* Radik iOS 0.6.4 compact remote layout */
 .remote-brand{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 8px}
 .remote-brand strong{font-size:21px;letter-spacing:.5px}
@@ -2054,7 +2086,7 @@ button:active{filter:brightness(1.08)}
 </div></section>
 <section id="files-panel">
 <div class="manage-card">
-<div class="files-head"><strong>Проводник Radik</strong><span class="files-tag">METRO</span></div>
+<div class="files-head"><strong>Файлы</strong><span class="files-tag">НА МОЁМ ТВ</span></div>
 <p class="apk-note">Яркие категории, крупный фокус и единое окно действий. Изменения разрешены только во внутренней памяти пользователя; удаление выполняется напрямую, без корзины.</p>
 <div class="files-toolbar"><input id="files-path" type="text" value="/storage/emulated/0" autocapitalize="off" spellcheck="false" aria-label="Текущий путь"><button id="files-go" type="button">Перейти</button></div>
 <div class="files-crumb" id="files-crumb">Внутренняя память · /storage/emulated/0</div>
@@ -2187,7 +2219,7 @@ const cinemaPad=document.getElementById('cinema-pad');
 const screenPointerLayer=document.getElementById('screen-pointer-layer');
 const screenPointer=document.getElementById('screen-pointer');
 let controlMode='mouse',manualMode=false,autoPlayingCount=0;
-let pointerX=960,pointerY=540,displayWidth=1920,displayHeight=1080;
+let pointerX=960,pointerY=540,displayWidth=1920,displayHeight=1080,displaySizeConfirmed=false;
 let touchStart=null,dragging=false,holdTimer=null;
 let pendingClickTimer=null,pendingClickAt=0,pendingClickX=0,pendingClickY=0,doubleTapCandidate=false;
 let lastTapAt=0,lastTapX=0,lastTapY=0; // cinema-mode double-tap gesture state
@@ -2256,8 +2288,11 @@ function cancelPendingSingleClick(){
  if(pendingClickTimer!==null){clearTimeout(pendingClickTimer);pendingClickTimer=null;}
 }
 function screenPointToDisplay(point){
- if(!point||!(screenVideo.videoWidth||screen.naturalWidth)||!(screenVideo.videoHeight||screen.naturalHeight))return null;
- return {x:Math.round(point.x*displayWidth/(screenVideo.videoWidth||screen.naturalWidth)),y:Math.round(point.y*displayHeight/(screenVideo.videoHeight||screen.naturalHeight))};
+ if(!displaySizeConfirmed||!point||!(screenVideo.videoWidth||screen.naturalWidth)||!(screenVideo.videoHeight||screen.naturalHeight))return null;
+ return {
+  x:Math.max(0,Math.min(displayWidth-1,Math.round(point.x*displayWidth/(screenVideo.videoWidth||screen.naturalWidth)))),
+  y:Math.max(0,Math.min(displayHeight-1,Math.round(point.y*displayHeight/(screenVideo.videoHeight||screen.naturalHeight))))
+ };
 }
 function moveScreenPointer(clientX,clientY){
  const point=sourcePoint(clientX,clientY),mapped=screenPointToDisplay(point);
@@ -2306,6 +2341,7 @@ function beginPinch(){
 }
 screenFrame.addEventListener('pointerdown',event=>{
  if(controlMode!=='mouse'||!screenActive||event.target===screenCollapse)return;
+ if(!displaySizeConfirmed){status.textContent='Синхронизирую разрешение экрана ТВ…';return;}
  event.preventDefault();try{screenFrame.setPointerCapture(event.pointerId);}catch(e){}
  screenPointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
  if(screenPointers.size>=2){beginPinch();return;}
@@ -2428,7 +2464,9 @@ async function pollRemoteState(){
   const response=await fetch('/state?k='+encodeURIComponent(token)+'&t='+Date.now(),{cache:'no-store'});
   if(!response.ok)throw new Error('state');
   const data=await response.json();
-  displayWidth=data.width||displayWidth;displayHeight=data.height||displayHeight;
+  if(Number(data.width)>0&&Number(data.height)>0){
+   displayWidth=Number(data.width);displayHeight=Number(data.height);displaySizeConfirmed=true;
+  }
   if(!pointerDot.style.display)updatePointerDot();
   if(data.autoCinema){autoPlayingCount=Math.min(3,autoPlayingCount+1);}else{autoPlayingCount=Math.max(0,autoPlayingCount-1);}
   if(!manualMode){
@@ -2669,8 +2707,8 @@ function sourcePoint(clientX,clientY){
  if(!nw||!nh||!fw||!fh)return null;
  const fit=Math.min(fw/nw,fh/nh);
  const imageW=nw*fit,imageH=nh*fit;
- const localX=(clientX-rect.left-fw/2-panX)/zoom+fw/2;
- const localY=(clientY-rect.top-fh/2-panY)/zoom+fh/2;
+ const localX=(clientX-rect.left-screenFrame.clientLeft-fw/2-panX)/zoom+fw/2;
+ const localY=(clientY-rect.top-screenFrame.clientTop-fh/2-panY)/zoom+fh/2;
  const x=Math.round((localX-(fw-imageW)/2)/fit);
  const y=Math.round((localY-(fh-imageH)/2)/fit);
  if(x<0||y<0||x>=nw||y>=nh)return null;
@@ -2869,21 +2907,33 @@ function filesRender(){
  let entries=filesEntries.filter(entry=>(filesCategory==='all'||(filesCategory==='folders'?(entry.directory||filesType(entry)==='other'):filesType(entry)===filesCategory))&&(entry.name||'').toLocaleLowerCase('ru').includes(query));
  entries.sort((a,b)=>(a.directory===b.directory?0:a.directory?-1:1)||a.name.localeCompare(b.name,'ru'));
  if(filesSortDescending)entries.reverse();
- if(!entries.length){const empty=document.createElement('div');empty.className='files-empty';empty.textContent='В этой категории ничего не найдено.';list.append(empty);return;}
+ if(!entries.length){const empty=document.createElement('div');empty.className='files-empty';empty.textContent='В этой папке ничего нет.';list.append(empty);return;}
  entries.forEach(entry=>{
-  const row=document.createElement('div');row.className='manage-row'+(filesMultiSelected.has(filesFullPath(entry))?' multi-selected':'');row.tabIndex=0;row.setAttribute('role','button');row.setAttribute('aria-label',entry.name);
+  const path=filesFullPath(entry);
+  const selected=filesMultiSelected.has(path);
+  const row=document.createElement('div');row.className='manage-row'+(selected?' multi-selected':'');row.tabIndex=0;row.setAttribute('role','button');row.setAttribute('aria-label',entry.name);
   const meta=document.createElement('div');meta.className='meta';
   const title=document.createElement('strong');title.textContent=filesIcon(entry)+'  '+entry.name;
-  const detail=document.createElement('small');detail.textContent=entry.directory?'ПАПКА':filesSize(entry.size);
+  const detail=document.createElement('small');detail.textContent=entry.directory?'Папка':filesSize(entry.size);
   meta.append(title,detail);row.append(meta);
   const actions=document.createElement('div');actions.className='files-context';
-  const select=document.createElement('button');select.type='button';select.textContent='Выбрать';select.setAttribute('aria-pressed',String(filesMultiSelected.has(filesFullPath(entry))));select.addEventListener('click',event=>{event.stopPropagation();filesBulkToggle(entry);});actions.append(select);
-  const info=document.createElement('button');info.type='button';info.textContent='Сведения';info.addEventListener('click',event=>{event.stopPropagation();filesShowInfo(entry);});actions.append(info);
-  const open=document.createElement('button');open.type='button';open.textContent=entry.directory?'Открыть':'Действия';open.addEventListener('click',event=>{event.stopPropagation();if(entry.directory)loadFiles(filesFullPath(entry));else filesShowInfo(entry);});actions.append(open);
-  row.append(actions);
-  row.addEventListener('click',()=>filesShowInfo(entry));
-  row.addEventListener('dblclick',()=>{if(entry.directory)loadFiles(filesFullPath(entry));else filesShowInfo(entry);});
-  row.addEventListener('keydown',event=>{if(event.target!==row)return;if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();const rows=Array.from(document.querySelectorAll('#files-list .manage-row'));const index=rows.indexOf(row);rows[Math.max(0,Math.min(rows.length-1,index+(event.key==='ArrowDown'?1:-1))) ]?.focus();}else if(event.key==='Enter'){event.preventDefault();if(entry.directory)loadFiles(filesFullPath(entry));else filesShowInfo(entry);}else if(event.key===' '){event.preventDefault();filesBulkToggle(entry);}});
+  const select=document.createElement('button');select.type='button';select.textContent=selected?'✓':'○';select.setAttribute('aria-label',selected?'Убрать из выбора':'Выбрать файл');select.setAttribute('aria-pressed',String(selected));
+  select.addEventListener('click',event=>{event.stopPropagation();filesBulkToggle(entry);});
+  actions.append(select);row.append(actions);
+  row.addEventListener('click',()=>{
+   if(filesMultiSelected.size){filesBulkToggle(entry);return;}
+   if(entry.directory)loadFiles(path);else filesShowInfo(entry);
+  });
+  row.addEventListener('contextmenu',event=>{event.preventDefault();filesShowInfo(entry);});
+  row.addEventListener('keydown',event=>{
+   if(event.target!==row)return;
+   if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+    event.preventDefault();const rows=Array.from(document.querySelectorAll('#files-list .manage-row'));const index=rows.indexOf(row);
+    rows[Math.max(0,Math.min(rows.length-1,index+(event.key==='ArrowDown'?1:-1))) ]?.focus();
+   }else if(event.key==='Enter'){
+    event.preventDefault();if(entry.directory)loadFiles(path);else filesShowInfo(entry);
+   }else if(event.key===' '){event.preventDefault();filesBulkToggle(entry);}
+  });
   list.append(row);
  });
 }
