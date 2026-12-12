@@ -1196,6 +1196,7 @@ class MainActivity : Activity() {
         addSystemSetting(parent, "Приложения и разрешения", Settings.ACTION_APPLICATION_SETTINGS, Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS)
         addSystemSetting(parent, "Экран", Settings.ACTION_DISPLAY_SETTINGS, Settings.ACTION_SETTINGS)
         addSystemSetting(parent, "Звук", Settings.ACTION_SOUND_SETTINGS, Settings.ACTION_SETTINGS)
+        addSystemSetting(parent, "Параметры разработчика", Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS, Settings.ACTION_SETTINGS)
         addSystemSetting(parent, "Дата и время", Settings.ACTION_DATE_SETTINGS, Settings.ACTION_SETTINGS)
         addSystemSetting(parent, "Язык и ввод", Settings.ACTION_LOCALE_SETTINGS, Settings.ACTION_SETTINGS)
         addSystemSetting(parent, "Клавиатура Радик — скрытый ввод с iPhone", Settings.ACTION_INPUT_METHOD_SETTINGS, Settings.ACTION_SETTINGS)
