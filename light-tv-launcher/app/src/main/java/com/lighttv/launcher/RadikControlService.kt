@@ -30,7 +30,9 @@ import android.view.Gravity
 import android.view.WindowManager
 import android.view.View
 import android.widget.FrameLayout
+import android.net.Uri
 import android.net.wifi.WifiManager
+import android.webkit.MimeTypeMap
 import java.io.BufferedReader
 import java.io.BufferedWriter
 import java.io.InputStreamReader
@@ -392,6 +394,12 @@ class RadikControlService : Service() {
             if (method == "GET" && path == "/files") {
                 val requestedPath = query["path"] ?: "/storage/emulated/0"
                 val result = listRootDirectory(requestedPath)
+                respond(client, if (result.optBoolean("ok")) 200 else 400, "application/json; charset=utf-8", result.toString())
+                return
+            }
+            if (method == "POST" && path == "/files/open") {
+                val payload = readJsonBody(reader, headers, 8192)
+                val result = openFileOnTv(payload?.optString("path").orEmpty())
                 respond(client, if (result.optBoolean("ok")) 200 else 400, "application/json; charset=utf-8", result.toString())
                 return
             }
@@ -1491,6 +1499,61 @@ class RadikControlService : Service() {
         } catch (_: Exception) { null }
     }
 
+    /**
+     * Open a user-storage file in its normal Android handler. Non-APK content is
+     * streamed through a root-backed, read-only ContentProvider so scoped storage
+     * does not force a full file copy into app cache or RAM.
+     */
+    private fun openFileOnTv(rawPath: String): JSONObject {
+        if (rawPath.length !in 1..512 ||
+            rawPath.any { it == '\u0000' || it == '\n' || it == '\r' || it == '\t' } ||
+            rawPath.split("/").any { it == ".." }) {
+            return JSONObject().put("ok", false).put("message", "Недопустимый путь")
+        }
+        return try {
+            val file = java.io.File(rawPath).canonicalFile
+            val root = java.io.File("/storage/emulated/0").canonicalFile
+            if (file.path == root.path || !file.path.startsWith(root.path + java.io.File.separator)) {
+                return JSONObject().put("ok", false).put("message", "Открывать можно только файлы пользовательского хранилища")
+            }
+            val safePath = "'" + file.path.replace("'", "'\\''") + "'"
+            if (runRootOutput("test -f $safePath && echo OK")?.trim() != "OK") {
+                return JSONObject().put("ok", false).put("message", "Файл не найден или недоступен")
+            }
+            if (file.extension.equals("apk", true)) {
+                val latch = CountDownLatch(1)
+                var installMessage = "Не удалось запустить системный установщик."
+                ApkTransferManager.requestInstallFile(this, file) { message ->
+                    installMessage = message
+                    latch.countDown()
+                }
+                val completed = try { latch.await(45, TimeUnit.SECONDS) } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    false
+                }
+                return JSONObject().put("ok", completed)
+                    .put("message", if (completed) installMessage else "Установщик не ответил вовремя. Проверь телевизор.")
+            }
+            val mime = MimeTypeMap.getSingleton()
+                .getMimeTypeFromExtension(file.extension.lowercase(Locale.ROOT)) ?: "application/octet-stream"
+            val uri = Uri.Builder()
+                .scheme("content")
+                .authority("$packageName.rootfiles")
+                .appendPath("open")
+                .appendQueryParameter("path", file.path)
+                .build()
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, mime)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+            JSONObject().put("ok", true).put("message", "Открываю на ТВ: ${file.name}")
+        } catch (error: Exception) {
+            JSONObject().put("ok", false)
+                .put("message", "Не удалось открыть файл: ${error.message ?: error.javaClass.simpleName}")
+        }
+    }
+
     private fun respondDownload(socket: Socket, filename: String, bytes: ByteArray) {
         val safeName = java.net.URLEncoder.encode(filename, "UTF-8").replace("+", "%20")
         val header = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n" +
@@ -1857,6 +1920,35 @@ button:active{filter:brightness(1.08)}
 
 @media(max-width:360px){body{padding:12px}.controls,.dpad{gap:7px}.controls button,.dpad button{font-size:14px;min-height:56px}}
 @media(prefers-color-scheme:light){body{background:#f2f2f7;color:#000}.status{color:#6c6c70}.screen-panel,.manage-card,.manage-row{background:#fff;color:#000;border-color:#d1d1d6}.manage-card input{background:#f2f2f7;color:#000;border-color:#c7c7cc}.tabs .tab{background:#e5e5ea;color:#000}.manage-row small,.files-crumb{color:#6c6c70}}
+ 
+/* Apple Files-inspired file workspace; follows the iPhone's light/dark appearance. */
+#files-panel{color-scheme:light dark}
+#files-panel .manage-card{background:var(--files-bg);color:var(--files-text);border-color:var(--files-line)}
+#files-panel .files-list-pane,#files-panel .files-info{background:var(--files-card);border-color:var(--files-line);color:var(--files-text)}
+#files-panel .files-info p{color:var(--files-secondary)}
+#files-panel .files-head strong{color:var(--files-text)}
+#files-panel .files-crumb{color:var(--files-secondary)}
+#files-panel .files-toolbar input{background:var(--files-card);color:var(--files-text);border-color:var(--files-line)}
+#files-panel .files-toolbar button{background:var(--files-blue);color:#fff}
+#files-panel .files-categories{display:flex;gap:7px;overflow-x:auto;padding:2px 2px 8px;scrollbar-width:none}
+#files-panel .files-category{flex:0 0 auto;min-height:36px!important;border-radius:18px!important;padding:7px 13px!important;background:var(--files-chip)!important;color:var(--files-text);border:1px solid var(--files-line)!important;font-size:12px!important;font-weight:600}
+#files-panel .files-category span{display:none}
+#files-panel .files-category.active{background:var(--files-blue)!important;color:#fff!important;border-color:var(--files-blue)!important;outline:0}
+#files-panel .files-workspace{display:block}
+#files-panel .files-list-pane{padding:0 10px}
+#files-panel .manage-row{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;background:var(--files-card);border:0;border-bottom:1px solid var(--files-line);border-radius:0;padding:12px 8px;min-height:64px;color:var(--files-text)}
+#files-panel .manage-row .meta strong{color:var(--files-text);font-size:14px}
+#files-panel .manage-row small{color:var(--files-secondary)}
+#files-panel .files-context{display:flex;gap:7px;margin-top:3px}
+#files-panel .files-context button{min-height:34px;background:var(--files-chip);color:var(--files-blue);border:1px solid var(--files-line);border-radius:10px;font-size:11px}
+#files-panel .manage-row.selected,#files-panel .manage-row.multi-selected{background:var(--files-selected);border-color:var(--files-blue);box-shadow:inset 3px 0 var(--files-blue)}
+#files-panel .files-info{background:var(--files-card);color:var(--files-text);border:1px solid var(--files-line);box-shadow:0 18px 50px #0003}
+#files-panel .files-info-close{background:var(--files-chip)!important;color:var(--files-text)}
+#files-panel .files-info .files-action-primary{background:var(--files-blue)!important;color:#fff}
+#files-panel .files-empty{color:var(--files-secondary)}
+#files-panel #files-operation-status{color:var(--files-secondary)}
+:root{--files-bg:#f2f2f7;--files-card:#fff;--files-text:#1c1c1e;--files-secondary:#8e8e93;--files-line:#d1d1d6;--files-blue:#007aff;--files-chip:#e5e5ea;--files-selected:#eaf3ff}
+@media(prefers-color-scheme:dark){:root{--files-bg:#000;--files-card:#1c1c1e;--files-text:#f5f5f7;--files-secondary:#98989d;--files-line:#38383a;--files-blue:#0a84ff;--files-chip:#2c2c2e;--files-selected:#142b45}}
 </style><body>
 <div class="status" id="s">● <a href="/assistant?k=$token" style="color:#66d7e8">Ассист</a></div>
 <input class="haptic-switch" id="haptic-switch" type="checkbox" switch aria-hidden="true" tabindex="-1">
@@ -2672,18 +2764,17 @@ function filesShowInfo(entry){
  addAction(filesMultiSelected.has(filesFullPath(entry))?'Убрать из выбора':'Добавить в выбор',()=>{filesBulkToggle(entry);if(filesMultiSelected.size)filesShowMultiActions();else filesCloseInfo();});
  if(entry.directory)addAction('Открыть папку',()=>{filesCloseInfo();loadFiles(filesFullPath(entry));},true);
  else{
-  if(filesType(entry)==='apk'){
-   addAction('Установить APK на ТВ',async()=>{
-    if(!confirm('Передать этот APK системному установщику телевизора? Установка потребует подтверждения на экране ТВ.'))return;
-    filesCloseInfo();
-    const statusEl=document.getElementById('files-operation-status');
-    statusEl.textContent='Подготавливаю APK для установки…';
-    try{
-     const result=await filesPost('/files/install',{path:filesFullPath(entry)});
-     statusEl.textContent=result.message||'Системный установщик запущен на ТВ.';
-    }catch(error){statusEl.textContent=error.message||'Не удалось запустить установку';}
-   },true);
-  }
+  addAction('Открыть на ТВ',async()=>{
+   const isApk=filesType(entry)==='apk';
+   if(isApk&&!confirm('Передать APK системному установщику Android? Подтверждение установки появится на телевизоре.'))return;
+   filesCloseInfo();
+   const statusEl=document.getElementById('files-operation-status');
+   statusEl.textContent=isApk?'Запускаю системный установщик на ТВ…':'Открываю файл на ТВ…';
+   try{
+    const result=await filesPost('/files/open',{path:filesFullPath(entry)});
+    statusEl.textContent=result.message||'Запрос передан телевизору.';
+   }catch(error){statusEl.textContent=error.message||'Не удалось открыть файл на ТВ';}
+  },true);
   const download=document.createElement('button');download.type='button';download.textContent='Скачать на iPhone';download.disabled=Number(entry.size||0)>5242880;
   download.addEventListener('click',()=>{location.href='/file?k='+encodeURIComponent(token)+'&path='+encodeURIComponent(filesFullPath(entry));});actions.append(download);
  }
