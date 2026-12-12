@@ -2283,6 +2283,7 @@ let pointerX=960,pointerY=540,displayWidth=1920,displayHeight=1080,displaySizeCo
 let touchStart=null,dragging=false,holdTimer=null;
 let pendingClickTimer=null,pendingClickAt=0,pendingClickX=0,pendingClickY=0,doubleTapCandidate=false;
 let lastTapAt=0,lastTapX=0,lastTapY=0; // cinema-mode double-tap gesture state
+let screenLastTapAt=0,screenLastTapX=0,screenLastTapY=0;
 let screenPointers=new Map(),screenScrolling=false,screenScrollAxis=null,lastScreenScrollX=0,lastScreenScrollY=0,lastScreenScrollAt=0;
 let screenMoveTimer=null,pendingScreenMove=null;
 let stateTimer=null,stateBusy=false;
@@ -2406,13 +2407,18 @@ async function flushScreenPointerMove(){
  if(point)await sendPointer('move',point.x,point.y);
 }
 function queueScreenSingleClick(){
+ if(zoom<=1.001){
+  screenLastTapAt=Date.now();screenLastTapX=touchStart?.x??screenLastTapX;screenLastTapY=touchStart?.y??screenLastTapY;
+  sendPointer('click',pointerX,pointerY);
+  return;
+ }
  cancelPendingSingleClick();
  pendingClickAt=Date.now();pendingClickX=touchStart?.x??pendingClickX;pendingClickY=touchStart?.y??pendingClickY;
  pendingClickTimer=setTimeout(()=>{pendingClickTimer=null;sendPointer('click',pointerX,pointerY);},260);
 }
 async function sendScreenDoubleClick(){
- cancelPendingSingleClick();
- await sendPointer('click',pointerX,pointerY);
+ cancelPendingSingleClick();screenLastTapAt=0;
+ // The first tap was already sent immediately; this is the second click.
  await sendPointer('click',pointerX,pointerY);
 }
 let pinchStartDistance=0,pinchStartZoom=1,pinchStartCenter={x:0,y:0},pinchStartPan={x:0,y:0},panGesture=false;
@@ -2423,7 +2429,7 @@ function beginPinch(){
  const pts=Array.from(screenPointers.values()).slice(0,2);if(pts.length<2)return;
  if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
  if(dragging)sendPointer('up',pointerX,pointerY);
- cancelPendingSingleClick();touchStart=null;dragging=false;doubleTapCandidate=false;screenScrolling=true;
+ cancelPendingSingleClick();screenLastTapAt=0;touchStart=null;dragging=false;doubleTapCandidate=false;screenScrolling=true;
  pinchStartDistance=Math.max(1,pointerDistance(pts[0],pts[1]));
  pinchStartZoom=zoom;pinchStartCenter=pointerCenter(pts[0],pts[1]);pinchStartPan={x:panX,y:panY};
  twoFingerMode='undecided';twoFingerScrollRemainder=0;twoFingerLastCenterY=pinchStartCenter.y;
@@ -2443,8 +2449,8 @@ screenFrame.addEventListener('pointerdown',event=>{
   panGesture=true;touchStart={x:event.clientX,y:event.clientY,lastX:event.clientX,lastY:event.clientY,moved:false};return;
  }
  panGesture=false;
- const canDoubleTap=pendingClickTimer!==null&&Date.now()-pendingClickAt<=280&&Math.hypot(event.clientX-pendingClickX,event.clientY-pendingClickY)<=44;
- doubleTapCandidate=canDoubleTap;if(canDoubleTap)cancelPendingSingleClick();
+ const canDoubleTap=screenLastTapAt>0&&Date.now()-screenLastTapAt<=280&&Math.hypot(event.clientX-screenLastTapX,event.clientY-screenLastTapY)<=44;
+ doubleTapCandidate=canDoubleTap;if(canDoubleTap)screenLastTapAt=0;
  moveScreenPointer(event.clientX,event.clientY);
  touchStart={x:event.clientX,y:event.clientY,lastX:event.clientX,lastY:event.clientY,moved:false};dragging=false;
  holdTimer=setTimeout(()=>{if(touchStart&&!touchStart.moved&&!panGesture){if(doubleTapCandidate){doubleTapCandidate=false;sendPointer('click',pointerX,pointerY);}dragging=true;sendPointer('down',pointerX,pointerY);}},420);
@@ -2510,6 +2516,7 @@ async function finishScreenPointer(event){
 screenFrame.addEventListener('pointerup',finishScreenPointer);
 screenFrame.addEventListener('pointercancel',async event=>{
  screenPointers.delete(event.pointerId);if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
+ cancelPendingSingleClick();screenLastTapAt=0;doubleTapCandidate=false;
  if(dragging){await flushScreenPointerMove();await sendPointer('up',pointerX,pointerY);}
  touchStart=null;dragging=false;screenScrolling=false;screenScrollAxis=null;panGesture=false;twoFingerMode='undecided';twoFingerScrollRemainder=0;screenPointers.clear();
 });
