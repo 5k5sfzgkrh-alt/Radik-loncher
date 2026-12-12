@@ -109,14 +109,13 @@ class RadikControlPairingActivity : Activity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
         else startService(serviceIntent)
         handler.post(refresh)
+        // Android 14 MediaProjection consent is single-use and is lost when the
+        // app process/service is recreated. Request it automatically once per
+        // pairing Activity session; a denial finishes this auto-launched Activity,
+        // so this does not create a consent loop. The system "Start now" action
+        // remains mandatory and cannot be bypassed by an app.
         if (autoRequestCapture && !RadikControlService.screenCaptureReady) {
-            val capturePrefs = getSharedPreferences("radik_capture_state", MODE_PRIVATE)
-            if (!capturePrefs.getBoolean("auto_prompt_attempted", false)) {
-                capturePrefs.edit().putBoolean("auto_prompt_attempted", true).apply()
-                handler.postDelayed({ requestScreenCapture() }, 350L)
-            } else {
-                status.text = "Запрос уже выполнялся · повтори вручную кнопкой ниже"
-            }
+            handler.postDelayed({ requestScreenCapture() }, 350L)
         }
     }
 
