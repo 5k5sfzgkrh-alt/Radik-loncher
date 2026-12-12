@@ -1105,7 +1105,7 @@ class MainActivity : Activity() {
         refreshDeviceStats()
         val optimize = settingsActionCard("ОПТИМИЗИРОВАТЬ RADIK", "Освободить неиспользуемые ресурсы самого лаунчера", tileGreen) {
             try {
-                onTrimMemory(TRIM_MEMORY_COMPLETE)
+                onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
                 appsPageLimit = 24
                 Toast.makeText(this, "Radik запросил освобождение неиспользуемой памяти", Toast.LENGTH_LONG).show()
             } catch (e: Exception) {
