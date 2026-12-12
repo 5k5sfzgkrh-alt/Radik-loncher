@@ -52,7 +52,7 @@ jobs:
           test -s "$KEYSTORE_FILE"
       - name: Run unit tests, lint and build signed release
         working-directory: light-tv-launcher
-        run: gradle --no-daemon :assistant-core:test :app:lintRelease :app:assembleRelease
+        run: gradle --no-daemon :assistant-core:test :app:lintRelease :app:assembleDebug :app:assembleRelease
       - name: Verify package, version and signing certificate
         run: |
           set -euo pipefail
