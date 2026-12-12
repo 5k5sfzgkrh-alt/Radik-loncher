@@ -336,18 +336,7 @@ class MainActivity : Activity() {
         })
         root.addView(masthead)
 
-        val tabs = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, 2, 0, 12)
-        }
-        addTab(tabs, "Главная", TAB_HOME)
-        addTab(tabs, "Приложения", TAB_APPS)
-        addTab(tabs, "Пульт", TAB_REMOTE)
-        addTab(tabs, "Настройки", TAB_SETTINGS)
-        // Keep the on-device shell directly accessible from the primary navigation.
-        addTab(tabs, "Терминал", TAB_TERMINAL)
-        root.addView(tabs)
-
+        // Navigation is intentionally kept on the home screen; no persistent top tab bar.
         val scroll = ScrollView(this).apply { isFillViewport = true; overScrollMode = View.OVER_SCROLL_NEVER }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -443,7 +432,7 @@ class MainActivity : Activity() {
         if (currentTab == TAB_WEATHER) {
             root.post { weatherCityAction?.requestFocus() ?: root.requestFocus() }
         } else {
-            tabButtons.getOrNull(currentTab)?.requestFocus() ?: root.requestFocus()
+            root.requestFocus()
         }
     }
 
@@ -575,6 +564,9 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(0, 52, 1f).apply { setMargins(4, 8, 4, 4) })
         quickActions.addView(metroButton("Система", surface) {
             startActivity(Intent(this, OptimizationActivity::class.java))
+        }, LinearLayout.LayoutParams(0, 52, 1f).apply { setMargins(4, 8, 4, 4) })
+        quickActions.addView(metroButton("Терминал", surface) {
+            startActivity(Intent(this, TerminalActivity::class.java))
         }, LinearLayout.LayoutParams(0, 52, 1f).apply { setMargins(4, 8, 4, 4) })
         parent.addView(quickActions)
 

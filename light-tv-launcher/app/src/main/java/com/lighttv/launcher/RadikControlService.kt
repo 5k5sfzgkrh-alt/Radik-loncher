@@ -283,6 +283,8 @@ class RadikControlService : Service() {
 
     private fun handleClient(socket: Socket) {
         socket.use { client ->
+            // Small remote commands and acknowledgements should not wait for Nagle coalescing.
+            client.tcpNoDelay = true
             client.soTimeout = 5000
             val reader = BufferedReader(InputStreamReader(client.getInputStream(), Charsets.UTF_8))
             val request = reader.readLine() ?: return
@@ -506,12 +508,16 @@ class RadikControlService : Service() {
                 val sequence = payload.optLong("sequence", -1L)
                 // Serialize sequence validation and execution so concurrent Safari
                 // requests cannot overtake a POWER transition.
+                val commandStartedAt = System.nanoTime()
                 val ok = processRemoteCommand(sequence, command)
+                val commandElapsedMs = (System.nanoTime() - commandStartedAt) / 1_000_000L
                 if (ok == null) {
                     respond(client, 409, "application/json", """{"ok":false,"stale":true}""")
                     return
                 }
-                respond(client, if (ok) 200 else 400, "application/json", """{"ok":$ok,"sleeping":$remoteSleeping}""")
+                val result = JSONObject().put("ok", ok).put("sleeping", remoteSleeping)
+                    .put("serverMs", commandElapsedMs)
+                respond(client, if (ok) 200 else 400, "application/json", result.toString())
                 return
             }
             respond(client, 404, "text/plain", "Not found")
@@ -534,7 +540,7 @@ class RadikControlService : Service() {
         if (sequence <= lastCommandSequence || sequence <= 0L) return false
         lastCommandSequence = sequence
         getSharedPreferences("radik_remote_pairing", MODE_PRIVATE)
-            .edit().putLong("last_command_sequence", sequence).commit()
+            .edit().putLong("last_command_sequence", sequence).apply()
         return true
     }
 
@@ -1999,13 +2005,18 @@ async function sendNow(command){
  let timeout=null;
  if(isPower){powerBusy=true;powerButton.disabled=true;}
  const sequence=nextSequence();
+ const requestStartedAt=performance.now();
  try{
   if(isPower)timeout=setTimeout(()=>controller.abort(),8000);
   const r=await fetch('/cmd?k='+encodeURIComponent(token),{
    method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({command,sequence}),signal:controller.signal
+   body:JSON.stringify({command,sequence}),signal:controller.signal,cache:'no-store'
   });
   const j=await r.json();
+  const roundTripMs=Math.round(performance.now()-requestStartedAt);
+  status.dataset.remoteLatency=String(roundTripMs);
+  status.title='Ответ ТВ: '+(Number.isFinite(j.serverMs)?j.serverMs:'—')+' мс · полный запрос: '+roundTripMs+' мс';
+  if(!isPower && j.ok)status.textContent='● Пульт подключён · '+roundTripMs+' мс';
   if(isPower && !j.stale && typeof j.sleeping==='boolean'){
    tvSleeping=j.sleeping;
    lockControls(tvSleeping);

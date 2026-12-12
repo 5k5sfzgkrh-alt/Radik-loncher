@@ -1,11 +1,11 @@
-# Radik iOS 0.6.0 — parallel-install development build
+# Radik iOS 0.6.1 — parallel-install development build
 
 ## Branch and identity
 - Branch: `radik-ios-style-side-by-side`
 - Base: `radik-0.5-metro-full-ui`
 - Display name: Radik iOS
 - Package: `com.radik.ios.tv` (distinct from stable `com.radik.launcher.tv`)
-- Version: `0.6.0`, versionCode `35`
+- Version: `0.6.1`, versionCode `36`
 - English product name; existing feature labels and assistant conversations remain in Russian until separately localized.
 
 ## Design
@@ -44,3 +44,11 @@
 
 ## Validation status
 This branch is a development build. CI and physical-TV validation are required. A successful APK build does not prove that every function works on the HiSilicon television.
+
+
+## 0.6.1 changes
+- Safari Remote command sequence persistence uses asynchronous SharedPreferences apply instead of blocking commit on every key event.
+- The command endpoint returns server-side processing time; Safari records round-trip latency for diagnostics.
+- Small HTTP responses enable TCP_NODELAY to reduce avoidable acknowledgement delay.
+- Removed the persistent top navigation row; core sections remain reachable from the home screen, and Terminal has a direct home shortcut.
+- No new runtime libraries, services, or polling loops were added.
