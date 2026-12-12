@@ -539,16 +539,9 @@ class RadikControlService : Service() {
                 val body = readHttpBody(reader, length, 8192)
                 val payload = try { JSONObject(body ?: "") } catch (_: Exception) { JSONObject() }
                 val command = payload.optString("command")
-                val sequence = payload.optLong("sequence", -1L)
-                // Serialize sequence validation and execution so concurrent Safari
-                // requests cannot overtake a POWER transition.
                 val commandStartedAt = System.nanoTime()
-                val ok = processRemoteCommand(sequence, command)
+                val ok = processRemoteCommand(command)
                 val commandElapsedMs = (System.nanoTime() - commandStartedAt) / 1_000_000L
-                if (ok == null) {
-                    respond(client, 409, "application/json", """{"ok":false,"stale":true}""")
-                    return
-                }
                 val result = JSONObject().put("ok", ok).put("sleeping", remoteSleeping)
                     .put("serverMs", commandElapsedMs)
                 respond(client, if (ok) 200 else 400, "application/json", result.toString())
@@ -559,23 +552,13 @@ class RadikControlService : Service() {
     }
 
     @Synchronized
-    private fun processRemoteCommand(sequence: Long, command: String): Boolean? {
-        if (!acceptCommandSequence(sequence)) return null
+    private fun processRemoteCommand(command: String): Boolean {
+        if (command != "POWER" && (remoteSleeping || softStandbyActive)) return false
         val text = if (command.startsWith("TEXT:")) command.removePrefix("TEXT:") else null
-        if (command != "POWER" && !refreshRemotePowerState()) return false
         return when {
             text != null -> executeText(text)
             else -> keyEvents[command]?.let { executeKey(it) } ?: false
         }
-    }
-
-    @Synchronized
-    private fun acceptCommandSequence(sequence: Long): Boolean {
-        if (sequence <= lastCommandSequence || sequence <= 0L) return false
-        lastCommandSequence = sequence
-        getSharedPreferences("radik_remote_pairing", MODE_PRIVATE)
-            .edit().putLong("last_command_sequence", sequence).apply()
-        return true
     }
 
     private fun captureScreen(): ByteArray? {
@@ -829,8 +812,8 @@ class RadikControlService : Service() {
 
     private fun executeKey(key: String): Boolean {
         if (key == "POWER") return executePowerToggle()
-        if (key == "3" && runInputCommand(listOf("am", "start", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.HOME"))) return true
-        return sendAdbInputCommand("K $key 0 0") || runInputCommand(listOf("keyevent", key))
+        // Navigation keys go through the already-running input injector only.
+        return sendAdbInputCommand("K $key 0 0")
     }
 
     /**
@@ -1668,26 +1651,21 @@ class RadikControlService : Service() {
     private fun sendAdbInputCommand(command: String): Boolean = synchronized(adbInputLock) {
         if (!ensureAdbInputServerLocked()) return@synchronized false
         val writer = adbInputWriter ?: return@synchronized false
-        return@synchronized try {
+        val responses = adbInputResponses
+        while (true) {
+            val pending = responses?.poll() ?: break
+            if (pending.startsWith("ERR")) {
+                lastAdbInputError = pending.take(200)
+                stopAdbInputServerLocked()
+                return@synchronized false
+            }
+        }
+        try {
             writer.write(command)
             writer.newLine()
             writer.flush()
-            val response = adbInputResponses?.poll(100, TimeUnit.MILLISECONDS)
-            when {
-                response == "OK" -> {
-                    lastAdbInputError = ""
-                    true
-                }
-                response != null && response.startsWith("ERR") -> {
-                    lastAdbInputError = response.take(200)
-                    false
-                }
-                else -> {
-                    lastAdbInputError = if (adbInputProcess?.isAlive == true) "ADB_INPUT_ACK_TIMEOUT" else "ADB_INPUT_PROCESS_EXITED"
-                    stopAdbInputServerLocked()
-                    false
-                }
-            }
+            lastAdbInputError = ""
+            adbInputProcess?.isAlive == true
         } catch (_: Exception) {
             stopAdbInputServerLocked()
             false
