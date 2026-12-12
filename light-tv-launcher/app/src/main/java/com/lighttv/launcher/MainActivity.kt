@@ -153,7 +153,6 @@ class MainActivity : Activity() {
             if (!isFinishing && !isDestroyed && !RadikControlService.screenCaptureReady &&
                 !capturePrefs.getBoolean("auto_prompt_attempted", false)
             ) {
-                capturePrefs.edit().putBoolean("auto_prompt_attempted", true).apply()
                 startActivity(Intent(this, RadikControlPairingActivity::class.java).apply {
                     putExtra(RadikControlPairingActivity.EXTRA_AUTO_REQUEST_CAPTURE, true)
                 })
