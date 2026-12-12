@@ -2927,7 +2927,6 @@ function filesRender(){
   select.addEventListener('click',event=>{event.stopPropagation();filesBulkToggle(entry);});
   actions.append(select);row.append(actions);
   row.addEventListener('click',()=>{
-   if(filesMultiSelected.size){filesBulkToggle(entry);return;}
    if(entry.directory)loadFiles(path);else filesShowInfo(entry);
   });
   row.addEventListener('contextmenu',event=>{event.preventDefault();filesShowInfo(entry);});
