@@ -302,11 +302,14 @@ class FileManagerActivity : Activity() {
                 text = entry.name
                 textSize = 14f
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(textColor)
+                setTextColor(Color.WHITE)
                 gravity = Gravity.CENTER
+                includeFontPadding = true
+                minHeight = dp(38)
                 maxLines = 2
                 ellipsize = android.text.TextUtils.TruncateAt.END
-            }, LinearLayout.LayoutParams(-1, 0, 1f))
+                visibility = View.VISIBLE
+            }, LinearLayout.LayoutParams(-1, dp(42)))
             tile.addView(TextView(this).apply {
                 text = if (entry.directory) "ПАПКА" else formatSize(entry.size)
                 textSize = 11f
