@@ -52,3 +52,5 @@ This branch is a development build. CI and physical-TV validation are required. 
 - Small HTTP responses enable TCP_NODELAY to reduce avoidable acknowledgement delay.
 - Removed the persistent top navigation row; core sections remain reachable from the home screen, and Terminal has a direct home shortcut.
 - No new runtime libraries, services, or polling loops were added.
+
+- Safari Remote Files now uses a light/dark Apple Files-inspired layout and an «Открыть на ТВ» action. Compatible media and documents are streamed read-only through a root-backed content provider; APKs go to the Android system installer.
