@@ -86,3 +86,16 @@ This branch is a development build. CI and physical-TV validation are required. 
 - Opens the native TV file manager at `/storage/emulated/0` by default.
 - Version code 39; version name Radik iOS 0.6.4. The build remains signed with the existing release key and keeps the package ID `com.radik.ios.tv`.
 - CI success does not replace physical-TV validation, especially for the live text input method and zoomed pointer accuracy.
+
+
+## Radik iOS 0.6.5 — automatic mirroring, touch mapping and dark Files UI
+
+- Version code 40; version name Radik iOS 0.6.5. Package remains `com.radik.ios.tv`.
+- On each cold launcher session, if no live MediaProjection grant exists, the launcher opens the pairing Activity and requests the Android system capture permission automatically. A denied request ends that Activity; the next cold launch may request again. Android 14's system "Start now" consent is still mandatory and is never bypassed.
+- Safari Remote waits for the TV service's `screenCaptureReady` state and starts WebRTC automatically as soon as the system grant is active. Reconnect attempts use bounded backoff and resume when the service reports capture readiness; no extra Safari "Start" action is required.
+- Display geometry prefers Android's override resolution when present, then physical resolution. Safari touch mapping waits for confirmed TV dimensions, reverses image fit/zoom/pan including frame borders, and maps source-video pixels to the actual display coordinate space before injecting pointer events.
+- Safari Files uses a fixed dark Apple Files-inspired appearance, simple list rows, blue selection controls, and a file details/action sheet. Existing category filters, search, sort, multi-select, create-folder, upload from iPhone, download to iPhone, open-on-TV, APK installer handoff, copy, move, rename and permanent delete endpoints remain in place.
+- File operations remain restricted to `/storage/emulated/0`; destructive operations continue to require explicit confirmation in the Safari UI. The native diagnostic browser remains read-only for system paths and partition inspection.
+- Existing launcher, apps, favorites, weather, Assistant, terminal, text input, pairing, keyboard, ROOT diagnostics and APK transfer code are retained.
+- Upgrade identity is preserved: package `com.radik.ios.tv`, version code 40, and the same release certificate SHA-256 as 0.6.4.
+- CI runs assistant-core unit tests, Android lint, release APK build, package/version checks and signing-certificate verification. Physical-TV validation is still required for Android 14 consent lifecycle, WebRTC reconnection, touch accuracy and file operations.
