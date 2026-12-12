@@ -76,12 +76,14 @@ class MainActivity : Activity() {
     private var clockTile: TextView? = null
     private var clockDateTile: TextView? = null
     private var homeGreeting: TextView? = null
+    private var remoteInitialFocus: View? = null
     private val uiHandler = Handler(Looper.getMainLooper())
     private val startupStartedAt = SystemClock.elapsedRealtime()
     private var weatherBusy = false
     private var weatherRefreshPending = false
     private var activityResumed = false
-    private val WEATHER_REFRESH_INTERVAL_MS = 30L * 60L * 1000L
+    private fun weatherRefreshIntervalMs(): Long =
+        prefs.getInt("weather_refresh_minutes", 30).coerceIn(15, 60) * 60_000L
     private val clockTick = object : Runnable {
         override fun run() {
             updateClock()
@@ -349,6 +351,7 @@ class MainActivity : Activity() {
         clockTile = null
         clockDateTile = null
         homeGreeting = null
+        remoteInitialFocus = null
         settingsSectionViews.clear()
         tabButtons.clear()
 
@@ -404,12 +407,7 @@ class MainActivity : Activity() {
                     }, LinearLayout.LayoutParams(-1, 54).apply { setMargins(4, 8, 4, 8) })
                 }
             }
-            TAB_REMOTE -> {
-                content.addView(pageTitle("ПУЛЬТ", ""))
-                content.addView(metroButton("▣  ОТКРЫТЬ QR-КОД\nПОДКЛЮЧИТЬ IPHONE  →", tileBlue) {
-                    startActivity(Intent(this, RadikControlPairingActivity::class.java))
-                }, LinearLayout.LayoutParams(-1, 116).apply { setMargins(4, 18, 4, 12) })
-            }
+            TAB_REMOTE -> renderRemoteScreen(content)
             TAB_SETTINGS -> {
                 content.addView(pageTitle("НАСТРОЙКИ", "УПРАВЛЕНИЕ RADIK И ТЕЛЕВИЗОРОМ"))
                 content.addView(TextView(this).apply {
@@ -434,6 +432,8 @@ class MainActivity : Activity() {
         })
         if (currentTab == TAB_WEATHER) {
             root.post { weatherCityAction?.requestFocus() ?: root.requestFocus() }
+        } else if (currentTab == TAB_REMOTE) {
+            root.post { remoteInitialFocus?.requestFocus() ?: root.requestFocus() }
         } else {
             root.requestFocus()
         }
@@ -511,12 +511,12 @@ class MainActivity : Activity() {
         val time = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.END
-            setPadding(22, 10, 22, 10)
+            setPadding(24, 12, 24, 12)
             background = flat(surface)
-            minimumWidth = (230 * resources.displayMetrics.density).toInt()
+            minimumWidth = (280 * resources.displayMetrics.density).toInt()
         }
         val timeText = TextView(this).apply {
-            textSize = 58f
+            textSize = 72f
             includeFontPadding = false
             setTextColor(white)
             typeface = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL)
@@ -524,7 +524,7 @@ class MainActivity : Activity() {
         }
         clockTile = timeText
         val dateText = TextView(this).apply {
-            textSize = 12f
+            textSize = 15f
             letterSpacing = 0.06f
             setTextColor(secondary)
         }
@@ -538,11 +538,12 @@ class MainActivity : Activity() {
             currentTab = TAB_WEATHER
             render()
         }.apply {
-            textSize = 17f
+            textSize = 20f
             gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.START
+            setPadding(24, 12, 24, 12)
         }
         weatherTile = weather
-        parent.addView(weather, LinearLayout.LayoutParams(-1, 86).apply { setMargins(4, 8, 4, 18) })
+        parent.addView(weather, LinearLayout.LayoutParams(-1, 126).apply { setMargins(4, 8, 4, 18) })
 
         parent.addView(sectionTitle("БЫСТРЫЙ ДОСТУП"))
         val primaryGrid = android.widget.GridLayout(this).apply {
@@ -570,8 +571,9 @@ class MainActivity : Activity() {
         addPrimary("▣  Проводник", "Файлы и накопители") {
             startActivity(Intent(this, FileManagerActivity::class.java))
         }
-        addPrimary("⌖  Пульт", "Подключить iPhone") {
-            startActivity(Intent(this, RadikControlPairingActivity::class.java))
+        addPrimary("⌖  Пульт", "Управление ТВ и iPhone") {
+            currentTab = TAB_REMOTE
+            render()
         }
         parent.addView(primaryGrid)
 
@@ -606,7 +608,90 @@ class MainActivity : Activity() {
         updateWeatherTile()
     }
 
-        private fun renderWeatherScreen(parent: LinearLayout) {
+        private fun renderRemoteScreen(parent: LinearLayout) {
+        parent.addView(pageTitle("ПУЛЬТ", "УПРАВЛЕНИЕ ТЕЛЕВИЗОРОМ"))
+        val status = TextView(this).apply {
+            text = remoteStatusText()
+            textSize = 16f
+            setTextColor(secondary)
+            setPadding(6, 4, 6, 12)
+        }
+        parent.addView(status)
+        parent.addView(sectionTitle("НАВИГАЦИЯ"))
+        val dpad = android.widget.GridLayout(this).apply {
+            columnCount = 3
+            useDefaultMargins = false
+            alignmentMode = android.widget.GridLayout.ALIGN_BOUNDS
+        }
+        fun addDpadCell(label: String?, command: String?, row: Int, column: Int, blue: Boolean = false) {
+            val view = if (label == null || command == null) View(this) else metroButton(label, if (blue) tileBlue else surface) {
+                sendRemoteCommand(command)
+            }.apply { textSize = 22f; minHeight = 0 }
+            if (label == null) view.isFocusable = false
+            if (row == 0 && column == 1) remoteInitialFocus = view
+            dpad.addView(view, android.widget.GridLayout.LayoutParams().apply {
+                width = 0
+                height = (76 * resources.displayMetrics.density).toInt()
+                rowSpec = android.widget.GridLayout.spec(row)
+                columnSpec = android.widget.GridLayout.spec(column, 1f)
+                setMargins(5, 5, 5, 5)
+            })
+        }
+        addDpadCell(null, null, 0, 0)
+        addDpadCell("▲", "UP", 0, 1)
+        addDpadCell(null, null, 0, 2)
+        addDpadCell("◀", "LEFT", 1, 0)
+        addDpadCell("OK", "OK", 1, 1, true)
+        addDpadCell("▶", "RIGHT", 1, 2)
+        addDpadCell(null, null, 2, 0)
+        addDpadCell("▼", "DOWN", 2, 1)
+        addDpadCell(null, null, 2, 2)
+        parent.addView(dpad, LinearLayout.LayoutParams(-1, (258 * resources.displayMetrics.density).toInt()).apply {
+            setMargins(0, 2, 0, 12)
+        })
+        parent.addView(sectionTitle("БЫСТРЫЕ КОМАНДЫ"))
+        val actions = android.widget.GridLayout(this).apply { columnCount = 3; useDefaultMargins = false }
+        val commands = listOf(
+            "НАЗАД" to "BACK", "ДОМОЙ" to "HOME", "МЕНЮ" to "MENU",
+            "ГРОМКОСТЬ +" to "VOL_UP", "ГРОМКОСТЬ −" to "VOL_DOWN", "ЗВУК" to "MUTE",
+            "ВОСПРОИЗВЕДЕНИЕ" to "PLAY_PAUSE", "−10 СЕК" to "SEEK_BACK", "+10 СЕК" to "SEEK_FORWARD",
+            "СОН / ПИТАНИЕ" to "POWER"
+        )
+        commands.forEach { (label, command) ->
+            val button = metroButton(label, if (command == "POWER") Color.rgb(170, 45, 55) else surface) {
+                sendRemoteCommand(command)
+            }.apply { textSize = 14f; minHeight = 0 }
+            actions.addView(button, android.widget.GridLayout.LayoutParams().apply {
+                width = 0
+                height = (58 * resources.displayMetrics.density).toInt()
+                columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1, 1f)
+                setMargins(4, 4, 4, 4)
+            })
+        }
+        parent.addView(actions)
+        parent.addView(metroButton("▣  ПОДКЛЮЧИТЬ IPHONE · QR-КОД", tileBlue) {
+            startActivity(Intent(this, RadikControlPairingActivity::class.java))
+        }, LinearLayout.LayoutParams(-1, 66).apply { setMargins(4, 14, 4, 8) })
+        parent.addView(metroButton("↻  ОБНОВИТЬ СТАТУС", surface) {
+            status.text = remoteStatusText()
+        }, LinearLayout.LayoutParams(-1, 56).apply { setMargins(4, 4, 4, 8) })
+    }
+
+    private fun sendRemoteCommand(command: String) {
+        val intent = Intent(this, RadikControlService::class.java).apply {
+            action = RadikControlService.ACTION_LOCAL_COMMAND
+            putExtra(RadikControlService.EXTRA_LOCAL_COMMAND, command)
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
+            else startService(intent)
+        } catch (e: Exception) {
+            Toast.makeText(this, "Не удалось передать команду пульту: ${e.message}", Toast.LENGTH_SHORT).show()
+            Log.e("РадикRemote", "Local remote command failed: $command", e)
+        }
+    }
+
+    private fun renderWeatherScreen(parent: LinearLayout) {
         // Weather page intentionally has no duplicate top title; the large forecast panel is its heading.
         val city = prefs.getString("weather_city", "Краснодар") ?: "Краснодар"
         val panel = LinearLayout(this).apply {
@@ -793,6 +878,7 @@ class MainActivity : Activity() {
     }
 
     private fun styleFocusable(view: View, color: Int) {
+        if (view is Button) view.textSize = 17f
         view.isFocusable = true
         view.isFocusableInTouchMode = false
         view.setOnFocusChangeListener { focusedView, focused ->
@@ -824,7 +910,8 @@ class MainActivity : Activity() {
             in 16..21 -> "Добрый вечер"
             else -> "Доброй ночи"
         }
-        clockTile?.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
+        val timePattern = if (prefs.getBoolean("clock_24_hour", true)) "HH:mm" else "h:mm a"
+        clockTile?.text = SimpleDateFormat(timePattern, Locale.getDefault()).format(now)
         clockDateTile?.text = SimpleDateFormat("EEEE, d MMMM", Locale("ru")).format(now)
             .uppercase(Locale("ru"))
     }
@@ -851,9 +938,9 @@ class MainActivity : Activity() {
         val cityEnd = cityLine.length
         val tempStart = cityEnd + 1
         val tempEnd = tempStart + forecastLine.length
-        tileText.setSpan(RelativeSizeSpan(0.62f), 0, cityEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        tileText.setSpan(RelativeSizeSpan(3.075f), tempStart, tempEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        tileText.setSpan(RelativeSizeSpan(1.77f), tempEnd + 1, tileText.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        tileText.setSpan(RelativeSizeSpan(0.72f), 0, cityEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        tileText.setSpan(RelativeSizeSpan(2.75f), tempStart, tempEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        tileText.setSpan(RelativeSizeSpan(1.05f), tempEnd + 1, tileText.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         weatherTile?.apply {
             text = tileText
             gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.START
@@ -874,7 +961,7 @@ class MainActivity : Activity() {
             updatedAt > 0L -> "обновлено ${SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(updatedAt))}"
             else -> "нет соединения"
         }
-        weatherSourceLabel?.text = "Источник: $source · $status · автообновление 30 мин"
+        weatherSourceLabel?.text = "Источник: $source · $status · автообновление ${prefs.getInt("weather_refresh_minutes", 30)} мин"
     }
 
     private fun loadWeather(force: Boolean = false) {
@@ -890,7 +977,7 @@ class MainActivity : Activity() {
         val cachedCity = prefs.getString("weather_city_resolved", "")
         val lastError = prefs.getString("weather_error", "").orEmpty()
         if (!force && lastError.isBlank() && cachedCity == city &&
-            lastSuccess > 0L && now - lastSuccess < WEATHER_REFRESH_INTERVAL_MS
+            lastSuccess > 0L && now - lastSuccess < weatherRefreshIntervalMs()
         ) {
             updateWeatherTile()
             scheduleWeatherRefresh()
@@ -1002,7 +1089,7 @@ class MainActivity : Activity() {
         val lastAttempt = prefs.getLong("weather_last_attempt", 0L)
         val lastSuccess = prefs.getLong("weather_updated", 0L)
         val failed = !prefs.getString("weather_error", "").isNullOrBlank()
-        val interval = if (failed) 5L * 60L * 1000L else WEATHER_REFRESH_INTERVAL_MS
+        val interval = if (failed) 5L * 60L * 1000L else weatherRefreshIntervalMs()
         val anchor = if (failed) lastAttempt else maxOf(lastSuccess, lastAttempt)
         val nextAt = if (anchor > 0L) anchor + interval else System.currentTimeMillis() + interval
         val delay = (nextAt - System.currentTimeMillis()).coerceAtLeast(1_000L)
@@ -1151,9 +1238,26 @@ class MainActivity : Activity() {
         }
         styleFocusable(animation, accent)
         parent.addView(animation, LinearLayout.LayoutParams(-1, 48).apply { setMargins(0, 4, 0, 8) })
+        val timeFormat = Button(this).apply {
+            text = "Формат времени: " + if (prefs.getBoolean("clock_24_hour", true)) "24 часа" else "12 часов"
+            isAllCaps = false
+            textSize = 17f
+            setTextColor(white)
+            background = flat(surface)
+            setOnClickListener {
+                val next = !prefs.getBoolean("clock_24_hour", true)
+                prefs.edit().putBoolean("clock_24_hour", next).apply()
+                text = "Формат времени: " + if (next) "24 часа" else "12 часов"
+                updateClock()
+            }
+        }
+        styleFocusable(timeFormat, surface)
+        parent.addView(timeFormat, LinearLayout.LayoutParams(-1, 64).apply { setMargins(0, 4, 0, 8) })
+
         val weather = Button(this).apply {
             text = "Выбрать город погоды"
             isAllCaps = false
+            textSize = 17f
             setTextColor(white)
             background = flat(Color.rgb(0, 120, 215))
             setOnClickListener { chooseWeatherCity() }
@@ -1161,9 +1265,28 @@ class MainActivity : Activity() {
         styleFocusable(weather, tileBlue)
         parent.addView(weather, LinearLayout.LayoutParams(-1, 50).apply { setMargins(0, 4, 0, 8) })
         settingsSectionViews["ПОГОДА"] = weather
+        val refreshInterval = Button(this).apply {
+            text = "Обновление погоды: ${prefs.getInt("weather_refresh_minutes", 30)} мин"
+            isAllCaps = false
+            textSize = 17f
+            setTextColor(white)
+            background = flat(surface)
+            setOnClickListener {
+                val options = intArrayOf(15, 30, 60)
+                val current = prefs.getInt("weather_refresh_minutes", 30)
+                val next = options[(options.indexOf(current).coerceAtLeast(0) + 1) % options.size]
+                prefs.edit().putInt("weather_refresh_minutes", next).apply()
+                text = "Обновление погоды: $next мин"
+                scheduleWeatherRefresh()
+            }
+        }
+        styleFocusable(refreshInterval, surface)
+        parent.addView(refreshInterval, LinearLayout.LayoutParams(-1, 64).apply { setMargins(0, 0, 0, 8) })
+
         val refresh = Button(this).apply {
             text = "Обновить погоду"
             isAllCaps = false
+            textSize = 17f
             setTextColor(white)
             background = flat(surface)
             setOnClickListener { prefs.edit().remove("weather_updated").apply(); loadWeather(force = true) }
@@ -1172,6 +1295,10 @@ class MainActivity : Activity() {
         parent.addView(refresh, LinearLayout.LayoutParams(-1, 48).apply { setMargins(0, 0, 0, 12) })
 
         addSettingsSection(parent, "ПУЛЬТ", "Пульт и управление")
+        parent.addView(settingsActionCard("ОТКРЫТЬ ВСТРОЕННЫЙ ПУЛЬТ", "D-pad, OK, Back, Home, звук и управление видео прямо на ТВ", tileBlue) {
+            currentTab = TAB_REMOTE
+            render()
+        }, LinearLayout.LayoutParams(-1, 88).apply { setMargins(0, 4, 0, 8) })
         val pairRemote = Button(this).apply {
             text = "Подключить iPhone — показать QR-код"
             isAllCaps = false
@@ -1301,7 +1428,7 @@ class MainActivity : Activity() {
         parent.addView(zramStatus, LinearLayout.LayoutParams(-1, 50).apply { setMargins(0, 2, 0, 8) })
 
         addSettingsSection(parent, "О RADIK", "О Radik")
-        parent.addView(info("Radik iOS 0.6.1  ·  com.radik.ios.tv\nВерсия 0.6.1"))
+        parent.addView(info("Radik iOS 20 Spatial  ·  com.radik.ios.tv\nВерсия 1.0 Spatial"))
     }
 
 
