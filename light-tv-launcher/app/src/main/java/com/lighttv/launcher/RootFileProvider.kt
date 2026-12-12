@@ -71,13 +71,14 @@ class RootFileProvider : ContentProvider() {
         Thread({
             var process: Process? = null
             try {
-                process = ProcessBuilder("su", "0", "sh", "-c", "cat -- " + quote(file.path))
+                val started = ProcessBuilder("su", "0", "sh", "-c", "cat -- " + quote(file.path))
                     .redirectError(ProcessBuilder.Redirect.to(File("/dev/null")))
                     .start()
+                process = started
                 ParcelFileDescriptor.AutoCloseOutputStream(writeEnd).use { output ->
-                    process.inputStream.use { input -> input.copyTo(output, 32 * 1024) }
+                    started.inputStream.use { input -> input.copyTo(output, 32 * 1024) }
                 }
-                process.waitFor(30, TimeUnit.MINUTES)
+                started.waitFor(30, TimeUnit.MINUTES)
             } catch (_: Exception) {
                 try { writeEnd.close() } catch (_: Exception) { }
             } finally {
