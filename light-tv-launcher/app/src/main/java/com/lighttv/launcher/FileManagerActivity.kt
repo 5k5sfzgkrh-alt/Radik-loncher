@@ -496,9 +496,9 @@ class FileManagerActivity : Activity() {
                 append("ТОЧКИ МОНТИРОВАНИЯ\n")
                 mounts.sorted().forEach { append("• ").append(it).append('\n') }
                 append("\nРАЗДЕЛЫ /dev/block/by-name\n")
-                blockNames.forEach { append("• ").append(it).append('\\n') }
+                blockNames.forEach { append("• ").append(it).append('\n') }
                 append("\nРАЗДЕЛЫ bootdevice/by-name\n")
-                bootNames.forEach { append("• ").append(it).append('\\n') }
+                bootNames.forEach { append("• ").append(it).append('\n') }
             }
             AlertDialog.Builder(this).setTitle("Разделы и точки монтирования")
                 .setMessage(body.take(12000))
