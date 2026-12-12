@@ -347,7 +347,7 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(34, 18, 34, 14)
-            setBackgroundColor(bg)
+            setBackground(RadikMetroTheme.wallpaper())
             isFocusableInTouchMode = true
         }
         val masthead = LinearLayout(this).apply {
@@ -518,6 +518,12 @@ class MainActivity : Activity() {
             textSize = 34f
             setTextColor(white)
             typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+        })
+        brand.addView(TextView(this).apply {
+            text = "iOS 20  ·  SPATIAL TV"
+            textSize = 10f
+            letterSpacing = 0.16f
+            setTextColor(RadikMetroTheme.cyan)
         })
         val greeting = TextView(this).apply {
             textSize = 16f
@@ -1709,14 +1715,15 @@ class MainActivity : Activity() {
     private fun flat(color: Int): android.graphics.drawable.GradientDrawable =
         android.graphics.drawable.GradientDrawable().apply {
             setColor(color)
-            cornerRadius = 16f * resources.displayMetrics.density
+            cornerRadius = 24f * resources.displayMetrics.density
+            setStroke((1 * resources.displayMetrics.density).toInt().coerceAtLeast(1), Color.argb(68, 255, 255, 255))
         }
 
     private fun focusedTile(color: Int): android.graphics.drawable.GradientDrawable =
         android.graphics.drawable.GradientDrawable().apply {
-            setColor(color)
-            cornerRadius = 16f * resources.displayMetrics.density
-            setStroke((3 * resources.displayMetrics.density).toInt().coerceAtLeast(3), accent)
+            setColor(if (color == accent || color == tileBlue) Color.argb(165, 10, 132, 255) else color)
+            cornerRadius = 24f * resources.displayMetrics.density
+            setStroke((3 * resources.displayMetrics.density).toInt().coerceAtLeast(3), Color.WHITE)
         }
 
     private fun tileColor(packageName: String, label: String): Int {
