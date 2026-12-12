@@ -58,7 +58,7 @@ jobs:
           set -euo pipefail
           APK="light-tv-launcher/app/build/outputs/apk/release/app-release.apk"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee /tmp/radik-1.0-badging.txt
-          grep -q "package: name='com.radik.ios.tv' versionCode='45' versionName='Radik 1.0 Spatial'" /tmp/radik-1.0-badging.txt
+          grep -q "package: name='com.radik.ios.tv' versionCode='46' versionName='Radik 1.0 Spatial'" /tmp/radik-1.0-badging.txt
           grep -q "sdkVersion:'26'" /tmp/radik-1.0-badging.txt
           grep -q "targetSdkVersion:'34'" /tmp/radik-1.0-badging.txt
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
@@ -74,7 +74,7 @@ jobs:
           cat > dist/INSTALL.txt <<'EOF'
           Radik 1.0 Spatial
           Package: com.radik.ios.tv
-          Version code: 45
+          Version code: 46
           Minimum Android: API 26. Target SDK: API 34.
           Signed with the existing Radik release key.
           Install as an upgrade over the previous Radik build. Do not uninstall or clear app data.
@@ -98,7 +98,7 @@ jobs:
           body: |
             iOS 20 Spatial visual design ported into Radik. Existing launcher features and the persistent local remote service are retained.
             Chrome remote: iPhone Chrome -> TV local server -> persistent Android input injector.
-            Package: com.radik.ios.tv. Version code: 45.
+            Package: com.radik.ios.tv. Version code: 46.
             Existing Radik release signing certificate is verified; upgrade install, no uninstall or data clear.
             Android's system Start now consent remains required for screen mirroring.
             CI success does not replace physical-TV validation.
