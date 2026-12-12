@@ -403,6 +403,16 @@ class RadikControlService : Service() {
                 respond(client, if (ok) 200 else 400, "application/json; charset=utf-8", result.toString())
                 return
             }
+            if (method == "POST" && path == "/apps/favorite") {
+                val payload = readJsonBody(reader, headers, 512)
+                val appKey = payload?.optString("package").orEmpty()
+                val favorite = payload?.optBoolean("favorite") ?: false
+                val ok = updateInstalledAppFavorite(appKey, favorite)
+                val result = JSONObject().put("ok", ok).put("favorite", favorite)
+                    .put("message", if (ok) "Избранное обновлено" else "Не удалось изменить избранное")
+                respond(client, if (ok) 200 else 400, "application/json; charset=utf-8", result.toString())
+                return
+            }
             if (method == "GET" && path == "/file") {
                 respondRootDownload(client, query["path"] ?: "")
                 return
@@ -1430,6 +1440,19 @@ class RadikControlService : Service() {
         }
     }
 
+    private fun updateInstalledAppFavorite(appKey: String, favorite: Boolean): Boolean {
+        val prefs = getSharedPreferences("radik_launcher", MODE_PRIVATE)
+        val key = when {
+            appKey == "$packageName#filemanager" -> packageName
+            appKey.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")) -> {
+                try { packageManager.getApplicationInfo(appKey, 0) } catch (_: Exception) { return false }
+                appKey
+            }
+            else -> return false
+        }
+        return try { prefs.edit().putBoolean("fav_$key", favorite).commit() } catch (_: Exception) { false }
+    }
+
     private fun launchInstalledApp(packageName: String): Boolean {
         if (packageName == applicationContext.packageName + "#filemanager") {
             return try {
@@ -1827,6 +1850,11 @@ button:active{filter:brightness(1.08)}
 .manage-row .meta strong{display:block;overflow-wrap:anywhere;line-height:1.3}
 .manage-row small{display:block;color:#bebebe;font-size:11px;margin-top:4px}
 .manage-row button{min-height:42px;padding:7px 10px;font-size:12px;flex-shrink:0}
+.app-row{grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px}
+.app-row .meta{min-width:0;overflow:hidden}
+.app-row .meta strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}
+.app-row .app-favorite{width:44px;min-width:44px;padding:0;background:#2c2c2e;color:#ffd60a;border:1px solid #48484d;font-size:21px}
+.app-row .app-launch{min-width:76px}
 .manage-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}
 .manage-actions button{min-height:44px}
 #files-panel .manage-card{background:#101f2a;border-color:#505050}
@@ -1987,7 +2015,10 @@ body{background:#000!important;color:#f5f5f7!important}
 #files-panel .manage-row{display:flex!important;align-items:center;justify-content:space-between;gap:10px;background:#1c1c1e!important;border:0!important;border-bottom:1px solid #38383a!important;border-radius:0!important;padding:13px 4px!important;min-height:64px;color:#f5f5f7!important;box-shadow:none!important}
 #files-panel .manage-row:last-child{border-bottom:0!important}
 #files-panel .manage-row .meta{flex:1;min-width:0}
-#files-panel .manage-row .meta strong{display:block;color:#f5f5f7!important;font-size:14px;font-weight:500;line-height:1.35}
+#files-panel .manage-row .meta strong{display:block;color:#f5f5f7!important;font-size:14px;font-weight:500;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;word-break:normal;max-width:100%}
+#files-panel .manage-row .meta{min-width:0;flex:1 1 auto;overflow:hidden}
+#files-panel .files-context{flex:0 0 auto;min-width:40px}
+#files-panel .manage-row:after{display:none!important}
 #files-panel .manage-row small{color:#98989d!important;font-size:11px}
 #files-panel .manage-row:after{content:"›";color:#8e8e93;font-size:25px;line-height:1}
 #files-panel .files-context{display:flex;gap:5px;margin:0}
@@ -2000,6 +2031,17 @@ body{background:#000!important;color:#f5f5f7!important}
 #files-panel .files-empty,#files-panel #files-operation-status{color:#98989d!important}
 #files-panel .manage-row.multi-selected{background:#142b45!important;box-shadow:inset 3px 0 #0a84ff!important}
 #files-panel .files-info-close{background:#2c2c2e!important;color:#f5f5f7!important}
+.files-picker-backdrop{position:fixed;inset:0;z-index:3000;background:#000b;display:flex;align-items:center;justify-content:center;padding:14px}
+.files-picker-backdrop[hidden]{display:none!important}
+.files-picker-dialog{width:min(100%,520px);max-height:88dvh;display:flex;flex-direction:column;gap:10px;background:#1c1c1e;border:1px solid #48484d;border-radius:18px;padding:14px;box-shadow:0 18px 60px #000b}
+.files-picker-title{font-size:18px;font-weight:700}
+.files-picker-path{font-size:11px;color:#98989d;overflow-wrap:anywhere}
+.files-picker-list{min-height:100px;overflow:auto;overscroll-behavior:contain;border:1px solid #38383a;border-radius:12px;padding:4px}
+.files-picker-item{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;text-align:left;background:transparent;color:#f5f5f7;border-bottom:1px solid #38383a;border-radius:0;padding:8px}
+.files-picker-item:last-child{border-bottom:0}
+.files-picker-actions{display:grid;grid-template-columns:1fr 1.4fr;gap:8px}
+.files-picker-actions button{min-height:46px}
+.files-picker-actions .files-picker-confirm{background:#0a84ff;color:#fff}
 
 /* Radik iOS 0.6.4 compact remote layout */
 .remote-brand{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 8px}
@@ -2117,6 +2159,15 @@ body{background:#000!important;color:#f5f5f7!important}
 <div class="files-workspace">
 <div class="files-list-pane"><div class="manage-list" id="files-list" aria-label="Содержимое папки"><div class="files-empty">Открой каталог для просмотра.</div></div></div>
 <aside class="files-info" id="files-info" aria-live="polite"><div class="files-info-icon">📂</div><h3>Выбери файл или папку</h3><p>Здесь появятся тип, размер и полный путь выбранного объекта.</p></aside>
+</div>
+<div class="files-picker-backdrop" id="files-picker-backdrop" hidden>
+ <div class="files-picker-dialog" role="dialog" aria-modal="true" aria-labelledby="files-picker-title">
+  <div class="files-picker-title" id="files-picker-title">Переместить в папку</div>
+  <div class="files-picker-path" id="files-picker-path"></div>
+  <button type="button" id="files-picker-up">↑ На уровень выше</button>
+  <div class="files-picker-list" id="files-picker-list"></div>
+  <div class="files-picker-actions"><button type="button" id="files-picker-cancel">Отмена</button><button type="button" class="files-picker-confirm" id="files-picker-confirm">Переместить сюда</button></div>
+ </div>
 </div>
 </div></section>
 <section id="terminal-panel">
@@ -2253,16 +2304,45 @@ cinemaModeButton.addEventListener('click',()=>{
  if(controlMode==='cinema'&&manualMode){manualMode=false;modeStatus.textContent='● Автоматическое переключение включено';startStatePolling();}
  else setControlMode('cinema',true);
 });
-async function sendPointer(action,x,y){
+async function sendPointerRequest(action,x,y){
+ const started=performance.now();
  try{
   const response=await fetch('/pointer?k='+encodeURIComponent(token),{
    method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({action,x:Math.round(x),y:Math.round(y)})
+   body:JSON.stringify({action,x:Math.round(x),y:Math.round(y)}),cache:'no-store'
   });
   const result=await response.json();
-  if(!result.ok)status.textContent='Указатель ТВ: '+(result.error||'событие отклонено');
-  return !!result.ok;
+  const elapsed=Math.round(performance.now()-started);
+  status.dataset.pointerLatency=String(elapsed);
+  if(!result.ok){status.textContent='Указатель ТВ: '+(result.error||'событие отклонено');return false;}
+  status.textContent='● Пульт подключён · '+elapsed+' мс';
+  return true;
  }catch(e){status.textContent='Нет связи с телевизором';return false;}
+}
+let pointerMovePending=null,pointerMovePump=null,pointerCommandQueue=Promise.resolve();
+function enqueuePointerCommand(action,x,y){
+ const run=()=>sendPointerRequest(action,x,y);
+ const task=pointerCommandQueue.then(run,run);
+ pointerCommandQueue=task.catch(()=>false);
+ return task;
+}
+function sendPointer(action,x,y){
+ if(action==='move'){
+  pointerMovePending={x,y};
+  if(!pointerMovePump){
+   pointerMovePump=(async()=>{
+    while(pointerMovePending){
+     const point=pointerMovePending;pointerMovePending=null;
+     await enqueuePointerCommand('move',point.x,point.y);
+    }
+   })().finally(()=>{pointerMovePump=null;});
+  }
+  return pointerMovePump;
+ }
+ return (async()=>{
+  if(pointerMovePump)await pointerMovePump;
+  return enqueuePointerCommand(action,x,y);
+ })();
 }
 let pointerMoveTimer=null,pendingPointerMove=null;
 function queuePointerMove(){
@@ -2420,6 +2500,7 @@ async function finishScreenPointer(event){
    else{queueScreenSingleClick();}
   }
  }else{
+  moveScreenPointer(event.clientX,event.clientY);
   await flushScreenPointerMove();
   if(dragging)await sendPointer('up',pointerX,pointerY);
   else if(!touchStart.moved){if(doubleTapCandidate){doubleTapCandidate=false;await sendScreenDoubleClick();}else queueScreenSingleClick();}
@@ -2427,9 +2508,9 @@ async function finishScreenPointer(event){
  touchStart=null;dragging=false;panGesture=false;
 }
 screenFrame.addEventListener('pointerup',finishScreenPointer);
-screenFrame.addEventListener('pointercancel',event=>{
+screenFrame.addEventListener('pointercancel',async event=>{
  screenPointers.delete(event.pointerId);if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
- if(dragging)sendPointer('up',pointerX,pointerY);
+ if(dragging){await flushScreenPointerMove();await sendPointer('up',pointerX,pointerY);}
  touchStart=null;dragging=false;screenScrolling=false;screenScrollAxis=null;panGesture=false;twoFingerMode='undecided';twoFingerScrollRemainder=0;screenPointers.clear();
 });
 async function sendCinemaGesture(command){
@@ -2761,12 +2842,16 @@ function renderApps(apps){
   (app.label+' '+app.package).toLowerCase().includes(filter));
  if(!filtered.length){list.textContent=remoteAppsFavoritesOnly?'В избранном пока нет приложений.':'Нет приложений, отображаемых на главном экране ТВ.';return;}
  filtered.forEach(app=>{
-  const row=document.createElement('div');row.className='manage-row';
+  const row=document.createElement('div');row.className='manage-row app-row';
   const meta=document.createElement('div');meta.className='meta';
-  const title=document.createElement('strong');title.textContent=(app.favorite?'★ ':'')+(app.label||app.package);
+  const title=document.createElement('strong');title.textContent=app.label||app.package;
   const detail=document.createElement('small');detail.textContent=app.package+' · '+(app.system?'системное':'пользовательское');
   meta.append(title,detail);row.append(meta);
-  const launch=document.createElement('button');launch.textContent='Открыть';launch.disabled=!app.launchable||!app.enabled;
+  const favorite=document.createElement('button');favorite.type='button';favorite.className='app-favorite';
+  favorite.textContent=app.favorite?'★':'☆';favorite.setAttribute('aria-label',app.favorite?'Убрать из избранного':'Добавить в избранное');
+  favorite.setAttribute('aria-pressed',String(!!app.favorite));favorite.title=app.favorite?'Убрать из избранного':'Добавить в избранное';
+  favorite.addEventListener('click',()=>setAppFavorite(app,favorite));row.append(favorite);
+  const launch=document.createElement('button');launch.className='app-launch';launch.textContent='Открыть';launch.disabled=!app.launchable||!app.enabled;
   launch.addEventListener('click',()=>launchApp(app.package));row.append(launch);list.append(row);
  });
 }
@@ -2788,11 +2873,23 @@ async function launchApp(packageName){
   const result=await response.json();status.textContent=result.message||'Запрос отправлен';
  }catch(error){status.textContent='Не удалось запустить приложение';}
 }
+async function setAppFavorite(app,button){
+ const next=!app.favorite;button.disabled=true;
+ try{
+  const response=await fetch('/apps/favorite?k='+encodeURIComponent(token),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({package:app.package,favorite:next})});
+  const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.message||'Не удалось сохранить');
+  app.favorite=next;button.textContent=next?'★':'☆';button.setAttribute('aria-label',next?'Убрать из избранного':'Добавить в избранное');
+  button.setAttribute('aria-pressed',String(next));button.title=next?'Убрать из избранного':'Добавить в избранное';
+  if(remoteAppsFavoritesOnly&&!next)renderApps(remoteAppsCache);
+ }catch(error){status.textContent=error.message||'Ошибка избранного';}
+ finally{button.disabled=false;}
+}
 document.getElementById('apps-refresh').addEventListener('click',loadApps);
 document.getElementById('apps-search').addEventListener('input',()=>renderApps(remoteAppsCache));
 
 const FILES_ROOT='/storage/emulated/0';
 let filesCurrentPath=FILES_ROOT,filesEntries=[],filesSelected=null,filesMultiSelected=new Set(),filesCategory='all',filesSortDescending=false;
+let filesPickerPath=FILES_ROOT,filesPickerResolve=null;
 function filesCanModify(path){return path===FILES_ROOT||path.startsWith(FILES_ROOT+'/');}
 function filesType(entry){
  if(entry.directory)return 'folders';
@@ -2851,7 +2948,7 @@ function filesShowMultiActions(){
    await filesBulkRun('/files/copy',dest,'Копирование');
   },true);
   addAction('Переместить выбранное',async()=>{
-   const dest=prompt('Папка назначения',filesCurrentPath);if(!dest)return;
+   const dest=await filesChooseDestination(filesCurrentPath);if(!dest)return;
    await filesBulkRun('/files/move',dest,'Перемещение');
   });
    addAction('Удалить выбранное',async()=>{
@@ -2912,10 +3009,50 @@ function filesShowInfo(entry){
  if(writable){
   addAction('Переименовать',()=>{const name=prompt('Новое имя',entry.name);if(name&&name!==entry.name){filesCloseInfo();filesAction('/files/rename',{path:filesFullPath(entry),name});}});
   addAction('Копировать',()=>{const dest=prompt('Папка назначения',filesCurrentPath);if(dest){filesCloseInfo();filesAction('/files/copy',{path:filesFullPath(entry),destination:dest});}});
-  addAction('Переместить',()=>{const dest=prompt('Папка назначения',filesCurrentPath);if(dest){filesCloseInfo();filesAction('/files/move',{path:filesFullPath(entry),destination:dest});}});
+  addAction('Переместить',async()=>{const dest=await filesChooseDestination(filesCurrentPath);if(dest){filesCloseInfo();filesAction('/files/move',{path:filesFullPath(entry),destination:dest});}});
   addAction('Удалить безвозвратно',()=>{if(confirm('Безвозвратно удалить «'+entry.name+'»? Это действие нельзя отменить.')){filesCloseInfo();filesAction('/files/delete',{path:filesFullPath(entry)});}});
  }
 }
+function filesChooseDestination(startPath){
+ return new Promise(resolve=>{
+  filesPickerResolve=resolve;filesPickerPath=filesCanModify(startPath)?startPath:FILES_ROOT;
+  document.getElementById('files-picker-backdrop').hidden=false;
+  filesPickerLoad(filesPickerPath);
+ });
+}
+function filesPickerClose(value){
+ document.getElementById('files-picker-backdrop').hidden=true;
+ const resolve=filesPickerResolve;filesPickerResolve=null;
+ if(resolve)resolve(value);
+}
+async function filesPickerLoad(path){
+ const list=document.getElementById('files-picker-list'),pathLabel=document.getElementById('files-picker-path');
+ document.getElementById('files-picker-confirm').disabled=true;
+ list.replaceChildren();list.textContent='Загружаю папки…';
+ try{
+  const response=await fetch('/files?k='+encodeURIComponent(token)+'&path='+encodeURIComponent(path),{cache:'no-store'});
+  const data=await response.json();if(!response.ok||!data.ok||!filesCanModify(data.path))throw new Error(data.message||'Папка недоступна');
+  filesPickerPath=data.path;pathLabel.textContent=data.path;list.replaceChildren();
+  const folders=(data.entries||[]).filter(entry=>entry.directory).sort((a,b)=>a.name.localeCompare(b.name,'ru'));
+  if(!folders.length){const empty=document.createElement('div');empty.className='files-empty';empty.textContent='В этой папке нет вложенных папок.';list.append(empty);}
+  folders.forEach(entry=>{
+   const button=document.createElement('button');button.type='button';button.className='files-picker-item';
+   button.textContent='📁  '+entry.name+'  ›';button.addEventListener('click',()=>filesPickerLoad(filesFullPathFor(entry,data.path)));
+   list.append(button);
+  });
+  document.getElementById('files-picker-up').disabled=filesPickerPath===FILES_ROOT;
+  document.getElementById('files-picker-confirm').disabled=false;
+ }catch(error){document.getElementById('files-picker-confirm').disabled=true;list.replaceChildren();const message=document.createElement('div');message.className='files-empty';message.textContent=error.message||'Не удалось прочитать папки';list.append(message);}
+}
+function filesFullPathFor(entry,parent){return (parent==='/'?'':parent)+'/'+entry.name;}
+document.getElementById('files-picker-up').addEventListener('click',()=>{
+ if(filesPickerPath===FILES_ROOT)return;
+ const parent=filesPickerPath.substring(0,filesPickerPath.lastIndexOf('/'))||'/';
+ filesPickerLoad(parent==='/'?FILES_ROOT:parent);
+});
+document.getElementById('files-picker-cancel').addEventListener('click',()=>filesPickerClose(null));
+document.getElementById('files-picker-confirm').addEventListener('click',()=>filesPickerClose(filesPickerPath));
+document.getElementById('files-picker-backdrop').addEventListener('click',event=>{if(event.target.id==='files-picker-backdrop')filesPickerClose(null);});
 function filesRender(){
  const list=document.getElementById('files-list'),query=(document.getElementById('files-search').value||'').trim().toLocaleLowerCase('ru');
  list.replaceChildren();

@@ -12,6 +12,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -44,7 +45,8 @@ class FileManagerActivity : Activity() {
     private val selectedPaths = linkedSetOf<String>()
     private var currentEntries: List<Entry> = emptyList()
     private var focusedEntry: Entry? = null
-    private lateinit var content: LinearLayout
+    private lateinit var content: GridLayout
+    private lateinit var detailsPanel: LinearLayout
     private lateinit var pathLabel: TextView
     private lateinit var rootLabel: TextView
     private lateinit var selectionLabel: TextView
@@ -120,13 +122,34 @@ class FileManagerActivity : Activity() {
             setPadding(dp(4), dp(5), dp(4), dp(5))
         }
         root.addView(selectionLabel)
-        val scroll = ScrollView(this)
-        content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(4), 0, dp(4))
+        val workspace = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.TOP
+        }
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        content = GridLayout(this).apply {
+            columnCount = 2
+            useDefaultMargins = false
+            setPadding(dp(4), dp(4), dp(4), dp(4))
         }
         scroll.addView(content)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        workspace.addView(scroll, LinearLayout.LayoutParams(0, -1, 2.25f))
+        detailsPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = rounded(surface, line)
+            addView(TextView(this@FileManagerActivity).apply {
+                text = "СВЕДЕНИЯ"
+                textSize = 12f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(blue)
+            })
+            addView(message("Выбери файл или папку. Здесь появятся сведения и действия."))
+        }
+        workspace.addView(detailsPanel, LinearLayout.LayoutParams(0, -1, 1f).apply {
+            setMargins(dp(8), dp(4), 0, dp(4))
+        })
+        root.addView(workspace, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
     }
 
@@ -217,22 +240,24 @@ class FileManagerActivity : Activity() {
         updateSelectionLabel()
         if (entries.isEmpty()) {
             content.addView(message("Папка пуста."))
+            detailsPanel.removeAllViews()
+            detailsPanel.addView(message("В этой папке пока нет файлов и папок."))
             return
         }
         entries.forEach { entry ->
             val isSelected = selectedPaths.contains(entry.path)
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
                 isFocusable = true
                 isClickable = true
-                setPadding(dp(10), dp(7), dp(10), dp(7))
-                background = rounded(if (isSelected) selected else surface, if (isSelected) blue else surface)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = rounded(if (isSelected) selected else surface, if (isSelected) blue else line)
                 setOnFocusChangeListener { view, focused ->
-                    if (focused) focusedEntry = entry
+                    if (focused) showDetails(entry)
                     view.background = rounded(
                         if (focused || selectedPaths.contains(entry.path)) selected else surface,
-                        if (focused) blue else if (selectedPaths.contains(entry.path)) blue else surface
+                        if (focused || selectedPaths.contains(entry.path)) blue else line
                     )
                 }
                 setOnClickListener {
@@ -247,43 +272,106 @@ class FileManagerActivity : Activity() {
             val icon = TextView(this).apply {
                 text = when {
                     selectionMode && isSelected -> "✓"
-                    selectionMode -> "○"
+                    selectionMode -> if (entry.directory) "📁" else "📄"
                     entry.directory -> "📁"
                     entry.name.endsWith(".apk", true) -> "📦"
                     else -> "📄"
                 }
-                textSize = 20f
-                setTextColor(if (isSelected) blue else textColor)
+                textSize = 34f
                 gravity = Gravity.CENTER
+                setTextColor(if (isSelected) blue else textColor)
             }
-            row.addView(icon, LinearLayout.LayoutParams(dp(42), dp(44)))
-            val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            labels.addView(TextView(this).apply {
+            tile.addView(icon, LinearLayout.LayoutParams(-1, dp(58)))
+            tile.addView(TextView(this).apply {
                 text = entry.name
                 textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
                 setTextColor(textColor)
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
-            })
-            labels.addView(TextView(this).apply {
-                text = if (entry.directory) "Папка" else formatSize(entry.size)
-                textSize = 11f
-                setTextColor(secondary)
-            })
-            row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(TextView(this).apply {
-                text = "›"
-                textSize = 25f
-                setTextColor(secondary)
                 gravity = Gravity.CENTER
-            }, LinearLayout.LayoutParams(dp(26), -1))
-            content.addView(row, LinearLayout.LayoutParams(-1, dp(62)).apply {
-                setMargins(0, dp(1), 0, dp(1))
-            })
-            val divider = View(this).apply { setBackgroundColor(line) }
-            content.addView(divider, LinearLayout.LayoutParams(-1, dp(1)))
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(-1, 0, 1f))
+            tile.addView(TextView(this).apply {
+                text = if (entry.directory) "ПАПКА" else formatSize(entry.size)
+                textSize = 11f
+                setTextColor(if (isSelected) blue else secondary)
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(-1, dp(22)))
+            val params = GridLayout.LayoutParams(
+                GridLayout.spec(GridLayout.UNDEFINED),
+                GridLayout.spec(GridLayout.UNDEFINED, 1f)
+            ).apply {
+                width = 0
+                height = dp(148)
+                setMargins(dp(6), dp(6), dp(6), dp(6))
+            }
+            content.addView(tile, params)
         }
         if (entries.size >= maxEntries) content.addView(message("Показаны первые $maxEntries записей."))
+        val stillPresent = focusedEntry?.let { focused -> entries.any { it.path == focused.path } } == true
+        if (!stillPresent) {
+            focusedEntry = entries.first()
+            content.getChildAt(0)?.requestFocus()
+            showDetails(entries.first())
+        } else {
+            focusedEntry?.let { showDetails(it) }
+        }
+    }
+
+    private fun showDetails(entry: Entry) {
+        focusedEntry = entry
+        detailsPanel.removeAllViews()
+        detailsPanel.addView(TextView(this).apply {
+            text = "СВЕДЕНИЯ"
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(blue)
+        })
+        detailsPanel.addView(TextView(this).apply {
+            text = if (entry.directory) "📁" else if (entry.name.endsWith(".apk", true)) "📦" else "📄"
+            textSize = 42f
+            setPadding(0, dp(12), 0, dp(8))
+        })
+        detailsPanel.addView(TextView(this).apply {
+            text = entry.name
+            textSize = 18f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(textColor)
+            maxLines = 3
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        detailsPanel.addView(TextView(this).apply {
+            text = (if (entry.directory) "Папка" else "Файл") +
+                "\nРазмер: " + (if (entry.directory) "—" else formatSize(entry.size)) +
+                "\n\nПуть:\n" + entry.path
+            textSize = 12f
+            setTextColor(secondary)
+            setPadding(0, dp(10), 0, dp(14))
+        })
+        addDetailsAction("Открыть") { openEntry(entry) }
+        if (isUserStorage(entry.path) && entry.path != storageRoot) {
+            addDetailsAction("Действия") { showEntryActions(entry) }
+        }
+        addDetailsAction(if (selectedPaths.contains(entry.path)) "Снять выделение" else "Выбрать") {
+            toggleSelection(entry)
+        }
+    }
+
+    private fun addDetailsAction(label: String, action: () -> Unit) {
+        val button = Button(this).apply {
+            text = label
+            textSize = 12f
+            isAllCaps = false
+            setTextColor(blue)
+            background = rounded(surfaceAlt, line)
+            setOnFocusChangeListener { view, focused ->
+                view.background = rounded(if (focused) selected else surfaceAlt, if (focused) blue else line)
+            }
+            setOnClickListener { action() }
+        }
+        detailsPanel.addView(button, LinearLayout.LayoutParams(-1, dp(44)).apply {
+            setMargins(0, dp(4), 0, dp(4))
+        })
     }
 
     private fun toggleSelection(entry: Entry) {
@@ -326,7 +414,7 @@ class FileManagerActivity : Activity() {
                     "Копировать" -> askDestination("Копировать в папку") { destination ->
                         runFileOperation { RadikWebFileManager.copy(entry.path, destination) }
                     }
-                    "Переместить" -> askDestination("Переместить в папку") { destination ->
+                    "Переместить" -> showFolderPicker("Переместить сюда") { destination ->
                         runFileOperation { RadikWebFileManager.move(entry.path, destination) }
                     }
                     "Удалить" -> confirmDelete(listOf(entry.path))
@@ -379,6 +467,48 @@ class FileManagerActivity : Activity() {
             .setNegativeButton("Отмена", null).show()
     }
 
+    private fun showFolderPicker(title: String, callback: (String) -> Unit) {
+        var pickerPath = currentPath.takeIf { isUserStorage(it) } ?: storageRoot
+        lateinit var show: (String) -> Unit
+        show = { requestedPath ->
+            val safePath = try { File(requestedPath).canonicalPath } catch (_: Exception) { storageRoot }
+            if (!isUserStorage(safePath)) {
+                Toast.makeText(this, "Можно выбрать только папку во внутренней памяти.", Toast.LENGTH_SHORT).show()
+            } else {
+                pickerPath = safePath
+                runCommand("ls -1Ap -- ${shellQuote(pickerPath)}", useRoot = rootAvailable) { code, output ->
+                    if (code != 0) {
+                        Toast.makeText(this, "Не удалось прочитать папку назначения.", Toast.LENGTH_LONG).show()
+                        return@runCommand
+                    }
+                    val folders = output.lineSequence().map { it.trimEnd() }
+                        .filter { it.endsWith("/") && it != "./" && it != "../" }
+                        .map { it.removeSuffix("/") }
+                        .filter { name ->
+                            try { isUserStorage(File(pickerPath, name).canonicalPath) } catch (_: Exception) { false }
+                        }.toList()
+                    val labels = mutableListOf<String>()
+                    if (pickerPath != storageRoot) labels.add("↑  На уровень выше")
+                    labels.addAll(folders.map { "📁  $it" })
+                    val parentOffset = if (pickerPath != storageRoot) 1 else 0
+                    AlertDialog.Builder(this).setTitle("$title\n$pickerPath")
+                        .setItems(labels.toTypedArray()) { _, which ->
+                            if (parentOffset == 1 && which == 0) {
+                                show(File(pickerPath).parent ?: storageRoot)
+                            } else {
+                                val name = folders[which - parentOffset]
+                                show(File(pickerPath, name).path)
+                            }
+                        }
+                        .setPositiveButton("Выбрать эту папку") { _, _ -> callback(pickerPath) }
+                        .setNegativeButton("Отмена", null)
+                        .show()
+                }
+            }
+        }
+        show(pickerPath)
+    }
+
     private fun askDestination(title: String, callback: (String) -> Unit) {
         val input = EditText(this).apply {
             setText(currentPath)
@@ -422,7 +552,7 @@ class FileManagerActivity : Activity() {
                 0 -> askDestination("Копировать в папку") { destination ->
                     runBulkOperation(paths) { path -> RadikWebFileManager.copy(path, destination) }
                 }
-                1 -> askDestination("Переместить в папку") { destination ->
+                1 -> showFolderPicker("Переместить сюда") { destination ->
                     runBulkOperation(paths) { path -> RadikWebFileManager.move(path, destination) }
                 }
                 2 -> confirmDelete(paths)

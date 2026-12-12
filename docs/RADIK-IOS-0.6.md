@@ -100,3 +100,15 @@ This branch is a development build. CI and physical-TV validation are required. 
 - Existing launcher, apps, favorites, weather, Assistant, terminal, text input, pairing, keyboard, ROOT diagnostics and APK transfer code are retained.
 - Upgrade identity is preserved: package `com.radik.ios.tv`, version code 40, and the same release certificate SHA-256 as 0.6.4.
 - CI runs assistant-core unit tests, Android lint, release APK build, package/version checks and signing-certificate verification. Physical-TV validation is still required for Android 14 consent lifecycle, WebRTC reconnection, touch accuracy and file operations.
+
+
+## Radik iOS 0.6.7 — исправления управления и проводника
+
+- Версия 0.6.7, versionCode 42; пакет остаётся `com.radik.ios.tv`, подпись сохраняется прежним ключом выпуска.
+- В списке приложений Safari Remote добавлена отдельная кнопка звезды. Избранное записывается в те же SharedPreferences, что и избранное на телевизоре.
+- Для перемещения файлов и папок в Safari Remote добавлен навигационный выбор папки: переход внутрь, подъём на уровень выше и подтверждение «Переместить сюда». Ручной ввод пути для перемещения не требуется.
+- Строки имён в Safari-проводнике ограничены одной строкой с многоточием; кнопка выбора больше не вытесняет имя и не вызывает перенос по буквам.
+- Передача событий сенсорного указателя сериализована. Промежуточные события движения объединяются в последнее актуальное положение, а отпускание пальца ждёт завершения движения и гарантированно отправляет UP при pointercancel.
+- Нативный проводник телевизора переведён с однообразного вертикального списка на двухколоночные плитки с крупным фокусом и отдельной панелью сведений/действий. Для перемещения на ТВ добавлен выбор папки по списку каталогов.
+- Сохранены пакет, release signing certificate, root-защита путей и подтверждения удаления. Системные и vendor-разделы остаются только для чтения.
+- CI проверяет unit tests, Android lint, release APK, package/version и signing certificate. Реальная задержка и работа сенсорного управления должны быть дополнительно проверены на телевизоре и iPhone; успешная сборка не является подтверждением физического теста.
