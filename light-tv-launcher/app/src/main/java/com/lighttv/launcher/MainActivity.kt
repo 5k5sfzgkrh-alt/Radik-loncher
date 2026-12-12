@@ -1249,7 +1249,7 @@ class MainActivity : Activity() {
         parent.addView(zramStatus, LinearLayout.LayoutParams(-1, 50).apply { setMargins(0, 2, 0, 8) })
 
         addSettingsSection(parent, "О RADIK", "О Radik")
-        parent.addView(info("Radik iOS 0.6.1  ·  ${BuildConfig.APPLICATION_ID}\nВерсия ${BuildConfig.VERSION_NAME}"))
+        parent.addView(info("Radik iOS 0.6.1  ·  com.radik.ios.tv\nВерсия 0.6.1"))
     }
 
 
