@@ -229,7 +229,7 @@ class RadikControlService : Service() {
         return builder
             .setSmallIcon(android.R.drawable.ic_menu_directions)
             .setContentTitle("Radik Control активен")
-            .setContentText("Веб-пульт Safari доступен в локальной сети")
+            .setContentText("Веб-пульт Chrome доступен в локальной сети")
             .setOngoing(true)
             .build()
     }
@@ -1805,13 +1805,13 @@ class RadikControlService : Service() {
 
     private fun remoteHtml(): String = """
 <!doctype html><html lang="ru"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#101820">
+<meta name="theme-color" content="#060b19">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Радик">
+<meta name="apple-mobile-web-app-title" content="Radik Spatial">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/manifest.webmanifest?k=$token">
-<title>Radiq</title>
+<title>Radik Spatial</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#000;color:#fff;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:16px;max-width:560px;margin:auto}
 .status{font-size:12px;color:#98989d;min-height:16px;margin:0 0 8px;text-align:center}
@@ -2052,6 +2052,30 @@ body{background:#000!important;color:#f5f5f7!important}
 #remote-panel .controls .volume{background:#252633}
 #remote-panel .controls .extra{background:#252633}
 @media(max-width:390px){body{padding:10px}.remote-textbar{grid-template-columns:38px minmax(0,1fr) 44px;gap:5px}.remote-textbar input{font-size:14px}.screen-panel{padding:7px}}
+/* Radik 1.0 Spatial: iOS 20 Spatial TV glass design port. */
+:root{color-scheme:dark;--sp-blue:#0a84ff;--sp-glass:rgba(255,255,255,.085);--sp-line:rgba(255,255,255,.17);--sp-text:#f5f7ff}
+body{background:radial-gradient(ellipse at 18% 0%,rgba(10,132,255,.28),transparent 42%),radial-gradient(ellipse at 100% 32%,rgba(90,80,210,.16),transparent 38%),linear-gradient(145deg,#060b19,#0e1b3d 52%,#04060c)!important;color:var(--sp-text)!important;max-width:760px;padding:calc(14px + env(safe-area-inset-top)) 14px calc(18px + env(safe-area-inset-bottom))}
+.status{padding:9px 14px;border:1px solid var(--sp-line);border-radius:999px;background:rgba(255,255,255,.07);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);color:#d9e8ff!important}
+.screen-panel,.manage-card,.manage-row,.files-list-pane,.apk-card,.terminal-card{background:var(--sp-glass)!important;border:1px solid var(--sp-line)!important;border-radius:24px!important;box-shadow:0 12px 36px rgba(0,0,0,.18);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px)}
+button{border:1px solid rgba(255,255,255,.19)!important;border-radius:18px!important;background:linear-gradient(145deg,rgba(255,255,255,.18),rgba(255,255,255,.07))!important;color:#fff!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 6px 18px rgba(0,0,0,.16);font-weight:650}
+button:focus,button:focus-visible,.tab:focus{outline:2px solid #fff!important;outline-offset:2px}
+.tabs .tab{background:rgba(255,255,255,.09)!important;border:1px solid var(--sp-line)!important;border-radius:16px!important;backdrop-filter:blur(18px)}
+.tabs .tab.active{background:linear-gradient(135deg,#0a84ff,#426dff)!important;border-color:rgba(255,255,255,.45)!important}
+.manage-card input,.text-panel input,#remote-text,.apk-card input{background:rgba(5,9,20,.72)!important;border:1px solid rgba(255,255,255,.2)!important;border-radius:16px!important;color:#fff!important}
+.manage-row{background:rgba(255,255,255,.055)!important;border-radius:16px!important}
+.manage-row.selected,.manage-row.multi-selected{background:rgba(10,132,255,.25)!important;border-color:#5ac8fa!important;box-shadow:inset 4px 0 #5ac8fa}
+.manage-row small,.files-crumb,#screen-status{color:#c3d2e8}
+#remote-panel .dpad button{background:linear-gradient(145deg,rgba(255,255,255,.16),rgba(255,255,255,.055))!important;border:1px solid rgba(255,255,255,.2)!important;border-radius:20px!important}
+#remote-panel .dpad .ok{background:linear-gradient(145deg,#39a5ff,#075bd5)!important;border:2px solid rgba(255,255,255,.7)!important;border-radius:50%!important}
+#remote-panel .controls .power{background:linear-gradient(135deg,#ff514b,#c51f37)!important}
+#remote-panel .controls .volume,#remote-panel .controls .extra{background:rgba(255,255,255,.1)!important}
+#screen-toggle,#apk-download{background:linear-gradient(135deg,#0a84ff,#426dff)!important;border:1px solid rgba(255,255,255,.35)!important;border-radius:18px!important}
+.files-info{background:rgba(8,14,30,.97)!important;border:1px solid rgba(255,255,255,.25)!important;border-radius:24px!important}
+.files-category{background:rgba(255,255,255,.1)!important;border:1px solid var(--sp-line)!important;border-radius:16px!important}
+.files-category.active{background:linear-gradient(135deg,#0a84ff,#426dff)!important}
+#terminal-output{background:rgba(2,5,12,.9)!important;border:1px solid var(--sp-line)!important;border-radius:16px!important}
+@media(max-width:390px){body{padding-left:10px;padding-right:10px}.tabs{gap:4px}.tabs .tab{font-size:11px}}
+
 </style><body>
 <div class="status" id="s">● <a href="/assistant?k=$token" style="color:#66d7e8">Ассист</a></div>
 <input class="haptic-switch" id="haptic-switch" type="checkbox" switch aria-hidden="true" tabindex="-1">
