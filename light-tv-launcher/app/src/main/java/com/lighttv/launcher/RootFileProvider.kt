@@ -10,6 +10,8 @@ import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import java.io.File
 import java.io.FileNotFoundException
+import java.security.SecureRandom
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
@@ -17,16 +19,39 @@ import java.util.concurrent.TimeUnit
  * but which Android's scoped-storage rules may hide from the app UID.
  */
 class RootFileProvider : ContentProvider() {
+    private data class Grant(val path: String, val expiresAt: Long)
+
+    companion object {
+        private val grants = ConcurrentHashMap<String, Grant>()
+        private val random = SecureRandom()
+
+        /** Create a per-file, short-lived URI grant. The opaque path token prevents a
+         * recipient from changing a query parameter to read a different file. */
+        fun createUri(context: android.content.Context, source: File): Uri {
+            val file = source.canonicalFile
+            val root = File("/storage/emulated/0").canonicalFile
+            require(file.path.startsWith(root.path + File.separator)) { "Outside user storage" }
+            val now = System.currentTimeMillis()
+            grants.entries.removeIf { it.value.expiresAt < now }
+            val tokenBytes = ByteArray(24).also { random.nextBytes(it) }
+            val token = tokenBytes.joinToString("") { "%02x".format(it) }
+            grants[token] = Grant(file.path, now + 10 * 60 * 1000L)
+            return Uri.Builder().scheme("content")
+                .authority("${context.packageName}.rootfiles")
+                .appendPath("open").appendPath(token).build()
+        }
+    }
+
     override fun onCreate(): Boolean = true
 
     private fun resolve(uri: Uri): File {
-        val rawPath = uri.getQueryParameter("path") ?: throw FileNotFoundException("Missing path")
-        if (rawPath.length !in 1..512 || !rawPath.startsWith("/") ||
-            rawPath.any { it == '\u0000' || it == '\n' || it == '\r' || it == '\t' } ||
-            rawPath.split("/").any { it == ".." }) {
-            throw FileNotFoundException("Invalid path")
+        val token = uri.lastPathSegment ?: throw FileNotFoundException("Missing file token")
+        val grant = grants[token] ?: throw FileNotFoundException("File access expired")
+        if (grant.expiresAt < System.currentTimeMillis()) {
+            grants.remove(token)
+            throw FileNotFoundException("File access expired")
         }
-        val file = try { File(rawPath).canonicalFile } catch (_: Exception) {
+        val file = try { File(grant.path).canonicalFile } catch (_: Exception) {
             throw FileNotFoundException("Invalid file path")
         }
         val root = File("/storage/emulated/0").canonicalFile
