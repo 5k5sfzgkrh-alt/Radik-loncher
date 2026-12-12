@@ -97,6 +97,7 @@ class RadikWebRtcStreamer(private val context: Context) {
 
     @Synchronized
     fun acceptProjection(resultCode: Int, data: Intent): Boolean {
+        if (projectionGranted && initialized) return true
         permissionData = data
         return startProjection(resultCode, data)
     }
@@ -108,8 +109,19 @@ class RadikWebRtcStreamer(private val context: Context) {
         return try {
             stopPeerLocked()
             if (!captureStarted) {
-                capturer?.startCapture(1280, 720, 20)
-                captureStarted = true
+                try {
+                    val activeCapturer = capturer ?: throw IllegalStateException("Screen capturer is missing")
+                    activeCapturer.startCapture(1280, 720, 20)
+                    captureStarted = true
+                } catch (captureError: Exception) {
+                    projectionGranted = false
+                    captureStarted = false
+                    lastError = "MediaProjection grant expired: " + (captureError.message ?: captureError.javaClass.simpleName)
+                    RadikControlService.updateScreenCaptureReady(false)
+                    try { capturer?.dispose() } catch (_: Exception) {}
+                    capturer = null
+                    return error(lastError)
+                }
             }
             val configuration = PeerConnection.RTCConfiguration(emptyList()).apply {
                 sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
