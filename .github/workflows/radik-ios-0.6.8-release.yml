@@ -2,11 +2,11 @@ name: Radik iOS 0.6.9 direct remote input
 
 on:
   push:
-    branches: [radik-ios-0.6.9-filenames]
+    branches: [radik-ios-0.6.8-filenames]
     paths:
       - "light-tv-launcher/**"
       - "docs/RADIK-IOS-0.6.md"
-      - ".github/workflows/radik-ios-0.6.9-release.yml"
+      - ".github/workflows/radik-ios-0.6.8-release.yml"
   workflow_dispatch:
 
 permissions:
