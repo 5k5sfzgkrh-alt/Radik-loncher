@@ -2205,7 +2205,6 @@ async function sendNow(command){
  const controller=new AbortController();
  let timeout=null;
  if(isPower){powerBusy=true;powerButton.disabled=true;}
- const sequence=nextSequence();
  const requestStartedAt=performance.now();
  try{
   if(isPower)timeout=setTimeout(()=>controller.abort(),8000);
