@@ -101,6 +101,7 @@ jobs:
             Android's system "Start now" consent remains required and is not bypassed.
             CI success does not replace physical-TV validation.
           files: dist/*
+          overwrite_files: true
           fail_on_unmatched_files: true
           prerelease: true
           make_latest: false
