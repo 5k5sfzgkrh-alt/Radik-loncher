@@ -141,6 +141,7 @@ class RadikControlPairingActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQUEST_SCREEN_CAPTURE) return
         if (resultCode != RESULT_OK || data == null) {
+            captureRequestStarted = false
             getSharedPreferences("radik_capture_state", MODE_PRIVATE).edit().putString("last_result", "denied").apply()
             status.text = "Видеотрансляция не разрешена · кнопки пульта работают"
             if (autoRequestCapture) finish()
@@ -163,6 +164,7 @@ class RadikControlPairingActivity : Activity() {
                 status.text = "Разрешение принято · Safari Remote подключится автоматически"
                 if (autoRequestCapture) handler.postDelayed({ if (!isFinishing && !isDestroyed) finish() }, 500L)
             } else {
+                captureRequestStarted = false
                 state.edit().putString("last_result", "service_failed").apply()
                 status.text = "Android не принял разрешение · повтори вручную"
             }
