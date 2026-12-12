@@ -75,3 +75,14 @@ This branch is a development build. CI and physical-TV validation are required. 
 ## 0.6.3 validation
 - CI runs assistant-core unit tests, Android lint, release APK build, package/version checks, and signing-certificate verification.
 - Physical-TV verification remains required for MediaProjection consent, repeated Safari connection attempts, manual retry after denial, and clock behavior after time/timezone changes.
+
+
+## Radik iOS 0.6.4 — compact Safari remote
+
+- Restores a compact text-entry row directly on the Remote page. The iPhone field streams composing text through the Radiq keyboard service to the currently focused TV editor; the separate Terminal tab and its command-input field remain independent.
+- Keeps Terminal as a separate page/tab with its own output, copy actions, and terminal input bridge.
+- Fixes zoomed-screen taps by mapping the initial tap to TV display coordinates before a one-finger pan gesture begins. This prevents a tap at a new position from reusing the previous pointer coordinates.
+- Reorganizes the remote controls into a compact D-pad, Back/Home/Menu, volume, mute and media controls.
+- Opens the native TV file manager at `/storage/emulated/0` by default.
+- Version code 39; version name Radik iOS 0.6.4. The build remains signed with the existing release key and keeps the package ID `com.radik.ios.tv`.
+- CI success does not replace physical-TV validation, especially for the live text input method and zoomed pointer accuracy.
