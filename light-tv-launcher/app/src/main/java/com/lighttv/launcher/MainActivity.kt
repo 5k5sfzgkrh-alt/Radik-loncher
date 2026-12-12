@@ -149,10 +149,12 @@ class MainActivity : Activity() {
         // Android 14 grants are one-shot. Never re-open consent automatically
         // after denial/failure; the user can retry explicitly from the Remote screen.
         uiHandler.postDelayed({
-            val capturePrefs = getSharedPreferences("radik_capture_state", MODE_PRIVATE)
-            if (!isFinishing && !isDestroyed && !RadikControlService.screenCaptureReady &&
-                !capturePrefs.getBoolean("auto_prompt_attempted", false)
-            ) {
+            // MediaProjection permission is process-scoped and Android 14 requires
+            // fresh user consent after the process/service loses its grant. Do not
+            // persist a "prompt already attempted" gate: it prevented future cold
+            // launches from restoring automatic screen mirroring after denial or
+            // process death. This runs once per MainActivity creation, not in a loop.
+            if (!isFinishing && !isDestroyed && !RadikControlService.screenCaptureReady) {
                 startActivity(Intent(this, RadikControlPairingActivity::class.java).apply {
                     putExtra(RadikControlPairingActivity.EXTRA_AUTO_REQUEST_CAPTURE, true)
                 })
