@@ -122,11 +122,18 @@ class MainActivity : Activity() {
     }
     private val screenOnReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == Intent.ACTION_SCREEN_ON &&
-                currentTab != TAB_HOME && !isFinishing && !isDestroyed
-            ) {
-                currentTab = TAB_HOME
-                render()
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_ON -> {
+                    updateClock()
+                    if (currentTab != TAB_HOME && !isFinishing && !isDestroyed) {
+                        currentTab = TAB_HOME
+                        render()
+                    }
+                }
+                Intent.ACTION_TIME_CHANGED,
+                Intent.ACTION_TIMEZONE_CHANGED,
+                Intent.ACTION_DATE_CHANGED,
+                Intent.ACTION_TIME_TICK -> updateClock()
             }
         }
     }
@@ -139,10 +146,14 @@ class MainActivity : Activity() {
         registerScreenOnReceiver()
         registerPackageChangeReceiver()
         ensureRemoteServiceRunning()
-        // Android 14 requires explicit consent for every new MediaProjection session.
-        // Ask once per active app process; the foreground service retains the grant.
+        // Android 14 grants are one-shot. Never re-open consent automatically
+        // after denial/failure; the user can retry explicitly from the Remote screen.
         uiHandler.postDelayed({
-            if (!isFinishing && !isDestroyed && !RadikControlService.screenCaptureReady) {
+            val capturePrefs = getSharedPreferences("radik_capture_state", MODE_PRIVATE)
+            if (!isFinishing && !isDestroyed && !RadikControlService.screenCaptureReady &&
+                !capturePrefs.getBoolean("auto_prompt_attempted", false)
+            ) {
+                capturePrefs.edit().putBoolean("auto_prompt_attempted", true).apply()
                 startActivity(Intent(this, RadikControlPairingActivity::class.java).apply {
                     putExtra(RadikControlPairingActivity.EXTRA_AUTO_REQUEST_CAPTURE, true)
                 })
@@ -191,7 +202,13 @@ class MainActivity : Activity() {
 
     private fun registerScreenOnReceiver() {
         if (screenOnReceiverRegistered) return
-        val filter = IntentFilter(Intent.ACTION_SCREEN_ON)
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            addAction(Intent.ACTION_DATE_CHANGED)
+            addAction(Intent.ACTION_TIME_TICK)
+        }
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(screenOnReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
