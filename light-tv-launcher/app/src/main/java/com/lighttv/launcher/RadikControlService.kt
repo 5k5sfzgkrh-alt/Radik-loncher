@@ -353,6 +353,19 @@ class RadikControlService : Service() {
                 respond(client, 200, "application/json; charset=utf-8", result.toString())
                 return
             }
+            if (method == "POST" && path == "/keyboard/text") {
+                val payload = readJsonBody(reader, headers, 4096)
+                val text = payload?.optString("text").orEmpty()
+                val finish = payload?.optBoolean("finish") == true
+                val ok = if (finish) RadiqKeyboardService.finishRemoteText()
+                    else RadiqKeyboardService.updateRemoteText(text)
+                val result = JSONObject().put("ok", ok).put(
+                    "message",
+                    if (ok) "Текст передан на ТВ" else "Клавиатура Radik не активна. Проверь выбранную клавиатуру и фокус поля на ТВ."
+                )
+                respond(client, if (ok) 200 else 409, "application/json; charset=utf-8", result.toString())
+                return
+            }
             if (method == "POST" && path == "/terminal/input") {
                 val payload = readJsonBody(reader, headers, 8192)
                 val text = payload?.optString("text").orEmpty()
@@ -1947,12 +1960,39 @@ button:active{filter:brightness(1.08)}
 #files-panel #files-operation-status{color:var(--files-secondary)}
 :root{--files-bg:#f2f2f7;--files-card:#fff;--files-text:#1c1c1e;--files-secondary:#8e8e93;--files-line:#d1d1d6;--files-blue:#007aff;--files-chip:#e5e5ea;--files-selected:#eaf3ff}
 @media(prefers-color-scheme:dark){:root{--files-bg:#000;--files-card:#1c1c1e;--files-text:#f5f5f7;--files-secondary:#98989d;--files-line:#38383a;--files-blue:#0a84ff;--files-chip:#2c2c2e;--files-selected:#142b45}}
+/* Radik iOS 0.6.4 compact remote layout */
+.remote-brand{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 8px}
+.remote-brand strong{font-size:21px;letter-spacing:.5px}
+.remote-brand .connected{font-size:12px;color:#30d158}
+#remote-panel .screen-panel{margin:8px 0 10px;padding:8px;border-radius:16px}
+#remote-panel .screen-toolbar{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:6px}
+#remote-panel .screen-toolbar button{min-height:36px;font-size:11px}
+#remote-panel .modebar{margin:6px 0}
+#remote-panel .mode-status{display:none}
+#remote-panel #cinema-hint{display:none}
+.remote-textbar{display:grid;grid-template-columns:42px minmax(0,1fr) 48px;gap:7px;align-items:center;margin:8px 0 12px}
+.remote-textbar button{min-height:44px;padding:6px;font-size:18px;border-radius:14px}
+.remote-textbar input{width:100%;min-width:0;min-height:46px;border:1px solid #454550;border-radius:24px;background:#1c1c24;color:#fff;padding:0 15px;font-size:15px}
+.remote-textbar #remote-send{background:#0a84ff;font-size:18px}
+#remote-text-status{min-height:14px;margin:-5px 4px 5px;color:#98989d;font-size:10px}
+#remote-panel .dpad{max-width:330px;margin:8px auto 12px;gap:6px}
+#remote-panel .dpad button{min-height:56px;border-radius:18px;background:#252633;font-size:22px}
+#remote-panel .dpad .ok{background:#0a84ff;border-radius:50%;font-size:17px}
+#remote-panel .dpad span{min-height:56px}
+#remote-panel .controls{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:8px}
+#remote-panel .controls button{min-height:48px;font-size:13px;border-radius:16px;padding:7px}
+#remote-panel .controls .power{grid-column:auto}
+#remote-panel .controls .media-row{grid-column:1/-1}
+#remote-panel .controls .volume{background:#252633}
+#remote-panel .controls .extra{background:#252633}
+@media(max-width:390px){body{padding:10px}.remote-textbar{grid-template-columns:38px minmax(0,1fr) 44px;gap:5px}.remote-textbar input{font-size:14px}.screen-panel{padding:7px}}
 </style><body>
 <div class="status" id="s">● <a href="/assistant?k=$token" style="color:#66d7e8">Ассист</a></div>
 <input class="haptic-switch" id="haptic-switch" type="checkbox" switch aria-hidden="true" tabindex="-1">
 <label class="haptic-label" id="haptic-label" for="haptic-switch" aria-hidden="true"></label>
 <div class="tabs"><button type="button" class="tab active" id="tab-remote">Пульт</button><button type="button" class="tab" id="tab-apps">Приложения</button><button type="button" class="tab" id="tab-files">Файлы</button><button type="button" class="tab" id="tab-terminal">Терминал</button></div>
 <section id="remote-panel">
+<div class="remote-brand"><strong>RADIK</strong><span class="connected">● Подключено</span><button type="button" class="extra" onclick="selectTab('terminal')" aria-label="Терминал">⌘</button></div>
 <section class="screen-panel">
 <div id="screen-toggle" class="off" role="status">LIVE · экран ТВ запускается автоматически</div>
 <div class="screen-toolbar">
@@ -1969,7 +2009,12 @@ button:active{filter:brightness(1.08)}
 </div>
 
 </section>
-
+<div class="remote-textbar">
+<button type="button" id="remote-keyboard" aria-label="Клавиатура iPhone">⌨</button>
+<input id="remote-tv-text" type="text" maxlength="512" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" placeholder="Текст для телевизора…">
+<button type="button" id="remote-send" aria-label="Передать текст">➤</button>
+</div>
+<div id="remote-text-status" role="status">Ввод с iPhone · текст появится в активном поле ТВ</div>
 <div class="modebar" aria-label="Режим управления">
 <button type="button" id="mode-mouse" class="active">МЫШЬ</button>
 <button type="button" id="mode-cinema">КИНО · ЖЕСТЫ</button>
@@ -1988,13 +2033,15 @@ button:active{filter:brightness(1.08)}
 <span></span><button type="button" aria-label="Вниз" onclick="send('DOWN')">▼</button><span></span>
 </section>
 <div class="controls">
-<button class="extra" type="button" onclick="send('BACK')">← Назад</button>
+<button class="extra" type="button" onclick="send('BACK')">↶ Назад</button>
 <button class="extra" type="button" onclick="send('HOME')">⌂ Домой</button>
-<button class="volume" type="button" onclick="send('VOL_DOWN')">−</button>
-<button class="volume" type="button" onclick="send('VOL_UP')">+</button>
-<button class="extra" type="button" onclick="send('MUTE')">Звук</button>
-<button class="extra" type="button" onclick="send('PLAY_PAUSE')">▶ / Ⅱ</button>
-<button class="power" id="power" type="button" onclick="send('POWER')">⏻</button>
+<button class="extra" type="button" onclick="send('MENU')">☰ Меню</button>
+<button class="volume" type="button" onclick="send('VOL_DOWN')">◀−</button>
+<button class="volume" type="button" onclick="send('VOL_UP')">◀+</button>
+<button class="extra" type="button" onclick="send('MUTE')">🔇</button>
+<button class="extra" type="button" onclick="send('PLAY_PAUSE')">▶Ⅱ</button>
+<button class="extra" type="button" onclick="send('FAST_FORWARD')">▶▶</button>
+<button class="power" id="power" type="button" onclick="send('POWER')">⏻ Питание</button>
 </div>
 </section>
 <section id="apps-panel">
@@ -2418,6 +2465,35 @@ screenFull.addEventListener('click',()=>{
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&screenFrame.classList.contains('expanded')){event.preventDefault();collapseScreen();}});
 screenCollapse.addEventListener('pointerdown',event=>event.stopPropagation());
 screenCollapse.addEventListener('click',event=>{event.stopPropagation();collapseScreen();});
+const remoteTvText=document.getElementById('remote-tv-text');
+const remoteTextStatus=document.getElementById('remote-text-status');
+const remoteKeyboardButton=document.getElementById('remote-keyboard');
+const remoteSendButton=document.getElementById('remote-send');
+let remoteTextTimer=null,remoteTextLastSent='';
+async function postRemoteTvText(finish=false){
+ if(!remoteTvText)return;
+ const value=remoteTvText.value;
+ try{
+  const response=await fetch('/keyboard/text?k='+encodeURIComponent(token),{
+   method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({text:value,finish})
+  });
+  const result=await response.json();
+  if(!response.ok||!result.ok)throw new Error(result.message||'Клавиатура недоступна');
+  remoteTextStatus.textContent=finish?'✓ Текст передан на ТВ':'● Ввод передаётся на ТВ';
+  remoteTextLastSent=value;
+  if(finish)remoteTvText.value='';
+ }catch(error){remoteTextStatus.textContent=error.message||'Не удалось передать текст';}
+}
+remoteTvText.addEventListener('input',()=>{
+ if(remoteTextTimer!==null)clearTimeout(remoteTextTimer);
+ remoteTextTimer=setTimeout(()=>postRemoteTvText(false),90);
+});
+remoteTvText.addEventListener('keydown',event=>{
+ if(event.key==='Enter'){event.preventDefault();if(remoteTextTimer!==null)clearTimeout(remoteTextTimer);postRemoteTvText(true);}
+});
+remoteSendButton.addEventListener('click',()=>{if(remoteTextTimer!==null)clearTimeout(remoteTextTimer);postRemoteTvText(true);});
+remoteKeyboardButton.addEventListener('click',()=>remoteTvText.focus());
 const terminalInput=document.getElementById('remote-text');
 const terminalOutput=document.getElementById('terminal-output');
 const terminalBridgeStatus=document.getElementById('terminal-bridge-status');
