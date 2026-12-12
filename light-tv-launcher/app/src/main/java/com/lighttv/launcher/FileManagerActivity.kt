@@ -95,7 +95,7 @@ class FileManagerActivity : Activity() {
         val firstActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         addAction(firstActions, "↑ Вверх") { navigate(File(currentPath).parent ?: "/") }
         addAction(firstActions, "＋ Папка") { createFolder() }
-        addAction(firstActions, if (selectionMode) "Готово" else "Выбрать") {
+        addAction(firstActions, "Выбор") {
             selectionMode = !selectionMode
             if (!selectionMode) selectedPaths.clear()
             updateSelectionLabel()
