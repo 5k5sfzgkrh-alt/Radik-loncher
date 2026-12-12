@@ -120,3 +120,13 @@ This branch is a development build. CI and physical-TV validation are required. 
 - Текст названия принудительно белый, видимый, с font padding; две строки и многоточие сохранены.
 - Пакет, ключ подписи и функции 0.6.7 сохранены; versionCode 43.
 - CI проверяет unit tests, lint, APK и подпись; отображение проверяется на физическом ТВ после установки.
+
+
+## Radik iOS 0.6.9 — direct remote input
+- Remote navigation pipeline: iPhone Safari button → TV's local HTTP server → one persistent `app_process` input injector.
+- Removed per-command shell fallback from navigation keys; this fallback could start a fresh Android shell process and add seconds.
+- The persistent injector receives key events over stdin; the server no longer waits up to 100 ms for an acknowledgement before responding.
+- Browser-side command queue and localStorage sequence bookkeeping are removed; the TV server serializes the short input hand-off.
+- The displayed command latency measures the HTTP hand-off/acknowledgement, not the time for the video app to finish rendering the next movie card.
+- Package identity remains `com.radik.ios.tv`; versionCode 44, versionName `Radik iOS 0.6.9`.
+- Physical TV testing is still required to confirm real-world card navigation latency and button behavior.
