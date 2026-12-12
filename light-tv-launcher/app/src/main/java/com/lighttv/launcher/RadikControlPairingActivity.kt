@@ -37,9 +37,9 @@ class RadikControlPairingActivity : Activity() {
             if (RadikControlService.serverReady && url.isNotBlank()) {
                 if (address.text.toString() != url) {
                     address.text = url
-                    qr.setImageBitmap(makeQr(url))
+                    qr.setImageBitmap(makeQr(chromeLaunchUrl(url)))
                 }
-                status.text = "Remote is ready · server stays active after exit"
+                status.text = "Готово · QR откроет пульт в Chrome на iPhone"
             } else {
                 status.text = "Starting secure local server…"
                 handler.postDelayed(this, 300L)
@@ -160,7 +160,7 @@ class RadikControlPairingActivity : Activity() {
             val state = getSharedPreferences("radik_capture_state", MODE_PRIVATE)
             if (RadikControlService.screenCaptureReady) {
                 state.edit().putString("last_result", "accepted").apply()
-                status.text = "Разрешение принято · Safari Remote подключится автоматически"
+                status.text = "Разрешение принято · Chrome Remote подключится автоматически"
                 if (autoRequestCapture) handler.postDelayed({ if (!isFinishing && !isDestroyed) finish() }, 500L)
             } else {
                 captureRequestStarted = false
@@ -168,6 +168,15 @@ class RadikControlPairingActivity : Activity() {
                 status.text = "Android не принял разрешение · повтори вручную"
             }
         }, 900L)
+    }
+
+    /** iOS Camera opens Chrome's registered URL scheme instead of Safari. */
+    private fun chromeLaunchUrl(value: String): String {
+        return when {
+            value.startsWith("http://", ignoreCase = true) -> "googlechrome://" + value.substring(7)
+            value.startsWith("https://", ignoreCase = true) -> "googlechromes://" + value.substring(8)
+            else -> value
+        }
     }
 
     private fun makeQr(value: String): Bitmap {
