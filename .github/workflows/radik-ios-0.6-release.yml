@@ -1,8 +1,8 @@
-name: Radik iOS 0.6.3 parallel-install test
+name: Radik iOS 0.6.4 compact remote test
 
 on:
   push:
-    branches: [radik-ios-0.6.3-fix-projection-clock]
+    branches: [radik-ios-0.6.4-compact-remote-text-terminal]
     paths:
       - "light-tv-launcher/**"
       - "docs/RADIK-IOS-0.6.md"
@@ -13,7 +13,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: radik-ios-0.6.3-release
+  group: radik-ios-0.6.4-release
   cancel-in-progress: false
 
 jobs:
@@ -58,7 +58,7 @@ jobs:
           set -euo pipefail
           APK="light-tv-launcher/app/build/outputs/apk/release/app-release.apk"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee /tmp/radik-ios-badging.txt
-          grep -q "package: name='com.radik.ios.tv' versionCode='38' versionName='Radik iOS 0.6.3'" /tmp/radik-ios-badging.txt
+          grep -q "package: name='com.radik.ios.tv' versionCode='39' versionName='Radik iOS 0.6.4'" /tmp/radik-ios-badging.txt
           grep -q "sdkVersion:'26'" /tmp/radik-ios-badging.txt
           grep -q "targetSdkVersion:'34'" /tmp/radik-ios-badging.txt
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
@@ -67,12 +67,12 @@ jobs:
           ACTUAL_CERT="$(awk -F": " '/certificate SHA-256 digest:/ {print tolower($2)}' /tmp/radik-ios-certificate.txt)"
           test "$ACTUAL_CERT" = "$EXPECTED_CERT"
           mkdir -p dist
-          cp "$APK" dist/Radik-iOS-0.6.3-test.apk
+          cp "$APK" dist/Radik-iOS-0.6.4.apk
           cp /tmp/radik-ios-badging.txt dist/RADIK-IOS-APK-METADATA.txt
           cp /tmp/radik-ios-certificate.txt dist/RADIK-IOS-SIGNING-CERTIFICATE.txt
           sha256sum dist/Radik-iOS-0.6.3-test.apk > dist/SHA256SUMS.txt
           cat > dist/INSTALL.txt <<'EOF'
-          Radik iOS 0.6.3 parallel-install test build
+          Radik iOS 0.6.4 compact remote test build
           Package: com.radik.ios.tv
           Version code: 38
           Minimum Android: API 26. Target SDK: API 34.
@@ -92,11 +92,11 @@ jobs:
       - name: Publish prerelease
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: radik-ios-0.6.3-test
-          name: Radik iOS 0.6.3 parallel-install test
+          tag_name: radik-ios-0.6.4
+          name: Radik iOS 0.6.4 compact remote
           body: |
             iOS 18 / tvOS-inspired lightweight interface, automatic light/dark palette, opaque surfaces and blue focus.
-            Package: com.radik.ios.tv. Version code: 38.
+            Package: com.radik.ios.tv. Version code: 39.
             Separate package ID keeps the stable Radik installation intact.
             Existing feature implementations are retained; this is a test build for physical-TV validation.
             Do not uninstall the stable launcher or clear app data.
