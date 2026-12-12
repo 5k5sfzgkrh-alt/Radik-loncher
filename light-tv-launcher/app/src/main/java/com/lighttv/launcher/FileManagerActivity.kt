@@ -383,7 +383,7 @@ class FileManagerActivity : Activity() {
         val input = EditText(this).apply {
             setText(currentPath)
             inputType = InputType.TYPE_CLASS_TEXT
-            singleLine = true
+            maxLines = 1
         }
         AlertDialog.Builder(this).setTitle(title).setView(input)
             .setPositiveButton("Продолжить") { _, _ ->
@@ -594,7 +594,7 @@ class FileManagerActivity : Activity() {
             else navigate(File(currentPath).parent ?: "/")
             return true
         }
-        if (keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_CONTEXT_MENU) {
+        if (keyCode == KeyEvent.KEYCODE_MENU) {
             focusedEntry?.let { showEntryActions(it); return true }
         }
         return super.onKeyDown(keyCode, event)
