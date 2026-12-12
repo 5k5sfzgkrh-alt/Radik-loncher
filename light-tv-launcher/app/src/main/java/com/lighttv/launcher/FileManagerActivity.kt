@@ -3,35 +3,51 @@ package com.lighttv.launcher
 import android.app.Activity
 import android.app.AlertDialog
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.text.InputType
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
- * Lightweight, read-only browser for user storage, mounted system paths and block-device names.
- * No write, delete, rename, remount or partition commands are exposed by this screen.
+ * Dark Apple Files-inspired TV browser.
+ * User-storage operations are delegated to RadikWebFileManager, which validates
+ * every path and rejects destructive operations outside /storage/emulated/0.
+ * System/vendor/partition browsing remains read-only.
  */
 class FileManagerActivity : Activity() {
-    private val bg = RadikMetroTheme.background
-    private val surface = RadikMetroTheme.surface
-    private val tileAlt = RadikMetroTheme.blue
-    private val white = RadikMetroTheme.text
-    private val muted = RadikMetroTheme.secondaryText
+    private val bg = Color.rgb(0, 0, 0)
+    private val surface = Color.rgb(28, 28, 30)
+    private val surfaceAlt = Color.rgb(44, 44, 46)
+    private val blue = Color.rgb(10, 132, 255)
+    private val textColor = Color.rgb(245, 245, 247)
+    private val secondary = Color.rgb(152, 152, 157)
+    private val line = Color.rgb(56, 56, 58)
+    private val selected = Color.rgb(20, 43, 69)
+    private val storageRoot = "/storage/emulated/0"
     private val maxEntries = 350
-    private var currentPath = "/storage/emulated/0"
+    private var currentPath = storageRoot
     private var rootAvailable = false
+    private var selectionMode = false
+    private val selectedPaths = linkedSetOf<String>()
+    private var currentEntries: List<Entry> = emptyList()
+    private var focusedEntry: Entry? = null
     private lateinit var content: LinearLayout
     private lateinit var pathLabel: TextView
     private lateinit var rootLabel: TextView
+    private lateinit var selectionLabel: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,7 +59,7 @@ class FileManagerActivity : Activity() {
         renderShell()
         runCommand("id", useRoot = true) { code, output ->
             rootAvailable = code == 0 && output.contains("uid=0")
-            rootLabel.text = if (rootAvailable) "ROOT: ВКЛ" else "ROOT: НЕТ"
+            rootLabel.text = if (rootAvailable) "ROOT доступен" else "Ограниченный доступ"
             loadDirectory()
         }
     }
@@ -51,86 +67,128 @@ class FileManagerActivity : Activity() {
     private fun renderShell() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(22, 14, 22, 12)
+            setPadding(dp(22), dp(14), dp(22), dp(12))
             setBackgroundColor(bg)
         }
         root.addView(TextView(this).apply {
-            text = "ПРОВОДНИК"
+            text = "Файлы"
             textSize = 25f
-            setTextColor(white)
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(textColor)
+            typeface = Typeface.DEFAULT_BOLD
         })
         rootLabel = TextView(this).apply {
-            text = "Проверка ROOT…"
+            text = "Проверка доступа…"
             textSize = 12f
-            setTextColor(muted)
-            setPadding(0, 3, 0, 8)
+            setTextColor(secondary)
+            setPadding(0, dp(3), 0, dp(8))
         }
         root.addView(rootLabel)
         pathLabel = TextView(this).apply {
             text = currentPath
-            textSize = 14f
-            setTextColor(white)
-            setPadding(12, 10, 12, 10)
-            setBackgroundColor(Color.rgb(32, 43, 55))
+            textSize = 13f
+            setTextColor(textColor)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = rounded(surfaceAlt, line)
             maxLines = 2
         }
         root.addView(pathLabel)
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        addAction(actions, "Вверх", surface) { navigate(File(currentPath).parent ?: "/") }
-        addAction(actions, "Разделы", tileAlt) { showPartitions() }
-        addAction(actions, "Обновить", surface) { loadDirectory() }
-        addAction(actions, "Закрыть", Color.rgb(75, 85, 95)) { finish() }
-        root.addView(actions)
+        val firstActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        addAction(firstActions, "↑ Вверх") { navigate(File(currentPath).parent ?: "/") }
+        addAction(firstActions, "＋ Папка") { createFolder() }
+        addAction(firstActions, if (selectionMode) "Готово" else "Выбрать") {
+            selectionMode = !selectionMode
+            if (!selectionMode) selectedPaths.clear()
+            updateSelectionLabel()
+            loadDirectory()
+        }
+        addAction(firstActions, "Действия") { showBulkActions() }
+        root.addView(firstActions)
+        val secondActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        addAction(secondActions, "Разделы") { showPartitions() }
+        addAction(secondActions, "Обновить") { loadDirectory() }
+        addAction(secondActions, "Закрыть") { finish() }
+        root.addView(secondActions)
         val shortcuts = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("/storage", "/system", "/vendor", "/data", "/product", "/odm").forEachIndexed { index, path ->
-            addAction(shortcuts, path.removePrefix("/"), if (index % 2 == 0) surface else tileAlt) { navigate(path) }
+        listOf("/storage", "/system", "/vendor", "/data", "/product", "/odm").forEach { path ->
+            addAction(shortcuts, path.removePrefix("/")) { navigate(path) }
         }
         root.addView(shortcuts)
+        selectionLabel = TextView(this).apply {
+            text = " "
+            textSize = 12f
+            setTextColor(blue)
+            setPadding(dp(4), dp(5), dp(4), dp(5))
+        }
+        root.addView(selectionLabel)
         val scroll = ScrollView(this)
-        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 6, 0, 6) }
+        content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(4), 0, dp(4))
+        }
         scroll.addView(content)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
     }
 
-    private fun addAction(parent: LinearLayout, label: String, color: Int, action: () -> Unit) {
-        parent.addView(Button(this).apply {
+    private fun addAction(parent: LinearLayout, label: String, action: () -> Unit) {
+        val button = Button(this).apply {
             text = label
-            textSize = 12f
+            textSize = 11f
             isAllCaps = false
-            setTextColor(white)
-            background = tile(color)
-            setOnFocusChangeListener { view, focused -> view.background = RadikMetroTheme.tile(color, focused) }
+            setTextColor(blue)
+            background = rounded(surfaceAlt, line)
+            setOnFocusChangeListener { view, focused ->
+                view.background = rounded(if (focused) selected else surfaceAlt, if (focused) blue else line)
+            }
             setOnClickListener { action() }
-        }, LinearLayout.LayoutParams(0, 44, 1f).apply { setMargins(3, 3, 3, 3) })
+        }
+        parent.addView(button, LinearLayout.LayoutParams(0, dp(42), 1f).apply {
+            setMargins(dp(3), dp(3), dp(3), dp(3))
+        })
     }
 
-    private fun tile(color: Int) = RadikMetroTheme.tile(color)
+    private fun rounded(color: Int, stroke: Int): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(color)
+            cornerRadius = dp(12).toFloat()
+            setStroke(dp(1), stroke)
+        }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
 
     private fun navigate(path: String) {
         currentPath = File(path).absoluteFile.toPath().normalize().toString()
+        selectedPaths.clear()
+        selectionMode = false
         pathLabel.text = currentPath
+        updateSelectionLabel()
         loadDirectory()
+    }
+
+    private fun isUserStorage(path: String): Boolean {
+        return try {
+            val root = File(storageRoot).canonicalPath
+            val candidate = File(path).canonicalPath
+            candidate == root || candidate.startsWith(root + File.separator)
+        } catch (_: Exception) { false }
     }
 
     private fun loadDirectory() {
         if (!::content.isInitialized) return
         pathLabel.text = currentPath
         content.removeAllViews()
-        content.addView(message("Загрузка каталога…"))
+        content.addView(message("Загрузка…"))
         val path = currentPath
         if (!rootAvailable) {
             val local = try { File(path).listFiles()?.take(maxEntries) } catch (_: Exception) { null }
             if (local != null) {
                 showEntries(local.sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() })
-                    .map { Entry(it.name, it.isDirectory, it.absolutePath, it.length()) })
-            } else {
-                showError("Нет доступа к каталогу. Для защищённых путей нужен ROOT.")
-            }
+                    .map { Entry(it.name, it.isDirectory, it.absolutePath, if (it.isDirectory) 0L else it.length()) })
+            } else showError("Нет доступа к этому каталогу.")
             return
         }
-        runCommand("ls -1Ap -- ${shellQuote(path)}", useRoot = true) { code, output ->
+        runCommand("ls -1Ap -- \${shellQuote(path)}", useRoot = true) { code, output ->
             if (path != currentPath) return@runCommand
             if (code != 0) {
                 showError(output.ifBlank { "Каталог недоступен или не смонтирован." })
@@ -142,13 +200,279 @@ class FileManagerActivity : Activity() {
                     .map { raw ->
                         val directory = raw.endsWith("/")
                         val name = raw.removeSuffix("/")
-                        Entry(name, directory, if (path == "/") "/$name" else "$path/$name", 0L)
+                        val entryPath = if (path == "/") "/$name" else "$path/$name"
+                        val file = File(entryPath)
+                        Entry(name, directory, entryPath, if (directory) 0L else file.length())
                     }
                     .sortedWith(compareBy<Entry> { !it.directory }.thenBy { it.name.lowercase() })
                     .toList()
                 showEntries(entries)
             }
         }
+    }
+
+    private fun showEntries(entries: List<Entry>) {
+        currentEntries = entries
+        content.removeAllViews()
+        updateSelectionLabel()
+        if (entries.isEmpty()) {
+            content.addView(message("Папка пуста."))
+            return
+        }
+        entries.forEach { entry ->
+            val isSelected = selectedPaths.contains(entry.path)
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                isFocusable = true
+                isClickable = true
+                setPadding(dp(10), dp(7), dp(10), dp(7))
+                background = rounded(if (isSelected) selected else surface, if (isSelected) blue else surface)
+                setOnFocusChangeListener { view, focused ->
+                    if (focused) focusedEntry = entry
+                    view.background = rounded(
+                        if (focused || selectedPaths.contains(entry.path)) selected else surface,
+                        if (focused) blue else if (selectedPaths.contains(entry.path)) blue else surface
+                    )
+                }
+                setOnClickListener {
+                    if (selectionMode) toggleSelection(entry)
+                    else openEntry(entry)
+                }
+                setOnLongClickListener {
+                    if (isUserStorage(entry.path)) showEntryActions(entry) else showInfo(entry)
+                    true
+                }
+            }
+            val icon = TextView(this).apply {
+                text = when {
+                    selectionMode && isSelected -> "✓"
+                    selectionMode -> "○"
+                    entry.directory -> "📁"
+                    entry.name.endsWith(".apk", true) -> "📦"
+                    else -> "📄"
+                }
+                textSize = 20f
+                setTextColor(if (isSelected) blue else textColor)
+                gravity = Gravity.CENTER
+            }
+            row.addView(icon, LinearLayout.LayoutParams(dp(42), dp(44)))
+            val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            labels.addView(TextView(this).apply {
+                text = entry.name
+                textSize = 14f
+                setTextColor(textColor)
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+            })
+            labels.addView(TextView(this).apply {
+                text = if (entry.directory) "Папка" else formatSize(entry.size)
+                textSize = 11f
+                setTextColor(secondary)
+            })
+            row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(TextView(this).apply {
+                text = "›"
+                textSize = 25f
+                setTextColor(secondary)
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(dp(26), -1))
+            content.addView(row, LinearLayout.LayoutParams(-1, dp(62)).apply {
+                setMargins(0, dp(1), 0, dp(1))
+            })
+            val divider = View(this).apply { setBackgroundColor(line) }
+            content.addView(divider, LinearLayout.LayoutParams(-1, dp(1)))
+        }
+        if (entries.size >= maxEntries) content.addView(message("Показаны первые $maxEntries записей."))
+    }
+
+    private fun toggleSelection(entry: Entry) {
+        if (!selectionMode) selectionMode = true
+        if (!selectedPaths.add(entry.path)) selectedPaths.remove(entry.path)
+        showEntries(currentEntries)
+    }
+
+    private fun updateSelectionLabel() {
+        if (!::selectionLabel.isInitialized) return
+        selectionLabel.text = when {
+            selectedPaths.isEmpty() -> if (selectionMode) "Режим выбора" else " "
+            else -> "Выбрано: \${selectedPaths.size}"
+        }
+    }
+
+    private fun openEntry(entry: Entry) {
+        if (entry.directory) navigate(entry.path)
+        else if (entry.name.endsWith(".apk", true)) {
+            Toast.makeText(this, "Подготовка APK…", Toast.LENGTH_SHORT).show()
+            ApkTransferManager.requestInstallFile(this, File(entry.path)) { result ->
+                if (!isFinishing) Toast.makeText(this, result, Toast.LENGTH_LONG).show()
+            }
+        } else preview(entry)
+    }
+
+    private fun showEntryActions(entry: Entry) {
+        val options = mutableListOf("Открыть", "Сведения")
+        val writable = isUserStorage(entry.path)
+        if (writable && entry.path != storageRoot) {
+            options.addAll(listOf("Переименовать", "Копировать", "Переместить", "Удалить"))
+        }
+        AlertDialog.Builder(this)
+            .setTitle(entry.name)
+            .setItems(options.toTypedArray()) { _, which ->
+                when (options[which]) {
+                    "Открыть" -> openEntry(entry)
+                    "Сведения" -> showInfo(entry)
+                    "Переименовать" -> renameEntry(entry)
+                    "Копировать" -> askDestination("Копировать в папку") { destination ->
+                        runFileOperation { RadikWebFileManager.copy(entry.path, destination) }
+                    }
+                    "Переместить" -> askDestination("Переместить в папку") { destination ->
+                        runFileOperation { RadikWebFileManager.move(entry.path, destination) }
+                    }
+                    "Удалить" -> confirmDelete(listOf(entry.path))
+                }
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun showInfo(entry: Entry) {
+        val body = buildString {
+            append(if (entry.directory) "Папка" else "Файл")
+            append("\\nРазмер: ").append(if (entry.directory) "—" else formatSize(entry.size))
+            append("\\nПуть: ").append(entry.path)
+        }
+        AlertDialog.Builder(this).setTitle(entry.name).setMessage(body)
+            .setPositiveButton("Открыть") { _, _ -> openEntry(entry) }
+            .setNegativeButton("Закрыть", null).show()
+    }
+
+    private fun createFolder() {
+        if (!isUserStorage(currentPath)) {
+            Toast.makeText(this, "Создание разрешено только во внутренней памяти.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val input = EditText(this).apply {
+            hint = "Имя папки"
+            inputType = InputType.TYPE_CLASS_TEXT
+        }
+        AlertDialog.Builder(this).setTitle("Новая папка").setView(input)
+            .setPositiveButton("Создать") { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isNotEmpty()) runFileOperation { RadikWebFileManager.createFolder(currentPath, name) }
+            }
+            .setNegativeButton("Отмена", null).show()
+    }
+
+    private fun renameEntry(entry: Entry) {
+        val input = EditText(this).apply {
+            setText(entry.name)
+            inputType = InputType.TYPE_CLASS_TEXT
+        }
+        AlertDialog.Builder(this).setTitle("Переименовать").setView(input)
+            .setPositiveButton("Сохранить") { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isNotEmpty() && name != entry.name) {
+                    runFileOperation { RadikWebFileManager.rename(entry.path, name) }
+                }
+            }
+            .setNegativeButton("Отмена", null).show()
+    }
+
+    private fun askDestination(title: String, callback: (String) -> Unit) {
+        val input = EditText(this).apply {
+            setText(currentPath)
+            inputType = InputType.TYPE_CLASS_TEXT
+            singleLine = true
+        }
+        AlertDialog.Builder(this).setTitle(title).setView(input)
+            .setPositiveButton("Продолжить") { _, _ ->
+                val path = input.text.toString().trim()
+                if (path.isNotEmpty()) callback(path)
+            }
+            .setNegativeButton("Отмена", null).show()
+    }
+
+    private fun confirmDelete(paths: List<String>) {
+        AlertDialog.Builder(this)
+            .setTitle("Удалить безвозвратно?")
+            .setMessage("Объекты будут удалены без корзины. Отменить это действие нельзя.")
+            .setPositiveButton("Удалить") { _, _ ->
+                runBulkOperation(paths) { path -> RadikWebFileManager.deletePermanently(path) }
+            }
+            .setNegativeButton("Отмена", null).show()
+    }
+
+    private fun showBulkActions() {
+        val paths = selectedPaths.toList()
+        if (paths.isEmpty()) {
+            if (selectionMode) {
+                AlertDialog.Builder(this).setMessage("Сначала выбери файлы или папки.")
+                    .setPositiveButton("OK", null).show()
+            } else {
+                selectionMode = true
+                updateSelectionLabel()
+                loadDirectory()
+            }
+            return
+        }
+        val options = arrayOf("Копировать выбранное", "Переместить выбранное", "Удалить выбранное", "Снять выделение")
+        AlertDialog.Builder(this).setTitle("Выбрано: \${paths.size}").setItems(options) { _, which ->
+            when (which) {
+                0 -> askDestination("Копировать в папку") { destination ->
+                    runBulkOperation(paths) { path -> RadikWebFileManager.copy(path, destination) }
+                }
+                1 -> askDestination("Переместить в папку") { destination ->
+                    runBulkOperation(paths) { path -> RadikWebFileManager.move(path, destination) }
+                }
+                2 -> confirmDelete(paths)
+                3 -> {
+                    selectedPaths.clear()
+                    selectionMode = false
+                    loadDirectory()
+                }
+            }
+        }.setNegativeButton("Отмена", null).show()
+    }
+
+    private fun runFileOperation(operation: () -> JSONObject) {
+        Thread {
+            val result = try { operation() } catch (error: Exception) {
+                JSONObject().put("ok", false).put("message", error.message ?: "Ошибка операции")
+            }
+            runOnUiThread {
+                Toast.makeText(this, result.optString("message", "Готово"), Toast.LENGTH_LONG).show()
+                if (result.optBoolean("ok")) {
+                    selectedPaths.clear()
+                    selectionMode = false
+                    loadDirectory()
+                }
+            }
+        }.start()
+    }
+
+    private fun runBulkOperation(paths: List<String>, operation: (String) -> JSONObject) {
+        Thread {
+            var completed = 0
+            var failure = ""
+            for (path in paths) {
+                val result = try { operation(path) } catch (error: Exception) {
+                    JSONObject().put("ok", false).put("message", error.message ?: "Ошибка операции")
+                }
+                if (!result.optBoolean("ok")) {
+                    failure = result.optString("message", "Операция не выполнена")
+                    break
+                }
+                completed++
+            }
+            runOnUiThread {
+                selectedPaths.clear()
+                selectionMode = false
+                val message = if (failure.isBlank()) "Обработано: $completed" else "Обработано: $completed из \${paths.size}. $failure"
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                loadDirectory()
+            }
+        }.start()
     }
 
     private fun showPartitions() {
@@ -158,71 +482,29 @@ class FileManagerActivity : Activity() {
                 .setPositiveButton("Закрыть", null).show()
             return
         }
-        runCommand("cat /proc/mounts; echo '\n--BLOCKS--'; ls -1A /dev/block/by-name 2>/dev/null; echo '\n--BOOTDEVICE--'; ls -1A /dev/block/bootdevice/by-name 2>/dev/null", true) { _, output ->
+        runCommand("cat /proc/mounts; echo '\\n--BLOCKS--'; ls -1A /dev/block/by-name 2>/dev/null; echo '\\n--BOOTDEVICE--'; ls -1A /dev/block/bootdevice/by-name 2>/dev/null", true) { _, output ->
             val mounts = linkedSetOf<String>()
             output.substringBefore("--BLOCKS--").lineSequence().forEach { line ->
-                val parts = line.split(Regex("\\s+"))
-                if (parts.size >= 3) mounts.add(parts[1].replace("\\040", " "))
+                val parts = line.split(Regex("\\\\s+"))
+                if (parts.size >= 3) mounts.add(parts[1].replace("\\\\040", " "))
             }
             val blockNames = output.substringAfter("--BLOCKS--").substringBefore("--BOOTDEVICE--")
                 .lineSequence().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("--") }.toList()
             val bootNames = output.substringAfter("--BOOTDEVICE--").lineSequence()
                 .map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("--") }.toList()
-            val paths = linkedSetOf<String>()
-            paths.addAll(mounts)
-            if (blockNames.isNotEmpty()) paths.add("/dev/block/by-name")
-            if (bootNames.isNotEmpty()) paths.add("/dev/block/bootdevice/by-name")
-            paths.addAll(listOf("/dev/block", "/proc/partitions", "/sys/class/block"))
             val body = buildString {
-                append("ТОЧКИ МОНТИРОВАНИЯ\n")
-                mounts.sorted().forEach { append("• ").append(it).append('\n') }
-                append("\nРАЗДЕЛЫ /dev/block/by-name\n")
-                blockNames.forEach { append("• ").append(it).append('\n') }
-                append("\nРАЗДЕЛЫ bootdevice/by-name\n")
-                bootNames.forEach { append("• ").append(it).append('\n') }
-                append("\nНажми «Открыть» для просмотра каталогов.")
+                append("ТОЧКИ МОНТИРОВАНИЯ\\n")
+                mounts.sorted().forEach { append("• ").append(it).append('\\n') }
+                append("\\nРАЗДЕЛЫ /dev/block/by-name\\n")
+                blockNames.forEach { append("• ").append(it).append('\\n') }
+                append("\\nРАЗДЕЛЫ bootdevice/by-name\\n")
+                bootNames.forEach { append("• ").append(it).append('\\n') }
             }
             AlertDialog.Builder(this).setTitle("Разделы и точки монтирования")
                 .setMessage(body.take(12000))
                 .setPositiveButton("Открыть /dev/block") { _, _ -> navigate("/dev/block") }
                 .setNegativeButton("Закрыть", null).show()
         }
-    }
-
-    private fun showEntries(entries: List<Entry>) {
-        content.removeAllViews()
-        if (entries.isEmpty()) {
-            content.addView(message("Каталог пуст, недоступен или не содержит отображаемых записей."))
-            return
-        }
-        entries.forEach { entry ->
-            val button = Button(this).apply {
-                val size = if (entry.size > 0) "  ·  ${formatSize(entry.size)}" else ""
-                text = (if (entry.directory) "▰  " else "▪  ") + entry.name + if (entry.directory) "/" else size
-                textSize = 13f
-                gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                isAllCaps = false
-                setTextColor(white)
-                background = tile(RadikMetroTheme.surface)
-                setOnFocusChangeListener { view, focused ->
-                    view.background = RadikMetroTheme.tile(RadikMetroTheme.surface, focused)
-                }
-                setOnClickListener {
-                    if (entry.directory) {
-                        navigate(entry.path)
-                    } else if (entry.name.endsWith(".apk", true)) {
-                        Toast.makeText(this@FileManagerActivity, "Подготовка APK…", Toast.LENGTH_SHORT).show()
-                        ApkTransferManager.requestInstallFile(this@FileManagerActivity, File(entry.path)) { result ->
-                            if (!isFinishing) Toast.makeText(this@FileManagerActivity, result, Toast.LENGTH_LONG).show()
-                        }
-                    } else {
-                        preview(entry)
-                    }
-                }
-            }
-            content.addView(button, LinearLayout.LayoutParams(-1, 46).apply { setMargins(0, 2, 0, 2) })
-        }
-        if (entries.size >= maxEntries) content.addView(message("Показаны первые $maxEntries записей для экономии памяти."))
     }
 
     private fun preview(entry: Entry) {
@@ -234,7 +516,7 @@ class FileManagerActivity : Activity() {
             Toast.makeText(this, "Файл недоступен без ROOT.", Toast.LENGTH_LONG).show()
             return
         }
-        runCommand("head -c 16384 -- ${shellQuote(entry.path)}", useRoot = rootAvailable) { code, output ->
+        runCommand("head -c 16384 -- \${shellQuote(entry.path)}", useRoot = rootAvailable) { code, output ->
             if (code == 0) AlertDialog.Builder(this).setTitle(entry.name)
                 .setMessage(output.ifBlank { "(пустой файл)" }.take(12000))
                 .setPositiveButton("Закрыть", null).show()
@@ -250,11 +532,11 @@ class FileManagerActivity : Activity() {
     private fun message(value: String) = TextView(this).apply {
         text = value
         textSize = 14f
-        setTextColor(muted)
-        setPadding(12, 18, 12, 18)
+        setTextColor(secondary)
+        setPadding(dp(12), dp(18), dp(12), dp(18))
     }
 
-    private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+    private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\\\''") + "'"
 
     private fun runCommand(command: String, useRoot: Boolean, callback: (Int, String) -> Unit) {
         Thread {
@@ -297,15 +579,23 @@ class FileManagerActivity : Activity() {
     }
 
     private fun formatSize(bytes: Long): String = when {
-        bytes >= 1024L * 1024L -> "${"%.1f".format(bytes / (1024f * 1024f))} МБ"
-        bytes >= 1024L -> "${bytes / 1024L} КБ"
+        bytes >= 1024L * 1024L -> "\${"%.1f".format(bytes / (1024f * 1024f))} МБ"
+        bytes >= 1024L -> "\${bytes / 1024L} КБ"
         else -> "$bytes Б"
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK) {
-            if (currentPath == "/") finish() else navigate(File(currentPath).parent ?: "/")
+            if (selectionMode) {
+                selectionMode = false
+                selectedPaths.clear()
+                loadDirectory()
+            } else if (currentPath == "/") finish()
+            else navigate(File(currentPath).parent ?: "/")
             return true
+        }
+        if (keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_CONTEXT_MENU) {
+            focusedEntry?.let { showEntryActions(it); return true }
         }
         return super.onKeyDown(keyCode, event)
     }
