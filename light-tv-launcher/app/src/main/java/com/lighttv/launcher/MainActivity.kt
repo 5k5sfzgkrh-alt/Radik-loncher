@@ -258,8 +258,9 @@ class MainActivity : Activity() {
             currentTab = TAB_HOME
             render()
             window.decorView.post {
-                val root = window.decorView
-                root.focusables(View.FOCUS_FORWARD).firstOrNull { it.isFocusable && it.isShown }?.requestFocus()
+                // render() creates a new focusable root; return focus to that root
+                // instead of calling the unavailable View.focusables extension.
+                findViewById<View>(android.R.id.content)?.requestFocus()
             }
             return
         }
@@ -1090,7 +1091,7 @@ class MainActivity : Activity() {
     private fun renderSettings(parent: LinearLayout) {
         addSettingsSection(parent, "СОСТОЯНИЕ ТВ", "Память, накопитель и локальный пульт")
         val memoryCard = settingsInfoCard("ПАМЯТЬ И НАКОПИТЕЛЬ", "Получение данных…", tileTeal)
-        parent.addView(memoryCard, LinearLayout.LayoutParams(-1, 104).apply { setMargins(0, 6, 0, 8) })
+        parent.addView(memoryCard.view, LinearLayout.LayoutParams(-1, 104).apply { setMargins(0, 6, 0, 8) })
         fun refreshDeviceStats() {
             val am = getSystemService(ACTIVITY_SERVICE) as ActivityManager
             val mi = ActivityManager.MemoryInfo()
@@ -1103,7 +1104,7 @@ class MainActivity : Activity() {
             memoryCard.subtitle.text = "RAM свободно $freeRam из $totalRam МБ  ·  Накопитель свободно $freeStorage из $totalStorage ГБ"
         }
         refreshDeviceStats()
-        val optimize = settingsActionCard("ОПТИМИЗИРОВАТЬ RADIK", "Освободить неиспользуемые ресурсы самого лаунчера", tileGreen) {
+        val optimizeRow = settingsActionCard("ОПТИМИЗИРОВАТЬ RADIK", "Освободить неиспользуемые ресурсы самого лаунчера", tileGreen) {
             try {
                 onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
                 appsPageLimit = 24
@@ -1113,9 +1114,9 @@ class MainActivity : Activity() {
             }
             refreshDeviceStats()
         }
-        parent.addView(optimize, LinearLayout.LayoutParams(-1, 88).apply { setMargins(0, 4, 0, 8) })
+        parent.addView(optimizeRow, LinearLayout.LayoutParams(-1, 88).apply { setMargins(0, 4, 0, 8) })
         val remoteCard = settingsInfoCard("ЛОКАЛЬНЫЙ ВЕБ-ПУЛЬТ", remoteStatusText(), tileBlue)
-        parent.addView(remoteCard, LinearLayout.LayoutParams(-1, 92).apply { setMargins(0, 4, 0, 8) })
+        parent.addView(remoteCard.view, LinearLayout.LayoutParams(-1, 92).apply { setMargins(0, 4, 0, 8) })
         parent.addView(settingsActionCard("ОБНОВИТЬ СТАТУС ПУЛЬТА", "Проверить IP, порт и состояние сервера", tileBlue) {
             remoteCard.subtitle.text = remoteStatusText()
         }, LinearLayout.LayoutParams(-1, 76).apply { setMargins(0, 2, 0, 8) })
@@ -1264,15 +1265,15 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, 82).apply { setMargins(0, 14, 0, 8) })
 
         addSettingsSection(parent, "ОПТИМИЗАЦИЯ", "Оптимизация и замена приложений")
-        val optimize = Button(this).apply {
+        val optimizeButton = Button(this).apply {
             text = "ПРОВЕРИТЬ ПРИЛОЖЕНИЯ И ЗАВИСИМОСТИ"
             isAllCaps = false
             setTextColor(white)
             background = flat(tileTeal)
             setOnClickListener { startActivity(Intent(this@MainActivity, OptimizationActivity::class.java)) }
         }
-        styleFocusable(optimize, tileTeal)
-        parent.addView(optimize, LinearLayout.LayoutParams(-1, 56).apply { setMargins(0, 4, 0, 8) })
+        styleFocusable(optimizeButton, tileTeal)
+        parent.addView(optimizeButton, LinearLayout.LayoutParams(-1, 56).apply { setMargins(0, 4, 0, 8) })
 
         val zramStatus = Button(this).apply {
             text = "ПРОВЕРИТЬ СОСТОЯНИЕ ZRAM"
