@@ -16,7 +16,7 @@ android {
         applicationId = "com.radik.ios.tv"
         minSdk = 26
         targetSdk = 34
-        versionCode = 45
+        versionCode = 46
         versionName = "Radik 1.0 Spatial"
     }
 
