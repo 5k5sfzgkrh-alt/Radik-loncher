@@ -30,7 +30,6 @@ import android.view.Gravity
 import android.view.WindowManager
 import android.view.View
 import android.widget.FrameLayout
-import android.net.Uri
 import android.net.wifi.WifiManager
 import android.webkit.MimeTypeMap
 import java.io.BufferedReader
@@ -1536,12 +1535,7 @@ class RadikControlService : Service() {
             }
             val mime = MimeTypeMap.getSingleton()
                 .getMimeTypeFromExtension(file.extension.lowercase(Locale.ROOT)) ?: "application/octet-stream"
-            val uri = Uri.Builder()
-                .scheme("content")
-                .authority("$packageName.rootfiles")
-                .appendPath("open")
-                .appendQueryParameter("path", file.path)
-                .build()
+            val uri = RootFileProvider.createUri(this, file)
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, mime)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
