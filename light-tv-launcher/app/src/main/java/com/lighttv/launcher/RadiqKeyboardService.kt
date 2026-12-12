@@ -42,6 +42,52 @@ class RadiqKeyboardService : InputMethodService() {
     companion object {
         @Volatile private var activeService: RadiqKeyboardService? = null
 
+        /** Replace the current composing text while the iPhone remote field is edited. */
+        fun updateRemoteText(text: String): Boolean {
+            if (text.length > 512) return false
+            val service = activeService ?: return false
+            val delivered = AtomicBoolean(false)
+            val completed = CountDownLatch(1)
+            if (!service.mainHandler.post {
+                try {
+                    val connection = service.currentInputConnection
+                    delivered.set(connection?.setComposingText(text, 1) == true)
+                } catch (_: Exception) {
+                    delivered.set(false)
+                } finally {
+                    completed.countDown()
+                }
+            }) return false
+            return try {
+                completed.await(2, TimeUnit.SECONDS) && delivered.get()
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                false
+            }
+        }
+
+        /** Commit the composing text entered from the iPhone. */
+        fun finishRemoteText(): Boolean {
+            val service = activeService ?: return false
+            val delivered = AtomicBoolean(false)
+            val completed = CountDownLatch(1)
+            if (!service.mainHandler.post {
+                try {
+                    delivered.set(service.currentInputConnection?.finishComposingText() == true)
+                } catch (_: Exception) {
+                    delivered.set(false)
+                } finally {
+                    completed.countDown()
+                }
+            }) return false
+            return try {
+                completed.await(2, TimeUnit.SECONDS) && delivered.get()
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                false
+            }
+        }
+
         /** Deliver iPhone text to the currently focused Android editor on the main thread. */
         fun submitRemoteText(text: String): Boolean {
             if (text.isEmpty() || text.length > 512) return false
