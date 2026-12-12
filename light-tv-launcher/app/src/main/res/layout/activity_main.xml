@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/bg_wallpaper_ios20">
+<LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="28dp">
+<LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:gravity="center_vertical">
+<TextView android:id="@+id/btnSearchPill" android:layout_width="wrap_content" android:layout_height="44dp" android:background="@drawable/bg_ios20_glass_card" android:focusable="true" android:gravity="center" android:padding="14dp" android:text="Поиск" android:textColor="#FFFFFF"/>
+<TextView android:id="@+id/btnFilesPill" android:layout_width="wrap_content" android:layout_height="44dp" android:layout_marginStart="10dp" android:background="@drawable/bg_ios20_glass_card" android:focusable="true" android:gravity="center" android:padding="14dp" android:text="Проводник" android:textColor="#FFFFFF"/>
+<TextView android:id="@+id/btnRemotePill" android:layout_width="wrap_content" android:layout_height="44dp" android:layout_marginStart="10dp" android:background="@drawable/bg_ios20_glass_card" android:focusable="true" android:gravity="center" android:padding="14dp" android:text="Пульт" android:textColor="#FFFFFF"/>
+<TextView android:id="@+id/tvIslandStatus" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="iOS 20 Spatial" android:textColor="#FFFFFF"/>
+<TextView android:id="@+id/btnControlCenter" android:layout_width="wrap_content" android:layout_height="44dp" android:background="@drawable/bg_ios20_glass_card" android:focusable="true" android:gravity="center" android:padding="14dp" android:text="Настройки" android:textColor="#FFFFFF"/>
+</LinearLayout>
+<LinearLayout android:layout_width="match_parent" android:layout_height="150dp" android:layout_marginTop="16dp" android:orientation="horizontal">
+<LinearLayout android:id="@+id/widgetFilesCard" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="2" android:background="@drawable/bg_ios20_glass_card" android:focusable="true" android:gravity="center_vertical" android:orientation="vertical" android:padding="22dp">
+<TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ПРОВОДНИК" android:textColor="#5AC8FA" android:textSize="12sp"/>
+<TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Файлы, USB и APK" android:textColor="#FFFFFF" android:textSize="24sp" android:textStyle="bold"/>
+<TextView android:id="@+id/tvStorageWidgetSub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Память телевизора" android:textColor="#B3FFFFFF"/>
+</LinearLayout>
+<LinearLayout android:id="@+id/widgetBoostCard" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginStart="16dp" android:layout_weight="1" android:background="@drawable/bg_ios20_glass_card" android:focusable="true" android:gravity="center" android:orientation="vertical">
+<TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ОЗУ" android:textColor="#5AC8FA" android:textSize="14sp"/>
+<TextView android:id="@+id/tvRamWidgetSub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Память" android:textColor="#FFFFFF" android:textSize="18sp"/>
+</LinearLayout>
+</LinearLayout>
+<TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:text="Приложения" android:textColor="#FFFFFF" android:textSize="20sp" android:textStyle="bold"/>
+<androidx.recyclerview.widget.RecyclerView android:id="@+id/rvMainApps" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="10dp"/>
+</LinearLayout>
+<include layout="@layout/view_file_explorer"/>
+<include layout="@layout/view_all_apps_library"/>
+<include layout="@layout/view_control_center"/>
+</FrameLayout>

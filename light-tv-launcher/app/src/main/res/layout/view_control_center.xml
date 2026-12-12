@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/overlayControlCenter" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#B3000000" android:visibility="gone">
+<LinearLayout android:layout_width="420dp" android:layout_height="wrap_content" android:layout_gravity="end|top" android:layout_margin="30dp" android:background="@drawable/bg_modal_glass" android:orientation="vertical" android:padding="20dp">
+<TextView android:id="@+id/ccBtnWifi" android:layout_width="match_parent" android:layout_height="56dp" android:focusable="true" android:gravity="center" android:text="Wi-Fi" android:textColor="#FFFFFF"/>
+<TextView android:id="@+id/ccBtnBluetooth" android:layout_width="match_parent" android:layout_height="56dp" android:focusable="true" android:gravity="center" android:text="Bluetooth" android:textColor="#FFFFFF"/>
+<TextView android:id="@+id/ccBtnDisplay" android:layout_width="match_parent" android:layout_height="56dp" android:focusable="true" android:gravity="center" android:text="Настройки Android" android:textColor="#FFFFFF"/>
+<TextView android:id="@+id/ccBtnClose" android:layout_width="match_parent" android:layout_height="48dp" android:focusable="true" android:gravity="center" android:text="Закрыть" android:textColor="#5AC8FA"/>
+</LinearLayout>
+</FrameLayout>
