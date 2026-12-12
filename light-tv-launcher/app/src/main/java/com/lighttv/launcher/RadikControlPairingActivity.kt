@@ -60,7 +60,7 @@ class RadikControlPairingActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(32, 20, 32, 20)
-            setBackgroundColor(RadikMetroTheme.background)
+            setBackground(RadikMetroTheme.wallpaper())
         }
         root.addView(TextView(this).apply {
             text = "Radik Remote"
