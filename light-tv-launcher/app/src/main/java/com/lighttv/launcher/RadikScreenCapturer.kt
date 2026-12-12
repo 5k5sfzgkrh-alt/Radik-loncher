@@ -33,6 +33,7 @@ internal class RadikScreenCapturer(
     private var height = 720
     private var started = false
     private var disposed = false
+    private var projectionAttempted = false
 
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
@@ -65,6 +66,8 @@ internal class RadikScreenCapturer(
         helper.setTextureSize(this.width, this.height)
 
         if (projection == null) {
+            check(!projectionAttempted) { "MediaProjection token already consumed; request fresh system consent" }
+            projectionAttempted = true
             val manager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             projection = manager.getMediaProjection(Activity.RESULT_OK, permissionData)
                 ?: throw IllegalStateException("Android did not create MediaProjection")
