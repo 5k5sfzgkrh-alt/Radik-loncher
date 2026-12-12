@@ -532,15 +532,24 @@ class MainActivity : Activity() {
         homeGreeting = greeting
         brand.addView(greeting)
         top.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
-        val time = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.END }
+        val time = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.END
+            setPadding(22, 10, 22, 10)
+            background = flat(surface)
+            minimumWidth = (230 * resources.displayMetrics.density).toInt()
+        }
         val timeText = TextView(this).apply {
-            textSize = 31f
+            textSize = 58f
+            includeFontPadding = false
             setTextColor(white)
             typeface = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL)
+            letterSpacing = -0.035f
         }
         clockTile = timeText
         val dateText = TextView(this).apply {
             textSize = 12f
+            letterSpacing = 0.06f
             setTextColor(secondary)
         }
         clockDateTile = dateText
@@ -557,7 +566,7 @@ class MainActivity : Activity() {
             gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.START
         }
         weatherTile = weather
-        parent.addView(weather, LinearLayout.LayoutParams(-1, 62).apply { setMargins(4, 4, 4, 14) })
+        parent.addView(weather, LinearLayout.LayoutParams(-1, 86).apply { setMargins(4, 8, 4, 18) })
 
         parent.addView(sectionTitle("БЫСТРЫЙ ДОСТУП"))
         val primaryGrid = android.widget.GridLayout(this).apply {
@@ -569,11 +578,11 @@ class MainActivity : Activity() {
                 textSize = 17f
                 gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.START
                 setPadding(20, 14, 16, 14)
-                minHeight = 88
+                minHeight = 104
             }
             primaryGrid.addView(button, android.widget.GridLayout.LayoutParams().apply {
                 width = 0
-                height = (88 * resources.displayMetrics.density).toInt()
+                height = (104 * resources.displayMetrics.density).toInt()
                 columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1, 1f)
                 setMargins(4, 4, 4, 4)
             })
@@ -592,7 +601,7 @@ class MainActivity : Activity() {
 
         val quickActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         quickActions.addView(metroButton("Приложения", surface) { currentTab = TAB_APPS; render() },
-            LinearLayout.LayoutParams(0, 52, 1f).apply { setMargins(4, 8, 4, 4) })
+            LinearLayout.LayoutParams(0, 52, 1f).apply { setMargins(4, 10, 4, 6) })
         quickActions.addView(metroButton("Настройки", surface) { currentTab = TAB_SETTINGS; render() },
             LinearLayout.LayoutParams(0, 52, 1f).apply { setMargins(4, 8, 4, 4) })
         quickActions.addView(metroButton("Система", surface) {
