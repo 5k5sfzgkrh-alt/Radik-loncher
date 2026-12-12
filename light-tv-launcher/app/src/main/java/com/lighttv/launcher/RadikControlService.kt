@@ -707,9 +707,9 @@ class RadikControlService : Service() {
             writer.write(command)
             writer.newLine()
             writer.flush()
-            val deadline = System.currentTimeMillis() + 500L
+            val deadline = System.currentTimeMillis() + 100L
             while (System.currentTimeMillis() < deadline) {
-                val line = responses.poll(25, TimeUnit.MILLISECONDS) ?: continue
+                val line = responses.poll(100, TimeUnit.MILLISECONDS) ?: continue
                 if (line == "RADIQ_OK") {
                     lastMouseInjectorError = ""
                     return@synchronized true
@@ -1649,7 +1649,7 @@ class RadikControlService : Service() {
             writer.write(command)
             writer.newLine()
             writer.flush()
-            val response = adbInputResponses?.poll(700, TimeUnit.MILLISECONDS)
+            val response = adbInputResponses?.poll(100, TimeUnit.MILLISECONDS)
             when {
                 response == "OK" -> {
                     lastAdbInputError = ""
@@ -2272,7 +2272,7 @@ function queuePointerMove(){
   pointerMoveTimer=null;
   const point=pendingPointerMove;pendingPointerMove=null;
   if(point&&controlMode==='mouse')await sendPointer('move',point.x,point.y);
- },40);
+ },8);
 }
 async function flushPointerMove(){
  if(pointerMoveTimer!==null){clearTimeout(pointerMoveTimer);pointerMoveTimer=null;}
@@ -2318,7 +2318,7 @@ function queueScreenPointerMove(){
   screenMoveTimer=null;
   const point=pendingScreenMove;pendingScreenMove=null;
   if(point)sendPointer('move',point.x,point.y);
- },35);
+ },8);
 }
 async function flushScreenPointerMove(){
  if(screenMoveTimer!==null){clearTimeout(screenMoveTimer);screenMoveTimer=null;}
