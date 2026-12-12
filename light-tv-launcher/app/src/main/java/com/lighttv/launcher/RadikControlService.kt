@@ -2896,7 +2896,7 @@ function filesShowInfo(entry){
     statusEl.textContent=result.message||'Запрос передан телевизору.';
    }catch(error){statusEl.textContent=error.message||'Не удалось открыть файл на ТВ';}
   },true);
-  const download=document.createElement('button');download.type='button';download.textContent='Скачать на iPhone';download.disabled=Number(entry.size||0)>5242880;
+  const download=document.createElement('button');download.type='button';download.textContent='Скачать на iPhone';
   download.addEventListener('click',()=>{location.href='/file?k='+encodeURIComponent(token)+'&path='+encodeURIComponent(filesFullPath(entry));});actions.append(download);
  }
  const writable=filesCanModify(filesCurrentPath);
@@ -2975,12 +2975,16 @@ filesUploadInput.addEventListener('change',async()=>{
   if(file.size<1||file.size>128*1024*1024)throw new Error('Максимальный размер файла — 128 МБ');
   statusEl.textContent='Подготавливаю загрузку…';
   const start=await filesPost('/files/upload/start',{parent:filesCurrentPath,name:file.name,size:file.size});uploadId=start.uploadId;
+  const transferStartedAt=Date.now();
   const chunkSize=256*1024;
   for(let offset=0;offset<file.size;offset+=chunkSize){
    const buffer=await file.slice(offset,Math.min(file.size,offset+chunkSize)).arrayBuffer();const bytes=new Uint8Array(buffer);let binary='';
    for(let i=0;i<bytes.length;i+=1)binary+=String.fromCharCode(bytes[i]);
    await filesPost('/files/upload/chunk',{uploadId,data:btoa(binary)});
-   statusEl.textContent='Загружено '+filesTransferSize(Math.min(file.size,offset+bytes.length))+' из '+filesTransferSize(file.size);
+   const transferred=Math.min(file.size,offset+bytes.length);
+   const elapsedSeconds=Math.max(0.001,(Date.now()-transferStartedAt)/1000);
+   const speed=(transferred/1048576)/elapsedSeconds;
+   statusEl.textContent='Загружено '+filesTransferSize(transferred)+' из '+filesTransferSize(file.size)+' · '+speed.toFixed(2)+' МБ/с';
   }
   const done=await filesPost('/files/upload/finish',{uploadId});uploadId='';
   statusEl.textContent=done.message||'Файл загружен';await loadFiles(filesCurrentPath);
