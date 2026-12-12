@@ -316,7 +316,7 @@ class RadikControlService : Service() {
             if (method == "GET" && path == "/health") {
                 val healthy = serverSocket?.isClosed == false && worker?.isAlive == true
                 val result = JSONObject().put("ok", healthy).put("service", "foreground")
-                    .put("assistant", true).put("port", serverPort())
+                    .put("assistant", true).put("port", serverPort()).put("screenCaptureReady", screenCaptureReady)
                 respond(client, if (healthy) 200 else 503, "application/json; charset=utf-8", result.toString())
                 return
             }
@@ -2138,13 +2138,13 @@ const zoomIn=document.getElementById('zoom-in');
 const zoomReset=document.getElementById('zoom-reset');
 const screenFull=document.getElementById('screen-full');
 const screenCollapse=document.getElementById('screen-collapse');
-let screenActive=false,tvSleeping=false,powerBusy=false;
+let screenActive=false,tvSleeping=false,powerBusy=false,screenPermissionReady=false;
 let videoPeer=null,videoStarting=false,videoRetries=0,reconnectTimer=null;
 function scheduleVideoReconnect(delay){
- if(!screenActive||reconnectTimer!==null)return;
+ if(!screenActive||!screenPermissionReady||reconnectTimer!==null)return;
  reconnectTimer=setTimeout(()=>{
   reconnectTimer=null;
-  if(screenActive&&!videoPeer&&!videoStarting)startVideoStream();
+  if(screenActive&&screenPermissionReady&&!videoPeer&&!videoStarting)startVideoStream();
  },delay);
 }
 let zoom=1,panX=0,panY=0;
@@ -2682,8 +2682,9 @@ async function startVideoStream(){
   if(pc){try{pc.close();}catch(e){}}
   if(videoPeer===pc)videoPeer=null;
   screenVideo.srcObject=null;screenVideo.style.display='none';
-  screenToggle.textContent='Видео недоступно · повторное подключение…';
-  scheduleVideoReconnect(1800);
+  videoRetries++;
+  screenToggle.textContent='Видео недоступно · переподключение…';
+  scheduleVideoReconnect(Math.min(12000,2000+videoRetries*2000));
  }finally{videoStarting=false;}
 }
 function stopVideoStream(){
@@ -2696,8 +2697,13 @@ function stopVideoStream(){
 }
 function startScreen(){
  screenActive=true;
- screenFrame.style.display='block';screenToggle.textContent='LIVE · подключение видео…';screenToggle.classList.remove('off');
- startVideoStream();
+ screenFrame.style.display='block';screenToggle.classList.remove('off');
+ if(screenPermissionReady){
+  screenToggle.textContent='LIVE · подключение видео…';
+  startVideoStream();
+ }else{
+  screenToggle.textContent='Ожидаю системное разрешение захвата экрана на ТВ…';
+ }
 }
 
 function sourcePoint(clientX,clientY){
@@ -2995,8 +3001,15 @@ async function checkConnection(){
   if(!response.ok)throw new Error('HTTP '+response.status);
   const result=await response.json();
   if(!result.ok)throw new Error('remote unavailable');
+  screenPermissionReady=!!result.screenCaptureReady;
   status.textContent='● Пульт подключён';
   status.style.color='#21c77a';
+  if(screenActive&&screenPermissionReady&&!videoPeer&&!videoStarting){
+   screenToggle.textContent='LIVE · подключение видео…';
+   startVideoStream();
+  }else if(screenActive&&!screenPermissionReady){
+   screenToggle.textContent='Ожидаю системное разрешение захвата экрана на ТВ…';
+  }
  }catch(e){
   status.textContent='Нет связи · переподключение…';
   status.style.color='#ffb020';
@@ -3018,7 +3031,7 @@ async function checkProtocol(){
 checkProtocol();
 healthTimer=setInterval(checkConnection,15000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='hidden')checkConnection();});
-window.addEventListener('pageshow',()=>{checkConnection();if(!screenActive)startScreen();else startVideoStream();});
+window.addEventListener('pageshow',()=>{checkConnection();if(!screenActive)startScreen();});
 window.addEventListener('pagehide',()=>{
  screenActive=false;
  stopVideoStream();
