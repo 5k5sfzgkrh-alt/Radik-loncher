@@ -2,6 +2,7 @@ package com.lighttv.launcher
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.ActivityManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -14,6 +15,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.os.StatFs
 import android.util.Log
 import android.provider.Settings
 import android.text.InputType
@@ -255,9 +257,14 @@ class MainActivity : Activity() {
         if (currentTab != TAB_HOME) {
             currentTab = TAB_HOME
             render()
+            window.decorView.post {
+                val root = window.decorView
+                root.focusables(View.FOCUS_FORWARD).firstOrNull { it.isFocusable && it.isShown }?.requestFocus()
+            }
             return
         }
-        super.onBackPressed()
+        // Keep the launcher alive on TV; BACK from home must not close Radik.
+        window.decorView.rootView.findFocus()?.clearFocus()
     }
 
     override fun onPause() {
@@ -403,46 +410,14 @@ class MainActivity : Activity() {
                 }, LinearLayout.LayoutParams(-1, 116).apply { setMargins(4, 18, 4, 12) })
             }
             TAB_SETTINGS -> {
-                content.addView(pageTitle("НАСТРОЙКИ", ""))
-                val settingsLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.TOP }
-                val rail = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 12, 0) }
-                listOf("ВНЕШНИЙ ВИД", "ПУЛЬТ", "ПРИЛОЖЕНИЯ", "ПОДКЛЮЧЕНИЯ", "СИСТЕМА", "О RADIK").forEachIndexed { index, label ->
-                    val colors = intArrayOf(tileBlue, tileTeal, tileOrange, tilePurple, tileGreen, tileCyan)
-                    val item = TextView(this).apply {
-                        text = label
-                        textSize = 11f
-                        letterSpacing = 0.05f
-                        gravity = android.view.Gravity.CENTER_VERTICAL
-                        setTextColor(white)
-                        setPadding(12, 0, 8, 0)
-                        background = flat(colors[index])
-                        isFocusable = true
-                        isClickable = true
-                        setOnFocusChangeListener { v, focused -> v.background = if (focused) focusedTile(colors[index]) else flat(colors[index]) }
-                        contentDescription = label
-                    }
-                    rail.addView(item, LinearLayout.LayoutParams(142, 48).apply { setMargins(0, 0, 0, 7) })
-                }
-                val settingsBody = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-                settingsLayout.addView(rail, LinearLayout.LayoutParams(154, -2))
-                settingsLayout.addView(settingsBody, LinearLayout.LayoutParams(0, -2, 1f))
-                content.addView(settingsLayout)
-                renderSettings(settingsBody)
-                val sectionKeys = listOf("ОБЩИЕ", "ПУЛЬТ", "ПРИЛОЖЕНИЯ", "AIRPLAY", "ANDROID", "О RADIK")
-                for (index in 0 until rail.childCount) {
-                    rail.getChildAt(index).setOnClickListener {
-                        val target = settingsSectionViews[sectionKeys[index]] ?: return@setOnClickListener
-                        scroll.post {
-                            val targetLocation = IntArray(2)
-                            val scrollLocation = IntArray(2)
-                            target.getLocationOnScreen(targetLocation)
-                            scroll.getLocationOnScreen(scrollLocation)
-                            val targetY = (scroll.scrollY + targetLocation[1] - scrollLocation[1] - 18).coerceAtLeast(0)
-                            scroll.smoothScrollTo(0, targetY)
-                            target.requestFocus()
-                        }
-                    }
-                }
+                content.addView(pageTitle("НАСТРОЙКИ", "УПРАВЛЕНИЕ RADIK И ТЕЛЕВИЗОРОМ"))
+                content.addView(TextView(this).apply {
+                    text = "Выберите раздел кнопками пульта. Нажмите BACK, чтобы вернуться домой."
+                    textSize = 17f
+                    setTextColor(secondary)
+                    setPadding(8, 2, 8, 16)
+                })
+                renderSettings(content)
             }
             TAB_WEATHER -> renderWeatherScreen(content)
         }
@@ -1113,6 +1088,48 @@ class MainActivity : Activity() {
     }
 
     private fun renderSettings(parent: LinearLayout) {
+        addSettingsSection(parent, "СОСТОЯНИЕ ТВ", "Память, накопитель и локальный пульт")
+        val memoryCard = settingsInfoCard("ПАМЯТЬ И НАКОПИТЕЛЬ", "Получение данных…", tileTeal)
+        parent.addView(memoryCard, LinearLayout.LayoutParams(-1, 104).apply { setMargins(0, 6, 0, 8) })
+        fun refreshDeviceStats() {
+            val am = getSystemService(ACTIVITY_SERVICE) as ActivityManager
+            val mi = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(mi)
+            val totalRam = mi.totalMem / (1024L * 1024L)
+            val freeRam = mi.availMem / (1024L * 1024L)
+            val stat = StatFs(filesDir.absolutePath)
+            val totalStorage = stat.totalBytes / (1024L * 1024L * 1024L)
+            val freeStorage = stat.availableBytes / (1024L * 1024L * 1024L)
+            memoryCard.subtitle.text = "RAM свободно $freeRam из $totalRam МБ  ·  Накопитель свободно $freeStorage из $totalStorage ГБ"
+        }
+        refreshDeviceStats()
+        val optimize = settingsActionCard("ОПТИМИЗИРОВАТЬ RADIK", "Освободить неиспользуемые ресурсы самого лаунчера", tileGreen) {
+            try {
+                onTrimMemory(TRIM_MEMORY_COMPLETE)
+                appsPageLimit = 24
+                Toast.makeText(this, "Radik запросил освобождение неиспользуемой памяти", Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                Toast.makeText(this, "Оптимизация недоступна: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+            refreshDeviceStats()
+        }
+        parent.addView(optimize, LinearLayout.LayoutParams(-1, 88).apply { setMargins(0, 4, 0, 8) })
+        val remoteCard = settingsInfoCard("ЛОКАЛЬНЫЙ ВЕБ-ПУЛЬТ", remoteStatusText(), tileBlue)
+        parent.addView(remoteCard, LinearLayout.LayoutParams(-1, 92).apply { setMargins(0, 4, 0, 8) })
+        parent.addView(settingsActionCard("ОБНОВИТЬ СТАТУС ПУЛЬТА", "Проверить IP, порт и состояние сервера", tileBlue) {
+            remoteCard.subtitle.text = remoteStatusText()
+        }, LinearLayout.LayoutParams(-1, 76).apply { setMargins(0, 2, 0, 8) })
+        parent.addView(settingsActionCard("ПЕРЕЗАПУСТИТЬ ВЕБ-ПУЛЬТ", "Перезапуск локального сервиса; QR-токен и протокол сохраняются", tileBlue) {
+            try {
+                stopService(Intent(this, RadikControlService::class.java))
+                uiHandler.postDelayed({ if (!isFinishing && !isDestroyed) ensureRemoteServiceRunning() }, 500L)
+                Toast.makeText(this, "Перезапускаю локальный пульт…", Toast.LENGTH_SHORT).show()
+                uiHandler.postDelayed({ if (!isFinishing && !isDestroyed) remoteCard.subtitle.text = remoteStatusText() }, 1800L)
+            } catch (e: Exception) {
+                Toast.makeText(this, "Не удалось перезапустить пульт: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }, LinearLayout.LayoutParams(-1, 76).apply { setMargins(0, 2, 0, 16) })
+
         addSettingsSection(parent, "ОБЩИЕ", "Настройки лаунчера")
         val animation = Button(this).apply {
             text = "Анимация: ${when (prefs.getString("animation_mode", "metro")) { "economy" -> "Экономная"; "maximum" -> "Максимальная"; else -> "Metro" }}"
@@ -1241,18 +1258,9 @@ class MainActivity : Activity() {
         settingsAppsContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         parent.addView(settingsAppsContainer)
         renderAppVisibilityRows(settingsAppsContainer!!)
-        val home = Button(this).apply {
-            text = "Выбрать приложение главного экрана Android"
-            isAllCaps = false
-            setTextColor(white)
-            background = flat(focus)
-            setOnClickListener {
-                try { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
-                catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
-            }
-        }
-        styleFocusable(home, focus)
-        parent.addView(home, LinearLayout.LayoutParams(-1, 58).apply { setMargins(0, 14, 0, 8) })
+        parent.addView(settingsActionCard("ГЛАВНЫЙ ЭКРАН ANDROID", "Выбор домашнего лаунчера системы", focus) {
+            openSystemSettings("Главный экран Android", listOf(Settings.ACTION_HOME_SETTINGS, Settings.ACTION_SETTINGS))
+        }, LinearLayout.LayoutParams(-1, 82).apply { setMargins(0, 14, 0, 8) })
 
         addSettingsSection(parent, "ОПТИМИЗАЦИЯ", "Оптимизация и замена приложений")
         val optimize = Button(this).apply {
@@ -1294,6 +1302,69 @@ class MainActivity : Activity() {
         parent.addView(info("Radik iOS 0.6.1  ·  com.radik.ios.tv\nВерсия 0.6.1"))
     }
 
+
+    private data class SettingsInfoCard(val view: LinearLayout, val subtitle: TextView)
+
+    private fun settingsInfoCard(title: String, subtitle: String, color: Int): SettingsInfoCard {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(24, 12, 24, 12)
+            background = flat(color)
+            isFocusable = false
+        }
+        card.addView(TextView(this).apply {
+            text = title
+            textSize = 21f
+            setTextColor(white)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        })
+        val detail = TextView(this).apply {
+            text = subtitle
+            textSize = 16f
+            setTextColor(secondary)
+            setPadding(0, 4, 0, 0)
+        }
+        card.addView(detail)
+        return SettingsInfoCard(card, detail)
+    }
+
+    private fun settingsActionCard(title: String, subtitle: String, color: Int, action: () -> Unit): LinearLayout {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(24, 12, 24, 12)
+            background = flat(color)
+            isFocusable = true
+            isFocusableInTouchMode = false
+            isClickable = true
+            setOnClickListener { action() }
+        }
+        card.addView(TextView(this).apply {
+            text = title
+            textSize = 22f
+            setTextColor(white)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        })
+        card.addView(TextView(this).apply {
+            text = subtitle
+            textSize = 16f
+            setTextColor(secondary)
+            setPadding(0, 4, 0, 0)
+        })
+        styleFocusable(card, color)
+        return card
+    }
+
+    private fun remoteStatusText(): String {
+        val url = RadikControlService.serverUrl
+        val address = url.removePrefix("http://").substringBefore("/").takeIf { it.isNotBlank() }
+            ?: "ожидание IP"
+        val port = address.substringAfterLast(":", "8767")
+        val ip = address.substringBeforeLast(":", address)
+        val state = if (RadikControlService.serverReady) "РАБОТАЕТ" else "ЗАПУСК / НЕТ СВЯЗИ"
+        return "$state  ·  $ip:$port"
+    }
 
     private fun appCountText(count: Int): String {
         val lastTwo = count % 100
