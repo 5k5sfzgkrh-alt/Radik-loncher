@@ -178,6 +178,25 @@ class FileManagerActivity : Activity() {
             setStroke(dp(1), stroke)
         }
 
+    private fun tileColor(entry: Entry): Int = when {
+        entry.directory -> Color.rgb(0, 80, 239)
+        entry.name.endsWith(".apk", true) -> Color.rgb(250, 104, 0)
+        listOf(".mp4", ".mkv", ".avi", ".mov", ".webm").any { entry.name.endsWith(it, true) } -> Color.rgb(170, 0, 255)
+        listOf(".jpg", ".jpeg", ".png", ".webp", ".gif").any { entry.name.endsWith(it, true) } -> Color.rgb(0, 171, 169)
+        listOf(".mp3", ".m4a", ".flac", ".wav", ".ogg").any { entry.name.endsWith(it, true) } -> Color.rgb(96, 169, 23)
+        listOf(".pdf", ".txt", ".doc", ".docx", ".xls", ".xlsx").any { entry.name.endsWith(it, true) } -> Color.rgb(27, 161, 226)
+        else -> Color.rgb(64, 64, 68)
+    }
+
+    private fun tileBackground(entry: Entry, focused: Boolean, selectedState: Boolean): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(if (selectedState) selected else tileColor(entry))
+            cornerRadius = dp(14).toFloat()
+            setStroke(dp(if (focused) 4 else if (selectedState) 2 else 1),
+                if (focused) Color.WHITE else if (selectedState) blue else Color.rgb(92, 92, 96))
+        }
+
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
 
     private fun navigate(path: String) {
@@ -252,13 +271,10 @@ class FileManagerActivity : Activity() {
                 isFocusable = true
                 isClickable = true
                 setPadding(dp(12), dp(10), dp(12), dp(10))
-                background = rounded(if (isSelected) selected else surface, if (isSelected) blue else line)
+                background = tileBackground(entry, false, isSelected)
                 setOnFocusChangeListener { view, focused ->
                     if (focused) showDetails(entry)
-                    view.background = rounded(
-                        if (focused || selectedPaths.contains(entry.path)) selected else surface,
-                        if (focused || selectedPaths.contains(entry.path)) blue else line
-                    )
+                    view.background = tileBackground(entry, focused, selectedPaths.contains(entry.path))
                 }
                 setOnClickListener {
                     if (selectionMode) toggleSelection(entry)
