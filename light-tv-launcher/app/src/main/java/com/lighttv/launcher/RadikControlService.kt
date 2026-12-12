@@ -2186,12 +2186,6 @@ function scheduleVideoReconnect(delay){
  },delay);
 }
 let zoom=1,panX=0,panY=0;
-let commandSequence=Math.max(Date.now()*1000,Number(localStorage.getItem('radiq-command-sequence')||0)+1);
-function nextSequence(){
- commandSequence=Math.max(Date.now()*1000,commandSequence+1);
- localStorage.setItem('radiq-command-sequence',String(commandSequence));
- return commandSequence;
-}
 function lockControls(locked){
  document.querySelectorAll('button[onclick]').forEach(b=>{if(b!==powerButton)b.disabled=locked;});
 }
@@ -2217,13 +2211,13 @@ async function sendNow(command){
   if(isPower)timeout=setTimeout(()=>controller.abort(),8000);
   const r=await fetch('/cmd?k='+encodeURIComponent(token),{
    method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({command,sequence}),signal:controller.signal,cache:'no-store'
+   body:JSON.stringify({command}),signal:controller.signal,cache:'no-store'
   });
   const j=await r.json();
   const roundTripMs=Math.round(performance.now()-requestStartedAt);
   status.dataset.remoteLatency=String(roundTripMs);
   status.title='Ответ ТВ: '+(Number.isFinite(j.serverMs)?j.serverMs:'—')+' мс · полный запрос: '+roundTripMs+' мс';
-  if(!isPower && j.ok)status.textContent='● Пульт подключён · '+roundTripMs+' мс';
+  if(!isPower && j.ok)status.textContent='● Команда передана · '+roundTripMs+' мс';
   if(isPower && !j.stale && typeof j.sleeping==='boolean'){
    tvSleeping=j.sleeping;
    lockControls(tvSleeping);
@@ -2242,14 +2236,8 @@ async function sendNow(command){
   if(isPower){powerBusy=false;powerButton.disabled=false;}
  }
 }
-// Keep Safari remote key events in the same order in which the user pressed them.
-// The server rejects stale sequence numbers; parallel fetches could otherwise arrive out of order.
-let commandQueue=Promise.resolve();
-function send(command){
- const queued=commandQueue.then(()=>sendNow(command));
- commandQueue=queued.catch(()=>false);
- return queued;
-}
+// Direct path: iPhone -> local TV server -> persistent Android input injector.
+function send(command){return sendNow(command);}
 const mouseModeButton=document.getElementById('mode-mouse');
 const cinemaModeButton=document.getElementById('mode-cinema');
 const modeStatus=document.getElementById('mode-status');
