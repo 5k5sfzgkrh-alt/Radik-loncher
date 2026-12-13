@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
-import android.view.View
 
 /** Lightweight, preference-backed theme helpers for the TV home screen. */
 object RadikMetroTheme {
@@ -28,6 +27,12 @@ object RadikMetroTheme {
     fun accent(context: Context): Int =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_ACCENT, blue)
 
+    /** Backward-compatible default wallpaper for remote/pairing screens. */
+    fun wallpaper(): GradientDrawable = GradientDrawable(
+        GradientDrawable.Orientation.TL_BR,
+        intArrayOf(Color.rgb(6, 11, 25), Color.rgb(14, 27, 61), Color.rgb(4, 6, 12))
+    )
+
     fun wallpaper(context: Context): GradientDrawable {
         val index = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getInt(KEY_WALLPAPER, 0)
@@ -45,7 +50,10 @@ object RadikMetroTheme {
             shape = GradientDrawable.RECTANGLE
             setColor(Color.TRANSPARENT)
             cornerRadius = 24f * context.resources.displayMetrics.density
-            setStroke((2f * context.resources.displayMetrics.density).toInt().coerceAtLeast(2), accent(context))
+            setStroke(
+                (2f * context.resources.displayMetrics.density).toInt().coerceAtLeast(2),
+                accent(context)
+            )
         }
 
     fun glassCard(context: Context, accent: Int): StateListDrawable {
@@ -54,8 +62,10 @@ object RadikMetroTheme {
             shape = GradientDrawable.RECTANGLE
             setColor(if (focused) Color.argb(52, 255, 255, 255) else Color.argb(31, 255, 255, 255))
             cornerRadius = 24f * density
-            setStroke((if (focused) 2f else 1f).times(density).toInt().coerceAtLeast(1),
-                if (focused) accent else Color.argb(56, 255, 255, 255))
+            setStroke(
+                (if (focused) 2f else 1f).times(density).toInt().coerceAtLeast(1),
+                if (focused) accent else Color.argb(56, 255, 255, 255)
+            )
         }
         return StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_focused), card(true))
@@ -67,6 +77,9 @@ object RadikMetroTheme {
         shape = GradientDrawable.RECTANGLE
         setColor(if (color == blue) Color.argb(155, 10, 132, 255) else color)
         cornerRadius = 24f
-        setStroke(if (focused) 3 else 1, if (focused) Color.WHITE else Color.argb(72, 255, 255, 255))
+        setStroke(
+            if (focused) 3 else 1,
+            if (focused) Color.WHITE else Color.argb(72, 255, 255, 255)
+        )
     }
 }
