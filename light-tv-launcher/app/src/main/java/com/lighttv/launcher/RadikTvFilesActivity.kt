@@ -66,16 +66,10 @@ class RadikTvFilesActivity : Activity() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     pageLoaded = true
                     status.visibility = View.GONE
-                    // Widen the existing Gemini portal for TV viewing without creating
-                    // a second file-manager UI or changing the Safari presentation.
+                    // Keep the Gemini portal's original responsive styling identical
+                    // on TV and Safari. Only move keyboard focus for D-pad navigation.
                     view?.evaluateJavascript(
-                        "(function(){var s=document.createElement('style');s.textContent=" +
-                            "'body{max-width:1440px!important;width:100%!important;padding:28px!important;font-size:19px!important}' +" +
-                            "'#files-panel{display:block!important}#remote-panel,#apps-panel,#terminal-panel,.tabs{display:none!important}' +" +
-                            "'#files-panel .manage-card{padding:22px!important}#files-panel button{min-height:56px!important;font-size:17px!important;padding:12px 18px!important}' +" +
-                            "'#files-list .manage-row{min-height:68px!important;padding:16px!important;font-size:18px!important}' +" +
-                            "'#files-panel input{min-height:54px!important;font-size:17px!important}';document.head.appendChild(s);" +
-                            "var first=document.querySelector('#files-list .manage-row, #files-go, #files-up');if(first)first.focus();" +
+                        "(function(){var first=document.querySelector('#files-list .manage-row, #files-go, #files-up');if(first)first.focus();" +
                             "setTimeout(function(){var row=document.querySelector('#files-list .manage-row');if(row)row.focus();},900);" +
                             "})();",
                         null
@@ -117,7 +111,6 @@ class RadikTvFilesActivity : Activity() {
         val local = remote.buildUpon()
             .encodedAuthority("localhost:${remote.port}")
             .appendQueryParameter("tab", "files")
-            .appendQueryParameter("tv", "1")
             .build()
             .toString()
         webView.loadUrl(local)
