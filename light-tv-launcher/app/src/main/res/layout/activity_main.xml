@@ -150,7 +150,10 @@
             android:layout_width="match_parent"
             android:layout_height="112dp"
             android:layout_marginTop="14dp"
+            android:layout_marginBottom="2dp"
             android:background="@drawable/bg_ios20_glass_card"
+            android:clickable="false"
+            android:focusable="false"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="26dp"
@@ -159,21 +162,24 @@
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
+                android:focusable="false"
                 android:gravity="center_vertical"
                 android:orientation="vertical">
                 <TextView
                     android:id="@+id/tvHomeClock"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:focusable="false"
+                    android:fontFamily="sans-serif-light"
+                    android:includeFontPadding="false"
                     android:text="--:--"
                     android:textColor="#FFFFFF"
-                    android:textSize="48sp"
-                    android:fontFamily="sans-serif-light"
-                    android:includeFontPadding="false"/>
+                    android:textSize="48sp"/>
                 <TextView
                     android:id="@+id/tvHomeDate"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:focusable="false"
                     android:layout_marginTop="3dp"
                     android:text="День недели, дата"
                     android:textColor="#B3FFFFFF"
@@ -182,50 +188,20 @@
             <View
                 android:layout_width="1dp"
                 android:layout_height="66dp"
-                android:background="#45FFFFFF"/>
-            <LinearLayout
+                android:background="#45FFFFFF"
+                android:focusable="false"/>
+            <TextView
+                android:id="@+id/tvWeatherSummary"
                 android:layout_width="0dp"
-                android:layout_height="match_parent"
+                android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingStart="26dp">
-                <TextView
-                    android:id="@+id/tvWeatherIcon"
-                    android:layout_width="54dp"
-                    android:layout_height="wrap_content"
-                    android:gravity="center"
-                    android:text="☁"
-                    android:textSize="38sp"/>
-                <LinearLayout
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="14dp"
-                    android:orientation="vertical">
-                    <TextView
-                        android:id="@+id/tvWeatherTemp"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="--°"
-                        android:textColor="#FFFFFF"
-                        android:textSize="34sp"
-                        android:textStyle="bold"/>
-                    <TextView
-                        android:id="@+id/tvWeatherStatus"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Загрузка погоды"
-                        android:textColor="#5AC8FA"
-                        android:textSize="16sp"/>
-                    <TextView
-                        android:id="@+id/tvWeatherLocation"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Краснодар"
-                        android:textColor="#B3FFFFFF"
-                        android:textSize="13sp"/>
-                </LinearLayout>
-            </LinearLayout>
+                android:layout_marginStart="26dp"
+                android:ellipsize="end"
+                android:focusable="false"
+                android:maxLines="2"
+                android:text="Краснодар · Загрузка погоды..."
+                android:textColor="#5AC8FA"
+                android:textSize="17sp"/>
         </LinearLayout>
     </LinearLayout>
 
