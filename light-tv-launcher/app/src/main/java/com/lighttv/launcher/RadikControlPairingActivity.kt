@@ -24,6 +24,7 @@ class RadikControlPairingActivity : Activity() {
     companion object {
         private const val REQUEST_SCREEN_CAPTURE = 4107
         const val EXTRA_AUTO_REQUEST_CAPTURE = "auto_request_screen_capture"
+        const val EXTRA_REMOTE_TAB = "remote_tab"
     }
     private var autoRequestCapture = false
     private var captureRequestStarted = false
@@ -37,9 +38,9 @@ class RadikControlPairingActivity : Activity() {
             if (RadikControlService.serverReady && url.isNotBlank()) {
                 if (address.text.toString() != url) {
                     address.text = url
-                    qr.setImageBitmap(makeQr(chromeLaunchUrl(url)))
+                    qr.setImageBitmap(makeQr(remoteLaunchUrl(url, intent.getStringExtra(EXTRA_REMOTE_TAB))))
                 }
-                status.text = "Готово · QR откроет пульт в Chrome на iPhone"
+                status.text = if (intent.getStringExtra(EXTRA_REMOTE_TAB) == "files") "Готово · QR откроет проводник в Safari на iPhone" else "Готово · QR откроет пульт в браузере iPhone"
             } else {
                 status.text = "Starting secure local server…"
                 handler.postDelayed(this, 300L)
@@ -170,13 +171,11 @@ class RadikControlPairingActivity : Activity() {
         }, 900L)
     }
 
-    /** iOS Camera opens Chrome's registered URL scheme instead of Safari. */
-    private fun chromeLaunchUrl(value: String): String {
-        return when {
-            value.startsWith("http://", ignoreCase = true) -> "googlechrome://" + value.substring(7)
-            value.startsWith("https://", ignoreCase = true) -> "googlechromes://" + value.substring(8)
-            else -> value
-        }
+    /** Keep the normal HTTP URL so the iPhone camera opens its default browser (Safari). */
+    private fun remoteLaunchUrl(value: String, tab: String?): String {
+        if (tab != "files") return value
+        val separator = if (value.contains("?")) "&" else "?"
+        return value + separator + "tab=files"
     }
 
     private fun makeQr(value: String): Bitmap {
