@@ -1828,7 +1828,6 @@ class RadikControlService : Service() {
      */
     private fun filesHtml(): String {
         val standaloneCss = """
-<style>
 body{max-width:1180px!important;padding:calc(12px + env(safe-area-inset-top)) 16px calc(18px + env(safe-area-inset-bottom))!important}
 .status,.haptic-switch,.haptic-label,.tabs,#remote-panel,#apps-panel,#terminal-panel{display:none!important}
 #files-panel{display:block!important;width:100%;margin:0 auto}
@@ -1838,7 +1837,6 @@ body{max-width:1180px!important;padding:calc(12px + env(safe-area-inset-top)) 16
 #files-panel .files-workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(230px,300px);gap:14px;align-items:start}
 #files-panel .files-info{position:sticky;top:10px;transform:none;width:auto;max-height:75vh;box-shadow:none!important}
 @media(max-width:700px){body{padding-left:10px!important;padding-right:10px!important}.files-standalone-header{padding:10px 12px}.files-standalone-header strong{font-size:17px}#files-panel .files-workspace{display:block}#files-panel .files-info{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,460px);max-height:82dvh}}
-</style>
 """
         return remoteHtml()
             .replace("</style><body>", standaloneCss + "</style><body>")
