@@ -220,7 +220,7 @@ class TerminalActivity : Activity() {
         isFocusableInTouchMode = false
         setOnFocusChangeListener { view, focused ->
             view.background = RadikMetroTheme.tile(if (color == RadikMetroTheme.blue) accent else color, focused)
-            view.foreground = if (focused) RadikMetroTheme.focusOutline(this, accent) else null
+            view.foreground = if (focused) RadikMetroTheme.focusOutline(this@TerminalActivity, accent) else null
             view.alpha = if (focused) 1f else 0.92f
             view.scaleX = if (focused) 1.025f else 1f
             view.scaleY = if (focused) 1.025f else 1f
