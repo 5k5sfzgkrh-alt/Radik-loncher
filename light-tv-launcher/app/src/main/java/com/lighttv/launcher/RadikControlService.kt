@@ -2040,6 +2040,44 @@ body{background:#000!important;color:#f5f5f7!important}
 .files-picker-actions button{min-height:46px}
 .files-picker-actions .files-picker-confirm{background:#0a84ff;color:#fff}
 
+/* Adaptive Apple Files presentation: automatic/light/dark and list/grid views. */
+#files-panel{--rf-bg:#f2f2f7;--rf-card:#fff;--rf-text:#1c1c1e;--rf-muted:#8e8e93;--rf-line:#d1d1d6;--rf-chip:#e5e5ea;--rf-selected:#eaf3ff;--rf-blue:#007aff;color-scheme:light dark;background:var(--rf-bg);color:var(--rf-text)}
+@media(prefers-color-scheme:dark){#files-panel:not([data-theme="light"]){--rf-bg:#000;--rf-card:#1c1c1e;--rf-text:#f5f5f7;--rf-muted:#98989d;--rf-line:#38383a;--rf-chip:#2c2c2e;--rf-selected:#142b45;--rf-blue:#0a84ff}}
+#files-panel[data-theme="dark"]{--rf-bg:#000;--rf-card:#1c1c1e;--rf-text:#f5f5f7;--rf-muted:#98989d;--rf-line:#38383a;--rf-chip:#2c2c2e;--rf-selected:#142b45;--rf-blue:#0a84ff;color-scheme:dark}
+#files-panel[data-theme="light"]{--rf-bg:#f2f2f7;--rf-card:#fff;--rf-text:#1c1c1e;--rf-muted:#8e8e93;--rf-line:#d1d1d6;--rf-chip:#e5e5ea;--rf-selected:#eaf3ff;--rf-blue:#007aff;color-scheme:light}
+#files-panel .manage-card,#files-panel .files-list-pane,#files-panel .files-info{background:var(--rf-card)!important;color:var(--rf-text)!important;border-color:var(--rf-line)!important}
+#files-panel .manage-card{background:var(--rf-bg)!important}
+#files-panel .files-head strong,#files-panel .files-info h3,#files-panel .manage-row .meta strong{color:var(--rf-text)!important}
+#files-panel .files-crumb,#files-panel .manage-row small,#files-panel .files-info p,#files-panel .files-empty,#files-panel #files-operation-status{color:var(--rf-muted)!important}
+#files-panel .files-toolbar input,#files-panel #files-search{background:var(--rf-card)!important;color:var(--rf-text)!important;border-color:var(--rf-line)!important}
+#files-panel .files-toolbar button,#files-panel .manage-actions button,#files-panel .files-selection-toolbar button{background:var(--rf-chip)!important;color:var(--rf-blue)!important;border-color:var(--rf-line)!important}
+#files-panel .files-category{background:var(--rf-chip)!important;color:var(--rf-text)!important;border-color:var(--rf-line)!important}
+#files-panel .files-category.active{background:var(--rf-blue)!important;color:#fff!important;border-color:var(--rf-blue)!important}
+#files-panel .files-list-pane{border-radius:14px!important;padding:8px!important}
+#files-panel .manage-row{background:var(--rf-card)!important;border-color:var(--rf-line)!important;color:var(--rf-text)!important}
+#files-panel .manage-row.multi-selected{background:var(--rf-selected)!important;border-color:var(--rf-blue)!important;box-shadow:inset 3px 0 var(--rf-blue)!important}
+#files-panel .files-context button{background:var(--rf-chip)!important;color:var(--rf-blue)!important;border-color:var(--rf-line)!important}
+#files-panel .files-info button{background:var(--rf-chip)!important;color:var(--rf-text)!important;border-color:var(--rf-line)!important}
+#files-panel .files-info .files-action-primary{background:var(--rf-blue)!important;color:#fff!important;border-color:var(--rf-blue)!important}
+#files-panel .files-picker-dialog{background:var(--rf-card);color:var(--rf-text);border-color:var(--rf-line)}
+#files-panel .files-picker-path{color:var(--rf-muted)}
+#files-panel .files-picker-list{border-color:var(--rf-line)}
+#files-panel .files-picker-item{color:var(--rf-text);border-color:var(--rf-line)}
+#files-panel .files-picker-actions button{background:var(--rf-chip);color:var(--rf-text);border:1px solid var(--rf-line);border-radius:12px}
+#files-panel .files-picker-actions .files-picker-confirm{background:var(--rf-blue);color:#fff;border-color:var(--rf-blue)}
+#files-panel .files-view-toolbar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+#files-panel .files-view-toolbar button{min-width:0;padding:8px 5px;font-size:12px}
+#files-panel .files-view-toolbar button[aria-pressed="true"]{background:var(--rf-blue)!important;color:#fff!important;border-color:var(--rf-blue)!important}
+#files-panel .files-list-pane .manage-list.files-grid-view{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(min(100%,145px),1fr));gap:9px!important;padding:2px}
+#files-panel .files-grid-view .manage-row{display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:flex-start!important;gap:10px!important;min-width:0;min-height:132px;padding:12px!important;border:1px solid var(--rf-line)!important;border-radius:14px!important}
+#files-panel .files-grid-view .manage-row .meta{width:100%;flex:1 1 auto;min-width:0;overflow:visible}
+#files-panel .files-grid-view .manage-row .meta strong{white-space:normal!important;overflow-wrap:anywhere;word-break:break-word}
+#files-panel .files-grid-view .files-context{width:100%;justify-content:flex-end;min-width:0}
+#files-panel .files-transfer-progress{display:block;width:100%;height:8px;margin:8px 0 2px;accent-color:var(--rf-blue)}
+#files-panel .files-transfer-progress[hidden]{display:none}
+#files-panel .files-transfer-label{min-height:16px;color:var(--rf-muted);font-size:11px}
+@media(min-width:700px){#files-panel .files-workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(230px,300px);gap:12px;align-items:start}#files-panel .files-info{position:sticky;top:10px;display:block!important;transform:none;width:auto;max-height:70vh;box-shadow:none!important}}
+@media(max-width:420px){#files-panel .files-list-pane .manage-list.files-grid-view{grid-template-columns:repeat(2,minmax(0,1fr))}#files-panel .files-grid-view .manage-row{min-height:118px}}
 /* Radik iOS 0.6.4 compact remote layout */
 .remote-brand{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 8px}
 .remote-brand strong{font-size:21px;letter-spacing:.5px}
@@ -2164,6 +2202,11 @@ button:focus,button:focus-visible,.tab:focus{outline:2px solid #fff!important;ou
 <div class="files-crumb" id="files-crumb">Внутренняя память · /storage/emulated/0</div>
 <div class="manage-actions"><button id="files-up" type="button">↑ Вверх</button><button id="files-new-folder" type="button">＋ Новая папка</button></div>
 <div class="manage-actions"><button id="files-upload-button" type="button">↑ Загрузить с iPhone</button><button id="files-sort" type="button">Сортировка: имя ↑</button></div>
+<div class="manage-actions files-view-toolbar" aria-label="Вид и оформление файлов">
+ <button id="files-theme-toggle" type="button" aria-label="Сменить тему">Тема: авто</button>
+ <button id="files-view-list" type="button" aria-pressed="true">☷ Список</button>
+ <button id="files-view-grid" type="button" aria-pressed="false">▦ Сетка</button>
+</div>
 <input id="files-upload-input" type="file" hidden>
 <input id="files-search" type="search" placeholder="Поиск в текущей папке" aria-label="Поиск файлов" style="margin-top:8px">
 <div class="files-categories" aria-label="Категории файлов">
@@ -2177,6 +2220,8 @@ button:focus,button:focus-visible,.tab:focus{outline:2px solid #fff!important;ou
 </div>
 <div class="manage-actions files-selection-toolbar"><button id="files-select-all" type="button">Выбрать всё</button><button id="files-bulk-open" type="button" disabled>Действия · 0</button></div>
 <div id="files-operation-status" class="apk-note" role="status"></div>
+<progress id="files-transfer-progress" class="files-transfer-progress" max="100" value="0" hidden></progress>
+<div id="files-transfer-label" class="files-transfer-label" aria-live="polite"></div>
 <div class="files-workspace">
 <div class="files-list-pane"><div class="manage-list" id="files-list" aria-label="Содержимое папки"><div class="files-empty">Открой каталог для просмотра.</div></div></div>
 <aside class="files-info" id="files-info" aria-live="polite"><div class="files-info-icon">📂</div><h3>Выбери файл или папку</h3><p>Здесь появятся тип, размер и полный путь выбранного объекта.</p></aside>
@@ -2905,6 +2950,22 @@ document.getElementById('apps-search').addEventListener('input',()=>renderApps(r
 const FILES_ROOT='/storage/emulated/0';
 let filesCurrentPath=FILES_ROOT,filesEntries=[],filesSelected=null,filesMultiSelected=new Set(),filesCategory='all',filesSortDescending=false;
 let filesPickerPath=FILES_ROOT,filesPickerResolve=null;
+let filesViewMode='list',filesThemeMode='auto';
+try{filesViewMode=localStorage.getItem('radik.files.view')==='grid'?'grid':'list';filesThemeMode=['auto','light','dark'].includes(localStorage.getItem('radik.files.theme'))?localStorage.getItem('radik.files.theme'):'auto';}catch(ignore){}
+function filesApplyViewMode(){
+ const list=document.getElementById('files-list');
+ list.classList.toggle('files-grid-view',filesViewMode==='grid');
+ document.getElementById('files-view-list').setAttribute('aria-pressed',String(filesViewMode==='list'));
+ document.getElementById('files-view-grid').setAttribute('aria-pressed',String(filesViewMode==='grid'));
+}
+function filesApplyThemeMode(){
+ document.getElementById('files-panel').dataset.theme=filesThemeMode;
+ document.getElementById('files-theme-toggle').textContent='Тема: '+({auto:'авто',light:'светлая',dark:'тёмная'}[filesThemeMode]);
+}
+filesApplyViewMode();filesApplyThemeMode();
+document.getElementById('files-view-list').addEventListener('click',()=>{filesViewMode='list';try{localStorage.setItem('radik.files.view',filesViewMode);}catch(ignore){}filesApplyViewMode();});
+document.getElementById('files-view-grid').addEventListener('click',()=>{filesViewMode='grid';try{localStorage.setItem('radik.files.view',filesViewMode);}catch(ignore){}filesApplyViewMode();});
+document.getElementById('files-theme-toggle').addEventListener('click',()=>{filesThemeMode=filesThemeMode==='auto'?'light':filesThemeMode==='light'?'dark':'auto';try{localStorage.setItem('radik.files.theme',filesThemeMode);}catch(ignore){}filesApplyThemeMode();});
 function filesCanModify(path){return path===FILES_ROOT||path.startsWith(FILES_ROOT+'/');}
 function filesType(entry){
  if(entry.directory)return 'folders';
@@ -3131,10 +3192,10 @@ const filesUploadInput=document.getElementById('files-upload-input');
 document.getElementById('files-upload-button').addEventListener('click',()=>filesUploadInput.click());
 filesUploadInput.addEventListener('change',async()=>{
  const file=filesUploadInput.files&&filesUploadInput.files[0];if(!file)return;
- const statusEl=document.getElementById('files-operation-status');let uploadId='';
+ const statusEl=document.getElementById('files-operation-status');const progress=document.getElementById('files-transfer-progress');const progressLabel=document.getElementById('files-transfer-label');let uploadId='';
  try{
   if(file.size<1||file.size>128*1024*1024)throw new Error('Максимальный размер файла — 128 МБ');
-  statusEl.textContent='Подготавливаю загрузку…';
+  statusEl.textContent='Подготавливаю загрузку…';progress.hidden=false;progress.value=0;progressLabel.textContent='0%';
   const start=await filesPost('/files/upload/start',{parent:filesCurrentPath,name:file.name,size:file.size});uploadId=start.uploadId;
   const transferStartedAt=Date.now();
   const chunkSize=256*1024;
@@ -3145,12 +3206,15 @@ filesUploadInput.addEventListener('change',async()=>{
    const transferred=Math.min(file.size,offset+bytes.length);
    const elapsedSeconds=Math.max(0.001,(Date.now()-transferStartedAt)/1000);
    const speed=(transferred/1048576)/elapsedSeconds;
+   const percent=Math.min(100,Math.round(transferred/file.size*100));
+   progress.value=percent;progressLabel.textContent=percent+'% · '+filesTransferSize(transferred)+' из '+filesTransferSize(file.size);
    statusEl.textContent='Загружено '+filesTransferSize(transferred)+' из '+filesTransferSize(file.size)+' · '+speed.toFixed(2)+' МБ/с';
   }
   const done=await filesPost('/files/upload/finish',{uploadId});uploadId='';
+  progress.value=100;progressLabel.textContent='100% · Загрузка завершена';
   statusEl.textContent=done.message||'Файл загружен';await loadFiles(filesCurrentPath);
  }catch(error){if(uploadId){try{await filesPost('/files/upload/cancel',{uploadId});}catch(ignore){}}statusEl.textContent=error.message||'Не удалось загрузить файл';}
- finally{filesUploadInput.value='';}
+ finally{filesUploadInput.value='';progress.hidden=true;}
 });
 let healthTimer=null,healthBusy=false;
 async function checkConnection(){
