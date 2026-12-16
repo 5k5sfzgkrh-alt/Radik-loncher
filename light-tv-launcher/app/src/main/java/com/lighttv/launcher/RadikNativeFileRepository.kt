@@ -64,22 +64,27 @@ class RadikNativeFileRepository {
         }
     }
 
-    private fun runRoot(command: String, maxBytes: Int): String? = try {
-        val process = ProcessBuilder("su", "0", "sh", "-c", command).redirectErrorStream(true).start()
-        val bytes = java.io.ByteArrayOutputStream()
-        val buffer = ByteArray(8192)
-        while (true) {
-            val count = process.inputStream.read(buffer)
-            if (count < 0) break
-            if (bytes.size() + count > maxBytes) {
-                process.destroyForcibly()
-                return null
+    private fun runRoot(command: String, maxBytes: Int): String? {
+        return try {
+            val process = ProcessBuilder("su", "0", "sh", "-c", command).redirectErrorStream(true).start()
+            val bytes = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var exceeded = false
+            while (true) {
+                val count = process.inputStream.read(buffer)
+                if (count < 0) break
+                if (bytes.size() + count > maxBytes) {
+                    exceeded = true
+                    process.destroyForcibly()
+                    break
+                }
+                bytes.write(buffer, 0, count)
             }
-            bytes.write(buffer, 0, count)
-        }
-        if (!process.waitFor(8, TimeUnit.SECONDS)) {
-            process.destroyForcibly()
-            null
-        } else if (process.exitValue() == 0) bytes.toString("UTF-8") else null
-    } catch (_: Exception) { null }
+            if (exceeded) null
+            else if (!process.waitFor(8, TimeUnit.SECONDS)) {
+                process.destroyForcibly()
+                null
+            } else if (process.exitValue() == 0) bytes.toString("UTF-8") else null
+        } catch (_: Exception) { null }
+    }
 }
