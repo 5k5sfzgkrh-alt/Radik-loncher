@@ -831,8 +831,11 @@ class RadikControlService : Service() {
 
     private fun executeKey(key: String): Boolean {
         if (key == "POWER") return executePowerToggle()
-        // Navigation keys go through the already-running input injector only.
-        return sendAdbInputCommand("K $key 0 0")
+        // Prefer the persistent low-latency injector; fall back to Android's
+        // standard input command if the vendor rejects an injected event.
+        if (sendAdbInputCommand("K $key 0 0")) return true
+        android.util.Log.w("РадикRemote", "Persistent input failed ($lastAdbInputError); trying input keyevent $key")
+        return runInputCommand(listOf("keyevent", key))
     }
 
     /**
@@ -1670,22 +1673,32 @@ class RadikControlService : Service() {
     private fun sendAdbInputCommand(command: String): Boolean = synchronized(adbInputLock) {
         if (!ensureAdbInputServerLocked()) return@synchronized false
         val writer = adbInputWriter ?: return@synchronized false
-        val responses = adbInputResponses
-        while (true) {
-            val pending = responses?.poll() ?: break
-            if (pending.startsWith("ERR")) {
-                lastAdbInputError = pending.take(200)
-                stopAdbInputServerLocked()
-                return@synchronized false
-            }
-        }
+        val responses = adbInputResponses ?: return@synchronized false
+        // Drop only stale acknowledgements before sending this command.
+        while (responses.poll() != null) { }
         try {
             writer.write(command)
             writer.newLine()
             writer.flush()
-            lastAdbInputError = ""
-            adbInputProcess?.isAlive == true
-        } catch (_: Exception) {
+            val reply = responses.poll(1500, TimeUnit.MILLISECONDS)
+            when {
+                reply == "OK" -> {
+                    lastAdbInputError = ""
+                    true
+                }
+                reply?.startsWith("ERR") == true -> {
+                    lastAdbInputError = reply.take(200)
+                    stopAdbInputServerLocked()
+                    false
+                }
+                else -> {
+                    lastAdbInputError = if (reply == null) "ADB_INPUT_ACK_TIMEOUT" else "ADB_INPUT_BAD_REPLY:$reply"
+                    stopAdbInputServerLocked()
+                    false
+                }
+            }
+        } catch (error: Exception) {
+            lastAdbInputError = "ADB_INPUT_IO:" + (error.message ?: error.javaClass.simpleName).take(140)
             stopAdbInputServerLocked()
             false
         }
