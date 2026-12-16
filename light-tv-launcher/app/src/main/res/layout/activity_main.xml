@@ -216,7 +216,6 @@
         </LinearLayout>
     </LinearLayout>
 
-    <include layout="@layout/view_file_explorer"/>
     <include layout="@layout/view_all_apps_library"/>
     <include layout="@layout/view_control_center"/>
 </FrameLayout>
