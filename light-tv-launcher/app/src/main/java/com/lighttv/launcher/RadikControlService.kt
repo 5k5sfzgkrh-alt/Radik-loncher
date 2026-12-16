@@ -1431,12 +1431,6 @@ class RadikControlService : Service() {
                         }
                     }
             }
-            val fileManagerKey = "$packageName#filemanager"
-            if (!prefs.getBoolean("hidden_$packageName", false)) {
-                found[fileManagerKey] = JSONObject().put("label", "Проводник Радик")
-                    .put("package", fileManagerKey).put("system", true).put("enabled", true)
-                    .put("launchable", true).put("favorite", prefs.getBoolean("fav_$packageName", false))
-            }
             found.values.sortedBy { it.optString("label").lowercase() }.forEach { entries.put(it) }
             JSONObject().put("ok", true).put("apps", entries)
         } catch (error: Exception) {
@@ -1448,7 +1442,6 @@ class RadikControlService : Service() {
     private fun updateInstalledAppFavorite(appKey: String, favorite: Boolean): Boolean {
         val prefs = getSharedPreferences("radik_launcher", MODE_PRIVATE)
         val key = when {
-            appKey == "$packageName#filemanager" -> packageName
             appKey.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")) -> {
                 try { packageManager.getApplicationInfo(appKey, 0) } catch (_: Exception) { return false }
                 appKey
@@ -1459,12 +1452,6 @@ class RadikControlService : Service() {
     }
 
     private fun launchInstalledApp(packageName: String): Boolean {
-        if (packageName == applicationContext.packageName + "#filemanager") {
-            return try {
-                startActivity(Intent(this, FileManagerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                true
-            } catch (_: Exception) { false }
-        }
         if (!packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))) return false
         return try {
             val intent = packageManager.getLeanbackLaunchIntentForPackage(packageName)
