@@ -402,6 +402,10 @@ class RadikControlService : Service() {
                 respond(client, 200, "application/manifest+json; charset=utf-8", manifest)
                 return
             }
+            if (method == "GET" && path == "/files-ui") {
+                respond(client, 200, "text/html; charset=utf-8", filesHtml())
+                return
+            }
             if (method == "GET" && path == "/") {
                 respond(client, 200, "text/html; charset=utf-8", remoteHtml())
                 return
@@ -1817,6 +1821,32 @@ class RadikControlService : Service() {
         socket.getOutputStream().apply { write(header.toByteArray(Charsets.UTF_8)); write(bytes); flush() }
     }
 
+    /**
+     * Standalone Gemini file workspace for Safari and the TV WebView.
+     * It reuses the same authenticated server and file-operation API, but removes
+     * the remote-control surface from the rendered page.
+     */
+    private fun filesHtml(): String {
+        val standaloneCss = """
+<style>
+body{max-width:1180px!important;padding:calc(12px + env(safe-area-inset-top)) 16px calc(18px + env(safe-area-inset-bottom))!important}
+.status,.haptic-switch,.haptic-label,.tabs,#remote-panel,#apps-panel,#terminal-panel{display:none!important}
+#files-panel{display:block!important;width:100%;margin:0 auto}
+.files-standalone-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 0 16px;padding:12px 16px;border:1px solid rgba(255,255,255,.18);border-radius:20px;background:rgba(255,255,255,.08);backdrop-filter:blur(20px)}
+.files-standalone-header strong{font-size:20px;letter-spacing:.3px}
+.files-standalone-header a{color:#fff;text-decoration:none;padding:10px 14px;border-radius:14px;background:linear-gradient(135deg,#0a84ff,#426dff);font-size:13px;font-weight:700}
+#files-panel .files-workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(230px,300px);gap:14px;align-items:start}
+#files-panel .files-info{position:sticky;top:10px;transform:none;width:auto;max-height:75vh;box-shadow:none!important}
+@media(max-width:700px){body{padding-left:10px!important;padding-right:10px!important}.files-standalone-header{padding:10px 12px}.files-standalone-header strong{font-size:17px}#files-panel .files-workspace{display:block}#files-panel .files-info{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,460px);max-height:82dvh}}
+</style>
+"""
+        return remoteHtml()
+            .replace("</style><body>", standaloneCss + "</style><body>")
+            .replace("<input class=\"haptic-switch\"",
+                "<header class=\"files-standalone-header\"><strong>RADIK · ФАЙЛЫ</strong><a href=\"/?k=$token\">← К пульту</a></header><input class=\"haptic-switch\"")
+            .replace("<title>Radik Spatial</title>", "<title>Radik · Файлы</title>")
+    }
+
     private fun remoteHtml(): String = """
 <!doctype html><html lang="ru"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#060b19">
@@ -2874,6 +2904,10 @@ function sourcePoint(clientX,clientY){
 }
 const tabNames=['remote','apps','files','terminal'];
 function selectTab(name){
+ if(name==='files'&&location.pathname!=='/files-ui'){
+  location.href='/files-ui?k='+encodeURIComponent(token)+'&tab=files';
+  return;
+ }
  tabNames.forEach(tab=>{
   document.getElementById(tab+'-panel').style.display=tab===name?'block':'none';
   document.getElementById('tab-'+tab).classList.toggle('active',tab===name);
