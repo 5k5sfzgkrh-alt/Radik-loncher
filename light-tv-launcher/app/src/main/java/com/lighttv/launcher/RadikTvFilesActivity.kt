@@ -114,7 +114,7 @@ class RadikTvFilesActivity : Activity() {
         if (pageLoaded || isFinishing || isDestroyed) return
         val remote = Uri.parse(RadikControlService.serverUrl)
         val local = remote.buildUpon()
-            .encodedAuthority("127.0.0.1:${remote.port}")
+            .encodedAuthority("localhost:${remote.port}")
             .appendQueryParameter("tab", "files")
             .appendQueryParameter("tv", "1")
             .build()
