@@ -2916,7 +2916,7 @@ function selectTab(name){
 tabNames.forEach(name=>document.getElementById('tab-'+name).addEventListener('click',()=>selectTab(name)));
 if(initialTab==='files')selectTab('files');
 // Start live automatically when the Safari remote opens; no extra button press required.
-if(params.get('tv')!=='1')startScreen();
+if(params.get('tv')!=='1'&&location.pathname!=='/files-ui')startScreen();
 
 async function loadApps(){
  const list=document.getElementById('apps-list');
@@ -3294,7 +3294,7 @@ async function checkProtocol(){
 checkProtocol();
 healthTimer=setInterval(checkConnection,15000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='hidden')checkConnection();});
-window.addEventListener('pageshow',()=>{checkConnection();if(!screenActive)startScreen();});
+window.addEventListener('pageshow',()=>{checkConnection();if(location.pathname!=='/files-ui'&&!screenActive)startScreen();});
 window.addEventListener('pagehide',()=>{
  screenActive=false;
  stopVideoStream();
