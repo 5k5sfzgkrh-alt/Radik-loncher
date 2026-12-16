@@ -2265,7 +2265,9 @@ button:focus,button:focus-visible,.tab:focus{outline:2px solid #fff!important;ou
 </div>
 </section>
 <script>
-const token=new URLSearchParams(location.search).get('k');
+const params=new URLSearchParams(location.search);
+const token=params.get('k');
+const initialTab=params.get('tab');
 const status=document.getElementById('s');
 const screen=document.getElementById('screen');
 const screenVideo=document.getElementById('screen-video');
@@ -2893,6 +2895,7 @@ function selectTab(name){
  if(name==='files')loadFiles(document.getElementById('files-path').value||'/storage/emulated/0');
 }
 tabNames.forEach(name=>document.getElementById('tab-'+name).addEventListener('click',()=>selectTab(name)));
+if(initialTab==='files')selectTab('files');
 // Start live automatically when the Safari remote opens; no extra button press required.
 startScreen();
 
