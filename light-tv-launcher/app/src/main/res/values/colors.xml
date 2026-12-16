@@ -6,4 +6,10 @@
 <color name="text_primary">#FFFFFF</color><color name="text_secondary">#B3FFFFFF</color>
 <color name="accent_ios_blue">#0A84FF</color><color name="accent_ios_cyan">#5AC8FA</color>
 <color name="accent_ios_emerald">#30D158</color><color name="accent_ios_amber">#FF9F0A</color>
+    <color name="files_background">#F2F2F7</color>
+    <color name="files_card">#FFFFFF</color>
+    <color name="files_separator">#E5E5EA</color>
+    <color name="files_blue">#007AFF</color>
+    <color name="files_text">#1C1C1E</color>
+    <color name="files_secondary">#8E8E93</color>
 </resources>
