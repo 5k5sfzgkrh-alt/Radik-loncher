@@ -2076,7 +2076,7 @@ body{background:#000!important;color:#f5f5f7!important}
 #files-panel .files-transfer-progress{display:block;width:100%;height:8px;margin:8px 0 2px;accent-color:var(--rf-blue)}
 #files-panel .files-transfer-progress[hidden]{display:none}
 #files-panel .files-transfer-label{min-height:16px;color:var(--rf-muted);font-size:11px}
-@media(min-width:700px){#files-panel .files-workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(230px,300px);gap:12px;align-items:start}#files-panel .files-info{position:sticky;top:10px;display:block!important;transform:none;width:auto;max-height:70vh;box-shadow:none!important}}
+@media(min-width:700px){#files-panel .files-workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(230px,300px);gap:12px;align-items:start}#files-panel .files-info{position:sticky;top:10px;transform:none;width:auto;max-height:70vh;box-shadow:none!important}}
 @media(max-width:420px){#files-panel .files-list-pane .manage-list.files-grid-view{grid-template-columns:repeat(2,minmax(0,1fr))}#files-panel .files-grid-view .manage-row{min-height:118px}}
 /* Radik iOS 0.6.4 compact remote layout */
 .remote-brand{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 8px}
