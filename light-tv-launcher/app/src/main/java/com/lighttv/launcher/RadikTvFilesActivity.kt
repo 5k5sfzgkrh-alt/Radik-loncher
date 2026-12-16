@@ -1,141 +1,254 @@
 package com.lighttv.launcher
 
-import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
-import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import android.widget.FrameLayout
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
 import android.widget.TextView
+import android.widget.Toast
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.Locale
 
-/**
- * TV view of the same Gemini file portal used by Safari.
- * The local web server and RadikWebFileManager remain the single source of truth.
- */
+/** Native Android View file browser. The Safari portal remains a separate web surface. */
 class RadikTvFilesActivity : Activity() {
-    private lateinit var webView: WebView
+    private val repository = RadikNativeFileRepository()
+    private val screenScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private lateinit var adapter: RadikNativeFilesAdapter
+    private lateinit var title: TextView
+    private lateinit var pathLabel: TextView
     private lateinit var status: TextView
-    private val handler = Handler(Looper.getMainLooper())
-    private var pageLoaded = false
+    private lateinit var search: EditText
+    private lateinit var hiddenSwitch: android.widget.Switch
+    private var currentPath = RadikNativeFileRepository.ROOT
+    private var allItems: List<RadikNativeFileItem> = emptyList()
 
-    private val waitForServer = object : Runnable {
-        override fun run() {
-            if (isFinishing || isDestroyed) return
-            if (RadikControlService.serverReady && RadikControlService.serverUrl.isNotBlank()) {
-                loadPortal()
-            } else {
-                status.text = "Подключаю файловый портал…"
-                handler.postDelayed(this, 250L)
-            }
-        }
-    }
-
-    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.BLACK
-        window.navigationBarColor = Color.BLACK
-        @Suppress("DEPRECATION")
-        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
-            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        window.statusBarColor = Color.rgb(242, 242, 247)
+        window.navigationBarColor = Color.rgb(242, 242, 247)
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+            View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        setContentView(R.layout.activity_radik_native_files)
 
-        val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        webView = WebView(this).apply {
-            setBackgroundColor(Color.BLACK)
-            isFocusable = true
-            isFocusableInTouchMode = true
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.loadsImagesAutomatically = true
-            settings.allowFileAccess = false
-            settings.allowContentAccess = false
-            webChromeClient = WebChromeClient()
-            webViewClient = object : WebViewClient() {
-                override fun onPageFinished(view: WebView?, url: String?) {
-                    pageLoaded = true
-                    status.visibility = View.GONE
-                    // Keep the Gemini portal's original responsive styling identical
-                    // on TV and Safari. Only move keyboard focus for D-pad navigation.
-                    view?.evaluateJavascript(
-                        "(function(){var first=document.querySelector('#files-list .manage-row, #files-go, #files-up');if(first)first.focus();" +
-                            "setTimeout(function(){var row=document.querySelector('#files-list .manage-row');if(row)row.focus();},900);" +
-                            "})();",
-                        null
-                    )
-                }
+        title = findViewById(R.id.filesTitle)
+        pathLabel = findViewById(R.id.filesPath)
+        status = findViewById(R.id.filesStatus)
+        search = findViewById(R.id.filesSearch)
+        hiddenSwitch = findViewById(R.id.filesShowHidden)
+        val list = findViewById<RecyclerView>(R.id.filesRecycler)
+        adapter = RadikNativeFilesAdapter(::onItemClick, ::showItemActions)
+        list.layoutManager = LinearLayoutManager(this)
+        list.adapter = adapter
+        list.setHasFixedSize(true)
+        list.itemAnimator = null
 
-                override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
-                    if (request?.isForMainFrame == true) {
-                        status.visibility = View.VISIBLE
-                        status.text = "Не удалось открыть проводник. Проверь подключение сервера."
-                    }
-                }
-            }
-        }
-        root.addView(webView, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-        ))
-        status = TextView(this).apply {
-            text = "Запускаю проводник Gemini…"
-            setTextColor(Color.WHITE)
-            textSize = 20f
-            gravity = Gravity.CENTER
-            setBackgroundColor(0xDD080D18.toInt())
-        }
-        root.addView(status, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-        ))
-        setContentView(root)
-
-        val serviceIntent = Intent(this, RadikControlService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
-        else startService(serviceIntent)
-        handler.post(waitForServer)
+        findViewById<View>(R.id.filesBack).setOnClickListener { navigateUp() }
+        findViewById<View>(R.id.filesRefresh).setOnClickListener { refresh() }
+        findViewById<View>(R.id.filesShortcutInternal).setOnClickListener { navigate(RadikNativeFileRepository.ROOT) }
+        findViewById<View>(R.id.filesShortcutDownload).setOnClickListener { navigate(RadikNativeFileRepository.ROOT + "/Download") }
+        findViewById<View>(R.id.filesShortcutDocuments).setOnClickListener { navigate(RadikNativeFileRepository.ROOT + "/Documents") }
+        hiddenSwitch.setOnCheckedChangeListener { _, _ -> applyFilter() }
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = applyFilter()
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        })
+        refresh()
     }
 
-    private fun loadPortal() {
-        if (pageLoaded || isFinishing || isDestroyed) return
-        val remote = Uri.parse(RadikControlService.serverUrl)
-        val local = remote.buildUpon()
-            .encodedAuthority("localhost:${remote.port}")
-            .encodedPath("/files-ui")
-            .appendQueryParameter("tab", "files")
-            .appendQueryParameter("tv", "1")
-            .build()
-            .toString()
-        webView.loadUrl(local)
-        webView.requestFocus()
+    private fun navigate(path: String) {
+        val root = File(RadikNativeFileRepository.ROOT).canonicalPath
+        val candidate = try { File(path).canonicalPath } catch (_: Exception) { return }
+        if (candidate != root && !candidate.startsWith(root + File.separator)) {
+            toast("Путь вне внутреннего хранилища недоступен")
+            return
+        }
+        currentPath = candidate
+        search.setText("")
+        refresh()
+    }
+
+    private fun navigateUp() {
+        if (currentPath == RadikNativeFileRepository.ROOT) return
+        val parent = File(currentPath).parentFile?.canonicalPath ?: RadikNativeFileRepository.ROOT
+        navigate(parent)
+    }
+
+    private fun refresh() {
+        title.text = File(currentPath).name.ifEmpty { "Внутренняя память" }
+        pathLabel.text = currentPath
+        findViewById<View>(R.id.filesBack).isEnabled = currentPath != RadikNativeFileRepository.ROOT
+        status.text = "Читаю каталог…"
+        screenScope.launch {
+            try {
+                val items = withContext(Dispatchers.IO) { repository.list(currentPath) }
+                allItems = items
+                applyFilter()
+                val visibleCount = items.count { hiddenSwitch.isChecked || !it.isHidden }
+                status.text = if (visibleCount == 0) "Папка пуста" else "$visibleCount элементов"
+                if (adapter.itemCount > 0) {
+                    findViewById<RecyclerView>(R.id.filesRecycler).post {
+                        if (findViewById<RecyclerView>(R.id.filesRecycler).findFocus() == null) {
+                            findViewById<RecyclerView>(R.id.filesRecycler).getChildAt(0)?.requestFocus()
+                        }
+                    }
+                }
+            } catch (error: Exception) {
+                allItems = emptyList()
+                adapter.submitList(emptyList())
+                status.text = error.message ?: "Не удалось прочитать папку"
+            }
+        }
+    }
+
+    private fun applyFilter() {
+        if (!::adapter.isInitialized) return
+        val query = search.text?.toString()?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        val filtered = allItems.filter { item ->
+            (hiddenSwitch.isChecked || !item.isHidden) &&
+                (query.isEmpty() || item.name.lowercase(Locale.ROOT).contains(query))
+        }
+        adapter.submitList(filtered)
+        if (filtered.isEmpty() && allItems.isNotEmpty()) status.text = "Ничего не найдено"
+        else if (allItems.isEmpty()) status.text = "Папка пуста или нет доступа"
+        else status.text = "${filtered.size} элементов"
+    }
+
+    private fun onItemClick(item: RadikNativeFileItem) {
+        if (item.isDirectory) navigate(item.path) else openFile(item)
+    }
+
+    private fun showItemActions(item: RadikNativeFileItem) {
+        val actions = arrayOf("Открыть", "Копировать путь", "Переименовать", "Удалить")
+        AlertDialog.Builder(this)
+            .setTitle(item.name)
+            .setItems(actions) { _, which ->
+                when (which) {
+                    0 -> onItemClick(item)
+                    1 -> copyPath(item.path)
+                    2 -> renameItem(item)
+                    3 -> confirmDelete(item)
+                }
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun copyPath(path: String) {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Путь к файлу", path))
+        toast("Путь скопирован")
+    }
+
+    private fun renameItem(item: RadikNativeFileItem) {
+        val input = EditText(this).apply {
+            setSingleLine(true)
+            setText(item.name)
+            setSelection(text.length)
+            hint = "Новое имя"
+        }
+        AlertDialog.Builder(this).setTitle("Переименовать")
+            .setView(input)
+            .setPositiveButton("Сохранить") { _, _ ->
+                val newName = input.text.toString().trim()
+                if (newName.isBlank() || newName == "." || newName == ".." ||
+                    newName.contains('/') || newName.contains('\\')) {
+                    toast("Недопустимое имя")
+                } else runFileAction { repository.rename(item.path, newName) }
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun confirmDelete(item: RadikNativeFileItem) {
+        AlertDialog.Builder(this).setTitle("Удалить?")
+            .setMessage("«${item.name}» будет удалён без корзины.")
+            .setPositiveButton("Удалить") { _, _ -> runFileAction { repository.delete(item.path) } }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun runFileAction(action: () -> org.json.JSONObject) {
+        status.text = "Выполняю…"
+        screenScope.launch {
+            val result = withContext(Dispatchers.IO) { action() }
+            val message = result.optString("message", "Готово")
+            toast(message)
+            if (result.optBoolean("ok")) refresh() else status.text = message
+        }
+    }
+
+    private fun openFile(item: RadikNativeFileItem) {
+        val extension = item.name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        if (extension in setOf("txt", "json", "xml", "log", "md", "ini", "cfg", "prop", "conf")) {
+            screenScope.launch {
+                try {
+                    val text = withContext(Dispatchers.IO) { repository.readText(item.path) }
+                    val body = TextView(this@RadikTvFilesActivity).apply {
+                        setTextColor(Color.rgb(28, 28, 30))
+                        textSize = 14f
+                        setTextIsSelectable(true)
+                        setPadding(20, 16, 20, 16)
+                        this.text = text
+                    }
+                    val scroll = android.widget.ScrollView(this@RadikTvFilesActivity).apply { addView(body) }
+                    AlertDialog.Builder(this@RadikTvFilesActivity).setTitle(item.name)
+                        .setView(scroll).setPositiveButton("Закрыть", null).show()
+                } catch (error: Exception) { toast(error.message ?: "Не удалось открыть текст") }
+            }
+            return
+        }
+        try {
+            val file = File(item.path)
+            val uri: Uri = RootFileProvider.createUri(this, file)
+            val mime = android.webkit.MimeTypeMap.getSingleton()
+                .getMimeTypeFromExtension(extension) ?: if (extension == "apk") {
+                    "application/vnd.android.package-archive"
+                } else "application/octet-stream"
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, mime)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(intent, "Открыть файл"))
+        } catch (_: Exception) {
+            toast("Нет приложения для открытия этого файла")
+        }
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK) {
+            if (currentPath != RadikNativeFileRepository.ROOT) {
+                navigateUp()
+                return true
+            }
             finish()
             return true
         }
         return super.onKeyDown(keyCode, event)
     }
 
+    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+
     override fun onDestroy() {
-        handler.removeCallbacks(waitForServer)
-        if (::webView.isInitialized) {
-            webView.stopLoading()
-            webView.loadUrl("about:blank")
-            webView.clearHistory()
-            webView.removeAllViews()
-            webView.destroy()
-        }
+        screenScope.cancel()
         super.onDestroy()
     }
 }
