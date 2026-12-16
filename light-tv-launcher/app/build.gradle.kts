@@ -16,8 +16,8 @@ android {
         applicationId = "com.radik.ios.tv"
         minSdk = 26
         targetSdk = 34
-        versionCode = 50
-        versionName = "Radik Gemini 1.3"
+        versionCode = 51
+        versionName = "Radik Gemini 1.4"
     }
 
     signingConfigs {
@@ -54,6 +54,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
     implementation("com.google.zxing:core:3.5.3")
     // Hardware-first WebRTC build without software video codecs to limit TV CPU/RAM load.
