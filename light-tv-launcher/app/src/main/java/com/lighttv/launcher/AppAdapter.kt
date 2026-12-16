@@ -9,7 +9,8 @@ import androidx.recyclerview.widget.RecyclerView
 
 class AppAdapter(
     private var items: List<AppInfo>,
-    private val onAppClick: (AppInfo) -> Unit
+    private val onAppClick: (AppInfo) -> Unit,
+    private val accentColorProvider: () -> Int = { RadikMetroTheme.blue }
 ) : RecyclerView.Adapter<AppAdapter.Holder>() {
 
     class Holder(view: View) : RecyclerView.ViewHolder(view) {
@@ -27,9 +28,9 @@ class AppAdapter(
         holder.itemView.setOnFocusChangeListener { view, focused ->
             val scale = if (focused) 1.06f else 1f
             view.animate().scaleX(scale).scaleY(scale).setDuration(120).start()
-            view.foreground = if (focused) RadikMetroTheme.focusOutline(view.context) else null
+            view.foreground = if (focused) RadikMetroTheme.focusOutline(view.context, accentColorProvider()) else null
             holder.name.setTextColor(
-                if (focused) RadikMetroTheme.accent(view.context) else android.graphics.Color.WHITE
+                if (focused) accentColorProvider() else android.graphics.Color.WHITE
             )
         }
         holder.itemView.setOnClickListener { onAppClick(app) }
