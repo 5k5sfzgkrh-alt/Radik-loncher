@@ -76,6 +76,7 @@ class RadikTvFilesActivity : Activity() {
                             "'#files-list .manage-row{min-height:68px!important;padding:16px!important;font-size:18px!important}' +" +
                             "'#files-panel input{min-height:54px!important;font-size:17px!important}';document.head.appendChild(s);" +
                             "var first=document.querySelector('#files-list .manage-row, #files-go, #files-up');if(first)first.focus();" +
+                            "setTimeout(function(){var row=document.querySelector('#files-list .manage-row');if(row)row.focus();},900);" +
                             "})();",
                         null
                     )
