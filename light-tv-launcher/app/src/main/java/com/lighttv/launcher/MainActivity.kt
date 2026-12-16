@@ -338,6 +338,9 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnRemotePill).setOnClickListener {
             startActivity(Intent(this, RadikControlPairingActivity::class.java))
         }
+        findViewById<View>(R.id.btnTerminalPill).setOnClickListener {
+            startActivity(Intent(this, TerminalActivity::class.java))
+        }
         val openLibrary = {
             library.visibility = View.VISIBLE
             findViewById<View>(R.id.btnCloseLibrary).requestFocus()
@@ -354,7 +357,7 @@ class MainActivity : AppCompatActivity() {
             toast("Память обновлена")
         }
         listOf(
-            R.id.btnSearchPill, R.id.btnFilesPill, R.id.btnRemotePill,
+            R.id.btnSearchPill, R.id.btnFilesPill, R.id.btnRemotePill, R.id.btnTerminalPill,
             R.id.btnControlCenter, R.id.widgetFilesCard, R.id.widgetBoostCard
         ).forEach { id ->
             val view = findViewById<View>(id)
