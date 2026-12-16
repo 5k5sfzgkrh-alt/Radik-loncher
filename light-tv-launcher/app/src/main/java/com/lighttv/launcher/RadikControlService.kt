@@ -2884,7 +2884,7 @@ function selectTab(name){
 tabNames.forEach(name=>document.getElementById('tab-'+name).addEventListener('click',()=>selectTab(name)));
 if(initialTab==='files')selectTab('files');
 // Start live automatically when the Safari remote opens; no extra button press required.
-startScreen();
+if(params.get('tv')!=='1')startScreen();
 
 async function loadApps(){
  const list=document.getElementById('apps-list');

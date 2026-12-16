@@ -80,6 +80,7 @@
         <activity android:name=".OptimizationActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".RadikControlPairingActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".TerminalActivity" android:exported="false" android:screenOrientation="landscape" />
+        <activity android:name=".RadikTvFilesActivity" android:exported="false" android:screenOrientation="landscape" />
         <service android:name=".RadikControlService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="connectedDevice|mediaProjection" />
         <service
             android:name=".RadiqKeyboardService"

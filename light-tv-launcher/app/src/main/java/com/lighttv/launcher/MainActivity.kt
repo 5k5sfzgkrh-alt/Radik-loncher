@@ -185,10 +185,8 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun openSafariFiles() {
-        startActivity(Intent(this, RadikControlPairingActivity::class.java).apply {
-            putExtra(RadikControlPairingActivity.EXTRA_REMOTE_TAB, "files")
-        })
+    private fun openTvFiles() {
+        startActivity(Intent(this, RadikTvFilesActivity::class.java))
     }
 
     private fun setupButtons() {
@@ -202,8 +200,8 @@ class MainActivity : AppCompatActivity() {
             library.visibility = View.VISIBLE
             findViewById<View>(R.id.btnCloseLibrary).requestFocus()
         }
-        findViewById<View>(R.id.btnFilesPill).setOnClickListener { openSafariFiles() }
-        findViewById<View>(R.id.widgetFilesCard).setOnClickListener { openSafariFiles() }
+        findViewById<View>(R.id.btnFilesPill).setOnClickListener { openTvFiles() }
+        findViewById<View>(R.id.widgetFilesCard).setOnClickListener { openTvFiles() }
         findViewById<View>(R.id.btnSearchPill).setOnClickListener { openLibrary() }
         findViewById<View>(R.id.btnControlCenter).setOnClickListener {
             control.visibility = View.VISIBLE
