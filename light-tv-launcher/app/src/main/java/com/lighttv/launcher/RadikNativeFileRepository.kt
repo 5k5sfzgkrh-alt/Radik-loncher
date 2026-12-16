@@ -36,7 +36,7 @@ class RadikNativeFileRepository {
                 RadikNativeFileItem(name, path.trimEnd('/') + "/" + name, directory,
                     fields[3].toLongOrNull() ?: 0L, fields[4].toLongOrNull() ?: 0L)
             } catch (_: Exception) { null }
-        }.sortedWith(compareBy<RadikNativeFileItem> { !it.isDirectory }.thenBy { it.name.lowercase() }).take(2000)
+        }.sortedWith(compareBy<RadikNativeFileItem> { !it.isDirectory }.thenBy { it.name.lowercase() }).take(2000).toList()
     }
 
     fun readText(path: String): String {
