@@ -377,7 +377,7 @@ class MainActivity : AppCompatActivity() {
         mainAdapter.notifyDataSetChanged()
         if (::libAdapter.isInitialized) libAdapter.notifyDataSetChanged()
         listOf(
-            R.id.btnSearchPill, R.id.btnFilesPill, R.id.btnRemotePill,
+            R.id.btnSearchPill, R.id.btnFilesPill, R.id.btnRemotePill, R.id.btnTerminalPill,
             R.id.btnControlCenter, R.id.widgetFilesCard, R.id.widgetBoostCard
         ).forEach { id ->
             val view = findViewById<View>(id)
