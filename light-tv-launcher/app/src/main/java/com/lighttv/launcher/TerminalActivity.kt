@@ -78,13 +78,13 @@ class TerminalActivity : Activity() {
         val toolbar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(10)) }
         rootButton = makeButton("ROOT: ВЫКЛ", Color.rgb(74, 83, 94)) { requestRootMode() }
         rootButton.isEnabled = false
-        toolbar.addView(rootButton, LinearLayout.LayoutParams(0, 46, 1.2f))
+        toolbar.addView(rootButton, LinearLayout.LayoutParams(0, dp(46), 1.2f))
         toolbar.addView(makeButton("ИСТОРИЯ ↑", Color.rgb(45, 70, 86)) { showPreviousCommand() },
-            LinearLayout.LayoutParams(0, 46, 1f))
+            LinearLayout.LayoutParams(0, dp(46), 1f))
         toolbar.addView(makeButton("ИСТОРИЯ ↓", Color.rgb(45, 70, 86)) { showNextCommand() },
-            LinearLayout.LayoutParams(0, 46, 1f))
+            LinearLayout.LayoutParams(0, dp(46), 1f))
         toolbar.addView(makeButton("КОПИРОВАТЬ", Color.rgb(0, 105, 125)) { copyOutput() },
-            LinearLayout.LayoutParams(0, 46, 1f))
+            LinearLayout.LayoutParams(0, dp(46), 1f))
         root.addView(toolbar)
 
         output = TextView(this).apply {
@@ -124,7 +124,7 @@ class TerminalActivity : Activity() {
                 input.setText(command)
                 input.setSelection(input.text.length)
                 executeInput()
-            }, LinearLayout.LayoutParams(-2, 42).apply { setMargins(0, 4, 6, 4) })
+            }, LinearLayout.LayoutParams(-2, dp(42)).apply { setMargins(0, 4, 6, 4) })
         }
         shortcuts.addView(shortcutRow)
         root.addView(shortcuts, LinearLayout.LayoutParams(-1, dp(48)).apply {
@@ -236,6 +236,7 @@ class TerminalActivity : Activity() {
             runShell("id", true) { rootCode, rootResult ->
                 rootAvailable = rootCode == 0 && rootResult.contains("uid=0")
                 rootButton.isEnabled = rootAvailable
+                rootButton.alpha = if (rootAvailable) 1f else 0.45f
                 append(if (rootAvailable) "ROOT: подтверждён. По умолчанию выключен.\n"
                     else "ROOT: не обнаружен. Обычный shell остаётся доступен.\n")
             }
@@ -251,7 +252,7 @@ class TerminalActivity : Activity() {
                 .setPositiveButton("Включить ROOT") { _, _ ->
                     rootMode = true
                     rootButton.text = "ROOT: ВКЛ"
-                    rootButton.setBackgroundColor(Color.rgb(160, 45, 35))
+                    rootButton.background = RadikMetroTheme.tile(RadikMetroTheme.red, true)
                     append("\n[ROOT SHELL ВКЛЮЧЁН]\n")
                 }
                 .setNegativeButton("Отмена", null)
@@ -259,7 +260,7 @@ class TerminalActivity : Activity() {
         } else {
             rootMode = false
             rootButton.text = "ROOT: ВЫКЛ"
-            rootButton.setBackgroundColor(Color.rgb(74, 83, 94))
+            rootButton.background = RadikMetroTheme.tile(Color.rgb(74, 83, 94))
             append("\n[ROOT SHELL ВЫКЛЮЧЁН]\n")
         }
     }
