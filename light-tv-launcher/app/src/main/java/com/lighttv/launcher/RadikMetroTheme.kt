@@ -45,14 +45,14 @@ object RadikMetroTheme {
         return GradientDrawable(GradientDrawable.Orientation.TL_BR, colors)
     }
 
-    fun focusOutline(context: Context): GradientDrawable =
+    fun focusOutline(context: Context, accentColor: Int = accent(context)): GradientDrawable =
         GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             setColor(Color.TRANSPARENT)
             cornerRadius = 24f * context.resources.displayMetrics.density
             setStroke(
                 (2f * context.resources.displayMetrics.density).toInt().coerceAtLeast(2),
-                accent(context)
+                accentColor
             )
         }
 
