@@ -1,17 +1,13 @@
 package com.lighttv.launcher
 
-import android.Manifest
 import android.app.ActivityManager
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.StatFs
-import android.provider.Settings
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
@@ -21,42 +17,31 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import java.io.File
 import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
     private lateinit var apps: List<AppInfo>
     private lateinit var mainAdapter: AppAdapter
     private lateinit var libAdapter: AppAdapter
-    private lateinit var files: FileAdapter
-    private lateinit var explorer: View
     private lateinit var library: View
     private lateinit var control: View
     private lateinit var island: TextView
     private lateinit var ram: TextView
     private lateinit var storage: TextView
-    private lateinit var path: TextView
-    private lateinit var empty: TextView
-    private lateinit var storageInfo: TextView
-    private lateinit var grant: View
     private lateinit var homeRoot: View
     private lateinit var clockText: TextView
     private lateinit var dateText: TextView
     private lateinit var weatherSummary: TextView
     private lateinit var weatherController: RadikTimeWeatherAccentController
 
-    private var dir = Environment.getExternalStorageDirectory()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         homeRoot = findViewById(R.id.homeRoot)
-        explorer = findViewById(R.id.overlayFileExplorer)
         library = findViewById(R.id.overlayAppLibrary)
         control = findViewById(R.id.overlayControlCenter)
         island = findViewById(R.id.tvIslandStatus)
@@ -82,7 +67,6 @@ class MainActivity : AppCompatActivity() {
         main.adapter = mainAdapter
 
         setupLibrary()
-        setupExplorer()
         setupButtons()
         setupControl()
         stats()
@@ -155,139 +139,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun setupExplorer() {
-        path = findViewById(R.id.tvFeCurrentPath)
-        empty = findViewById(R.id.tvFeEmptyHint)
-        storageInfo = findViewById(R.id.tvFeStorageInfo)
-        grant = findViewById(R.id.btnFeGrantPerm)
-        val recycler = findViewById<RecyclerView>(R.id.rvFileList)
-        recycler.layoutManager = LinearLayoutManager(this)
-        files = FileAdapter(
-            emptyList(),
-            { item -> if (item.isDirectory) browse(item.file) else openFile(item.file) },
-            { item -> delete(item) }
-        )
-        recycler.adapter = files
-        findViewById<View>(R.id.feNavInternal).setOnClickListener {
-            browse(Environment.getExternalStorageDirectory())
-        }
-        findViewById<View>(R.id.feNavUsb).setOnClickListener { usb() }
-        findViewById<View>(R.id.feNavDownloads).setOnClickListener {
-            browse(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS))
-        }
-        findViewById<View>(R.id.feNavMovies).setOnClickListener {
-            browse(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES))
-        }
-        findViewById<View>(R.id.btnFeUp).setOnClickListener {
-            dir.parentFile?.let { browse(it) } ?: toast("Корневой каталог")
-        }
-        grant.setOnClickListener { permission() }
-        findViewById<View>(R.id.btnCloseExplorer).setOnClickListener {
-            explorer.visibility = View.GONE
-        }
-    }
-
-    private fun openExplorer() {
-        explorer.visibility = View.VISIBLE
-        checkPermission()
-        browse(dir)
-        findViewById<View>(R.id.feNavInternal).requestFocus()
-    }
-
-    private fun checkPermission() {
-        val allowed = if (Build.VERSION.SDK_INT >= 30) {
-            Environment.isExternalStorageManager()
-        } else {
-            ContextCompat.checkSelfPermission(
-                this, Manifest.permission.READ_EXTERNAL_STORAGE
-            ) == PackageManager.PERMISSION_GRANTED
-        }
-        grant.visibility = if (allowed) View.GONE else View.VISIBLE
-    }
-
-    private fun permission() {
-        if (Build.VERSION.SDK_INT >= 30) {
-            try {
-                startActivity(
-                    Intent(
-                        Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                        Uri.parse("package:$packageName")
-                    )
-                )
-            } catch (_: Exception) {
-                startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
-            }
-        } else {
-            ActivityCompat.requestPermissions(
-                this,
-                arrayOf(
-                    Manifest.permission.READ_EXTERNAL_STORAGE,
-                    Manifest.permission.WRITE_EXTERNAL_STORAGE
-                ),
-                101
-            )
-        }
-    }
-
-    private fun usb() {
-        val devices = File("/storage").listFiles()
-            ?.filter { it.isDirectory && it.name != "emulated" && it.name != "self" && it.canRead() }
-            .orEmpty()
-        files.updateFiles(devices.map { FileItem(it, "USB • ${it.name}", true, it.absolutePath) })
-        path.text = "/storage"
-        empty.visibility = if (devices.isEmpty()) View.VISIBLE else View.GONE
-        if (devices.isEmpty()) toast("USB не обнаружен")
-    }
-
-    private fun browse(directory: File) {
-        dir = directory
-        path.text = directory.absolutePath
-        val list = directory.listFiles()
-            ?.filterNot { it.name.startsWith(".") }
-            ?.sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase(Locale.ROOT) })
-            .orEmpty()
-        val mapped = list.map { file ->
-            FileItem(
-                file,
-                file.name,
-                file.isDirectory,
-                if (file.isDirectory) "Папка • ${file.listFiles()?.size ?: 0}"
-                else "Файл • ${size(file.length())}"
-            )
-        }
-        files.updateFiles(mapped)
-        empty.visibility = if (mapped.isEmpty()) View.VISIBLE else View.GONE
-    }
-
-    private fun openFile(file: File) {
-        try {
-            val mime = android.webkit.MimeTypeMap.getSingleton()
-                .getMimeTypeFromExtension(file.extension.lowercase(Locale.ROOT)) ?: "*/*"
-            startActivity(
-                Intent.createChooser(
-                    Intent(Intent.ACTION_VIEW)
-                        .setDataAndType(Uri.fromFile(file), mime)
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
-                    "Открыть с помощью"
-                )
-            )
-        } catch (_: Exception) {
-            toast("Нет приложения для открытия файла")
-        }
-    }
-
-    private fun delete(item: FileItem) {
-        AlertDialog.Builder(this)
-            .setTitle("Удалить объект?")
-            .setMessage("Удалить «${item.displayName}»?")
-            .setPositiveButton("Удалить") { _, _ ->
-                val deleted = if (item.isDirectory) item.file.deleteRecursively() else item.file.delete()
-                if (deleted) browse(dir) else toast("Не удалось удалить")
-            }
-            .setNegativeButton("Отмена", null)
-            .show()
-    }
-
     private fun size(bytes: Long): String = when {
         bytes < 1024 -> "$bytes Б"
         bytes < 1_048_576 -> String.format(Locale.US, "%.1f КБ", bytes / 1024.0)
@@ -305,7 +156,6 @@ class MainActivity : AppCompatActivity() {
         try {
             val stat = StatFs(Environment.getExternalStorageDirectory().path)
             storage.text = "Свободно ${size(stat.availableBytes)} из ${size(stat.totalBytes)}"
-            storageInfo.text = storage.text
         } catch (_: Exception) {
             // Storage details are optional; the launcher remains usable without them.
         }
@@ -334,6 +184,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun openSafariFiles() {
+        startActivity(Intent(this, RadikControlPairingActivity::class.java).apply {
+            putExtra(RadikControlPairingActivity.EXTRA_REMOTE_TAB, "files")
+        })
+    }
+
     private fun setupButtons() {
         findViewById<View>(R.id.btnRemotePill).setOnClickListener {
             startActivity(Intent(this, RadikControlPairingActivity::class.java))
@@ -345,8 +201,8 @@ class MainActivity : AppCompatActivity() {
             library.visibility = View.VISIBLE
             findViewById<View>(R.id.btnCloseLibrary).requestFocus()
         }
-        findViewById<View>(R.id.btnFilesPill).setOnClickListener { openExplorer() }
-        findViewById<View>(R.id.widgetFilesCard).setOnClickListener { openExplorer() }
+        findViewById<View>(R.id.btnFilesPill).setOnClickListener { openSafariFiles() }
+        findViewById<View>(R.id.widgetFilesCard).setOnClickListener { openSafariFiles() }
         findViewById<View>(R.id.btnSearchPill).setOnClickListener { openLibrary() }
         findViewById<View>(R.id.btnControlCenter).setOnClickListener {
             control.visibility = View.VISIBLE
