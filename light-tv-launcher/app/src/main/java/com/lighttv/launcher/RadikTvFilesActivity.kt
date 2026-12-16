@@ -32,7 +32,7 @@ class RadikTvFilesActivity : Activity() {
     private val repository = RadikNativeFileRepository()
     private val screenScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private lateinit var adapter: RadikNativeFilesAdapter
-    private lateinit var title: TextView
+    private lateinit var directoryTitle: TextView
     private lateinit var pathLabel: TextView
     private lateinit var status: TextView
     private lateinit var search: EditText
@@ -48,7 +48,7 @@ class RadikTvFilesActivity : Activity() {
             View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         setContentView(R.layout.activity_radik_native_files)
 
-        title = findViewById(R.id.filesTitle)
+        directoryTitle = findViewById(R.id.filesTitle)
         pathLabel = findViewById(R.id.filesPath)
         status = findViewById(R.id.filesStatus)
         search = findViewById(R.id.filesSearch)
@@ -93,7 +93,7 @@ class RadikTvFilesActivity : Activity() {
     }
 
     private fun refresh() {
-        title.text = File(currentPath).name.ifEmpty { "Внутренняя память" }
+        directoryTitle.text = File(currentPath).name.ifEmpty { "Внутренняя память" }
         pathLabel.text = currentPath
         findViewById<View>(R.id.filesBack).isEnabled = currentPath != RadikNativeFileRepository.ROOT
         status.text = "Читаю каталог…"
