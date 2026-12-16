@@ -31,7 +31,7 @@ class TerminalActivity : Activity() {
     private val bg = RadikMetroTheme.background
     private val panel = RadikMetroTheme.surface
     private val textColor get() = RadikMetroTheme.text
-    private val accent = RadikMetroTheme.blue
+    private val accent: Int by lazy { RadikMetroTheme.accent(this) }
     private val history = mutableListOf<String>()
     private lateinit var output: TextView
     private lateinit var input: EditText
@@ -54,16 +54,28 @@ class TerminalActivity : Activity() {
         loadHistory()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(22, 12, 22, 10)
+            setPadding(dp(22), dp(14), dp(22), dp(14))
             setBackgroundColor(bg)
         }
-        root.addView(TextView(this).apply {
-            text = "ТЕРМИНАЛ"
-            textSize = 23f
-            setTextColor(Color.WHITE)
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, dp(12))
+            addView(TextView(this@TerminalActivity).apply {
+                text = "ТЕРМИНАЛ"
+                textSize = 24f
+                setTextColor(textColor)
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                letterSpacing = 0.06f
+            })
+            addView(TextView(this@TerminalActivity).apply {
+                text = "СИСТЕМНАЯ КОНСОЛЬ • RADIK"
+                textSize = 10f
+                setTextColor(RadikMetroTheme.secondaryText)
+                letterSpacing = 0.12f
+                setPadding(0, dp(3), 0, 0)
+            })
         })
-        val toolbar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val toolbar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(10)) }
         rootButton = makeButton("ROOT: ВЫКЛ", Color.rgb(74, 83, 94)) { requestRootMode() }
         rootButton.isEnabled = false
         toolbar.addView(rootButton, LinearLayout.LayoutParams(0, 46, 1.2f))
@@ -80,16 +92,19 @@ class TerminalActivity : Activity() {
             textSize = 13f
             typeface = android.graphics.Typeface.MONOSPACE
             setTextColor(textColor)
-            setPadding(12, 10, 12, 10)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
             setTextIsSelectable(true)
-            setBackgroundColor(panel)
+            setLineSpacing(dp(2).toFloat(), 1f)
+            background = RadikMetroTheme.glassCard(this@TerminalActivity, accent)
         }
         val outputScroll = ScrollView(this).apply {
             isFillViewport = true
             isFocusable = false
         }
         outputScroll.addView(output)
-        root.addView(outputScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(outputScroll, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+            setMargins(0, 0, 0, dp(10))
+        })
 
         val shortcuts = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
@@ -112,7 +127,9 @@ class TerminalActivity : Activity() {
             }, LinearLayout.LayoutParams(-2, 42).apply { setMargins(0, 4, 6, 4) })
         }
         shortcuts.addView(shortcutRow)
-        root.addView(shortcuts)
+        root.addView(shortcuts, LinearLayout.LayoutParams(-1, dp(48)).apply {
+            setMargins(0, 0, 0, dp(8))
+        })
 
         input = EditText(this).apply {
             hint = "Введите команду…"
@@ -121,7 +138,8 @@ class TerminalActivity : Activity() {
             setTextColor(Color.WHITE)
             setHintTextColor(Color.GRAY)
             imeOptions = EditorInfo.IME_ACTION_GO
-            setPadding(12, 5, 12, 5)
+            setPadding(dp(16), dp(5), dp(16), dp(5))
+            background = RadikMetroTheme.glassCard(this@TerminalActivity, accent)
             isFocusable = true
             isFocusableInTouchMode = true
             setOnEditorActionListener { _, actionId, event ->
@@ -133,7 +151,9 @@ class TerminalActivity : Activity() {
                 } else false
             }
         }
-        root.addView(input, LinearLayout.LayoutParams(-1, 52))
+        root.addView(input, LinearLayout.LayoutParams(-1, dp(54)).apply {
+            setMargins(0, 0, 0, dp(8))
+        })
 
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         runButton = makeButton("ВЫПОЛНИТЬ  ▶", Color.rgb(0, 105, 125)) { executeInput() }
@@ -145,7 +165,7 @@ class TerminalActivity : Activity() {
             LinearLayout.LayoutParams(0, 50, 1f))
         actions.addView(makeButton("НАЗАД", Color.rgb(70, 70, 70)) { finish() },
             LinearLayout.LayoutParams(0, 50, 1f))
-        root.addView(actions)
+        root.addView(actions, LinearLayout.LayoutParams(-1, dp(52)))
         setContentView(root)
         if (RadikTerminalBridge.inputText.isNotEmpty()) {
             input.setText(RadikTerminalBridge.inputText)
@@ -199,11 +219,12 @@ class TerminalActivity : Activity() {
         isFocusable = true
         isFocusableInTouchMode = false
         setOnFocusChangeListener { view, focused ->
-            view.background = RadikMetroTheme.tile(color, focused)
-            view.alpha = if (focused) 1f else 0.88f
-            view.scaleX = if (focused) 1.035f else 1f
-            view.scaleY = if (focused) 1.035f else 1f
-            view.elevation = if (focused) 8f else 0f
+            view.background = RadikMetroTheme.tile(if (color == RadikMetroTheme.blue) accent else color, focused)
+            view.foreground = if (focused) RadikMetroTheme.focusOutline(this, accent) else null
+            view.alpha = if (focused) 1f else 0.92f
+            view.scaleX = if (focused) 1.025f else 1f
+            view.scaleY = if (focused) 1.025f else 1f
+            view.elevation = if (focused) dp(5).toFloat() else 0f
         }
         setOnClickListener { action() }
     }
@@ -385,6 +406,8 @@ class TerminalActivity : Activity() {
         clipboard.setPrimaryClip(ClipData.newPlainText("Radik terminal output", output.text))
         Toast.makeText(this, "Вывод скопирован", Toast.LENGTH_SHORT).show()
     }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt().coerceAtLeast(1)
 
     private fun quote(value: String) = "'" + value.replace("'", "'\\''") + "'"
 
