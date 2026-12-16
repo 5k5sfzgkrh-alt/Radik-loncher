@@ -314,11 +314,6 @@ class MainActivity : AppCompatActivity() {
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
         when {
-            explorer.visibility == View.VISIBLE -> {
-                if (dir != Environment.getExternalStorageDirectory() && dir.parentFile != null) {
-                    browse(dir.parentFile!!)
-                } else explorer.visibility = View.GONE
-            }
             library.visibility == View.VISIBLE -> library.visibility = View.GONE
             control.visibility == View.VISIBLE -> control.visibility = View.GONE
             else -> super.onBackPressed()
