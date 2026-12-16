@@ -2,7 +2,7 @@ name: Radik Gemini UI with existing Chrome remote
 
 on:
   push:
-    branches: [radik-gemini-update]
+    branches: [radik-gemini-update, radik-gemini-1.3-standalone-files]
     paths:
       - "light-tv-launcher/**"
       - "docs/RADIK-1.0-SPATIAL.md"
