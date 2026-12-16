@@ -81,18 +81,6 @@
         <activity android:name=".RadikControlPairingActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".TerminalActivity" android:exported="false" android:screenOrientation="landscape" />
         <service android:name=".RadikControlService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="connectedDevice|mediaProjection" />
-        <activity
-            android:name=".FileManagerActivity"
-            android:label="@string/file_manager_name"
-            android:icon="@drawable/ic_file_manager"
-            android:exported="true"
-            android:screenOrientation="landscape">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
-            </intent-filter>
-        </activity>
         <service
             android:name=".RadiqKeyboardService"
             android:label="@string/ime_name"
