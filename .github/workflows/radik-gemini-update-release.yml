@@ -74,7 +74,7 @@ jobs:
           cat > dist/INSTALL.txt <<'EOF'
           Radik Gemini 1.5
           Package: com.radik.ios.tv
-          Version code: 51
+          Version code: 52
           Minimum Android: API 26. Target SDK: API 34.
           Signed with the existing Radik release key.
           Install as an upgrade over the previous Radik build. Do not uninstall or clear app data.
@@ -98,7 +98,7 @@ jobs:
           body: |
             iOS 20 Spatial visual design ported into Radik. Existing launcher features and the persistent local remote service are retained.
             Chrome remote: iPhone Chrome -> TV local server -> persistent Android input injector.
-            Package: com.radik.ios.tv. Version code: 51.
+            Package: com.radik.ios.tv. Version code: 52.
             Existing Radik release signing certificate is verified; upgrade install, no uninstall or data clear.
             Android's system Start now consent remains required for screen mirroring.
             CI success does not replace physical-TV validation.
