@@ -2,7 +2,7 @@ name: Radik Gemini UI with existing Chrome remote
 
 on:
   push:
-    branches: [radik-gemini-update, radik-gemini-1.4-standalone-files, radik-gemini-1.4-native-files]
+    branches: [radik-gemini-update, radik-gemini-1.4-standalone-files, radik-gemini-1.4-native-files, radik-gemini-1.5-tv-file-manager]
     paths:
       - "light-tv-launcher/**"
       - "docs/RADIK-1.0-SPATIAL.md"
@@ -57,22 +57,22 @@ jobs:
         run: |
           set -euo pipefail
           APK="light-tv-launcher/app/build/outputs/apk/release/app-release.apk"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee /tmp/radik-1.4-badging.txt
-          grep -q "package: name='com.radik.ios.tv' versionCode='51' versionName='Radik Gemini 1.4'" /tmp/radik-1.4-badging.txt
-          grep -q "sdkVersion:'26'" /tmp/radik-1.4-badging.txt
-          grep -q "targetSdkVersion:'34'" /tmp/radik-1.4-badging.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee /tmp/radik-1.5-badging.txt
+          grep -q "package: name='com.radik.ios.tv' versionCode='52' versionName='Radik Gemini 1.5'" /tmp/radik-1.5-badging.txt
+          grep -q "sdkVersion:'26'" /tmp/radik-1.5-badging.txt
+          grep -q "targetSdkVersion:'34'" /tmp/radik-1.5-badging.txt
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | tee /tmp/radik-1.4-certificate.txt
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | tee /tmp/radik-1.5-certificate.txt
           EXPECTED_CERT="746cf32afe5d4bb4bb2a77f701d6ef0ef70ed4cc011275ec4728765448fb285b"
-          ACTUAL_CERT="$(awk -F": " '/certificate SHA-256 digest:/ {print tolower($2)}' /tmp/radik-1.4-certificate.txt)"
+          ACTUAL_CERT="$(awk -F": " '/certificate SHA-256 digest:/ {print tolower($2)}' /tmp/radik-1.5-certificate.txt)"
           test "$ACTUAL_CERT" = "$EXPECTED_CERT"
           mkdir -p dist
-          cp "$APK" dist/Radik-Gemini-1.4.apk
-          cp /tmp/radik-1.4-badging.txt dist/RADIK-APK-METADATA.txt
-          cp /tmp/radik-1.4-certificate.txt dist/RADIK-SIGNING-CERTIFICATE.txt
-          sha256sum dist/Radik-Gemini-1.4.apk > dist/SHA256SUMS.txt
+          cp "$APK" dist/Radik-Gemini-1.5.apk
+          cp /tmp/radik-1.5-badging.txt dist/RADIK-APK-METADATA.txt
+          cp /tmp/radik-1.5-certificate.txt dist/RADIK-SIGNING-CERTIFICATE.txt
+          sha256sum dist/Radik-Gemini-1.5.apk > dist/SHA256SUMS.txt
           cat > dist/INSTALL.txt <<'EOF'
-          Radik Gemini 1.4
+          Radik Gemini 1.5
           Package: com.radik.ios.tv
           Version code: 51
           Minimum Android: API 26. Target SDK: API 34.
@@ -86,15 +86,15 @@ jobs:
       - name: Upload signed APK and verification data
         uses: actions/upload-artifact@v4
         with:
-          name: Radik-Gemini-1.4
+          name: Radik-Gemini-1.5
           path: dist/*
           if-no-files-found: error
           retention-days: 30
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: radik-gemini-1.4
-          name: Radik Gemini 1.4
+          tag_name: radik-gemini-1.5-tv
+          name: Radik Gemini 1.5
           body: |
             iOS 20 Spatial visual design ported into Radik. Existing launcher features and the persistent local remote service are retained.
             Chrome remote: iPhone Chrome -> TV local server -> persistent Android input injector.
