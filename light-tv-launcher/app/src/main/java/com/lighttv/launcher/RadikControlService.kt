@@ -2177,6 +2177,16 @@ html[data-theme] .tabs .tab{background:var(--sp-glass)!important;border-color:va
 html[data-theme] .tabs .tab.active,html[data-theme] .files-category.active{background:var(--sp-blue)!important;color:#07111d!important}
 html[data-theme] .manage-row.selected,html[data-theme] .manage-row.multi-selected{background:color-mix(in srgb,var(--sp-blue) 24%,transparent)!important;border-color:var(--sp-blue)!important;box-shadow:inset 4px 0 var(--sp-blue)!important}
 html[data-theme] input,html[data-theme] textarea{border-color:var(--sp-line)!important}
+#remote-panel .screen-toggle,#remote-panel #screen-toggle,#remote-panel .screen-toolbar,#remote-panel .screen-workspace{display:none!important}
+#remote-panel .modebar,#remote-panel .mode-status,#remote-panel .cinema-pad,#remote-panel #cinema-hint{display:none!important}
+#remote-panel .screen-panel{padding:10px!important;background:rgba(255,255,255,.055)!important;border:1px solid rgba(255,255,255,.14)!important}
+.touchpad-surface{height:clamp(230px,34vh,330px);min-height:220px;position:relative;overflow:hidden;border:1px solid rgba(255,255,255,.2);border-radius:24px;background:radial-gradient(ellipse at 50% 45%,rgba(35,120,220,.22),transparent 65%),linear-gradient(145deg,#172235,#0b111c);touch-action:none;user-select:none;-webkit-user-select:none;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:18px 12px;color:#fff}
+.touchpad-instructions{display:flex;flex-direction:column;gap:6px;text-align:center;pointer-events:none}
+.touchpad-instructions strong{font-size:14px;letter-spacing:2px;color:#8ecaff}
+.touchpad-instructions span{font-size:12px;color:#d4deed}
+.touchpad-dot{position:absolute;width:18px;height:18px;left:50%;top:50%;border:2px solid #fff;border-radius:50%;background:#0a84ff;box-shadow:0 0 0 6px rgba(10,132,255,.2);transform:translate(-50%,-50%);pointer-events:none;opacity:.72}
+.touchpad-hint{font-size:11px;line-height:1.6;color:#aab8ca;text-align:center;pointer-events:none}
+#remote-panel .remote-textbar{margin-top:10px}
 </style><body>
 <div class="status" id="s">● <a href="/assistant?k=$token" style="color:#66d7e8">Ассист</a></div>
 <input class="haptic-switch" id="haptic-switch" type="checkbox" switch aria-hidden="true" tabindex="-1">
@@ -2185,20 +2195,22 @@ html[data-theme] input,html[data-theme] textarea{border-color:var(--sp-line)!imp
 <section id="remote-panel">
 <div class="remote-brand"><strong>RADIK</strong><span class="connected">● Подключено</span><button type="button" class="extra" onclick="selectTab('terminal')" aria-label="Терминал">⌘</button></div>
 <section class="screen-panel">
-<div id="screen-toggle" class="off" role="status">LIVE · экран ТВ запускается автоматически</div>
-<div class="screen-toolbar">
-<button id="zoom-out" type="button" aria-label="Уменьшить экран">−</button>
-<button id="zoom-reset" type="button">100%</button>
-<button id="zoom-in" type="button" aria-label="Увеличить экран">+</button>
-<button id="screen-full" type="button">Во весь экран</button>
+<div id="screen-toggle" class="off" role="status" aria-hidden="true"></div>
+<div class="screen-toolbar" aria-hidden="true">
+<button id="zoom-out" type="button">−</button><button id="zoom-reset" type="button">100%</button>
+<button id="zoom-in" type="button">+</button><button id="screen-full" type="button">Во весь экран</button>
 </div>
-<div class="screen-workspace" id="screen-workspace">
+<div class="screen-workspace" id="screen-workspace" aria-hidden="true">
 <div class="screen-frame" id="screen-frame">
-<button id="screen-collapse" class="screen-collapse" type="button" aria-label="Выйти из полноэкранного режима">✕ Выйти</button>
-<video id="screen-video" autoplay muted playsinline></video><img id="screen" alt="Экран телевизора"><div class="screen-pointer-layer" id="screen-pointer-layer"><div class="screen-pointer" id="screen-pointer"></div></div>
+<button id="screen-collapse" class="screen-collapse" type="button">✕</button>
+<video id="screen-video" autoplay muted playsinline></video><img id="screen" alt="">
+<div class="screen-pointer-layer" id="screen-pointer-layer"><div class="screen-pointer" id="screen-pointer"></div></div>
+</div></div>
+<div class="touchpad-surface" id="touchpad-surface" role="application" aria-label="Системный тачпад">
+  <div class="touchpad-instructions"><strong>RADIK TOUCHPAD</strong><span>Проводи пальцем — курсор двигается на телевизоре</span></div>
+  <div class="touchpad-dot" id="touchpad-dot"></div>
+  <div class="touchpad-hint">Одно касание · клик&nbsp;&nbsp; Долгое нажатие · перетаскивание<br>Два пальца · прокрутка</div>
 </div>
-</div>
-
 </section>
 <div class="remote-textbar">
 <button type="button" id="remote-keyboard" aria-label="Клавиатура iPhone">⌨</button>
@@ -2449,6 +2461,99 @@ function sendPointer(action,x,y){
   return enqueuePointerCommand(action,x,y);
  })();
 }
+const touchpadSurface=document.getElementById('touchpad-surface');
+const touchpadDot=document.getElementById('touchpad-dot');
+const padPoints=new Map();
+let padPrimary=null,padLastX=0,padLastY=0,padMoved=false,padDragging=false,padHoldTimer=null;
+let padScrollRemainder=0,padLastScrollAt=0,padLastScrollStep=0,padLastTapAt=0;
+function clampPointer(){
+ pointerX=Math.max(0,Math.min(displayWidth-1,pointerX));
+ pointerY=Math.max(0,Math.min(displayHeight-1,pointerY));
+}
+function updateTouchpadDot(x,y){
+ if(!touchpadDot||!touchpadSurface)return;
+ const rect=touchpadSurface.getBoundingClientRect();
+ touchpadDot.style.left=(x-rect.left)+'px';
+ touchpadDot.style.top=(y-rect.top)+'px';
+}
+touchpadSurface.addEventListener('pointerdown',event=>{
+ event.preventDefault();
+ try{touchpadSurface.setPointerCapture(event.pointerId);}catch(e){}
+ padPoints.set(event.pointerId,{x:event.clientX,y:event.clientY});
+ if(padPoints.size===1){
+  padPrimary=event.pointerId;padLastX=event.clientX;padLastY=event.clientY;padMoved=false;
+  padHoldTimer=setTimeout(()=>{
+   if(padPrimary!==null&&padPoints.size===1&&!padMoved){
+    padDragging=true;sendPointer('down',pointerX,pointerY);
+    status.textContent='● Перетаскивание';
+   }
+  },430);
+ }else{
+  if(padHoldTimer){clearTimeout(padHoldTimer);padHoldTimer=null;}
+  padMoved=true;padPrimary=null;padScrollRemainder=0;
+ }
+ updateTouchpadDot(event.clientX,event.clientY);
+});
+touchpadSurface.addEventListener('pointermove',event=>{
+ if(!padPoints.has(event.pointerId))return;
+ event.preventDefault();
+ const previous=padPoints.get(event.pointerId);
+ padPoints.set(event.pointerId,{x:event.clientX,y:event.clientY});
+ if(padPoints.size>=2){
+  if(padHoldTimer){clearTimeout(padHoldTimer);padHoldTimer=null;}
+  const points=Array.from(padPoints.values()).slice(0,2);
+  const centerY=(points[0].y+points[1].y)/2;
+  const delta=centerY-(padLastY||centerY);
+  padLastY=centerY;
+  padScrollRemainder+=delta;
+  while(padScrollRemainder<=-24){sendPointer('scrollDown',pointerX,pointerY);padLastScrollStep=-1;padLastScrollAt=Date.now();padScrollRemainder+=24;}
+  while(padScrollRemainder>=24){sendPointer('scrollUp',pointerX,pointerY);padLastScrollStep=1;padLastScrollAt=Date.now();padScrollRemainder-=24;}
+  updateTouchpadDot(event.clientX,event.clientY);
+  return;
+ }
+ if(padPrimary!==event.pointerId)return;
+ const dx=event.clientX-previous.x,dy=event.clientY-previous.y;
+ if(Math.abs(event.clientX-padLastX)+Math.abs(event.clientY-padLastY)>3){
+  padMoved=true;
+  if(padHoldTimer){clearTimeout(padHoldTimer);padHoldTimer=null;}
+  const distance=Math.hypot(dx,dy);
+  const acceleration=1.55+Math.min(1.25,distance/22);
+  pointerX+=dx*acceleration;pointerY+=dy*acceleration;clampPointer();
+  sendPointer('move',pointerX,pointerY);
+ }
+ padLastX=event.clientX;padLastY=event.clientY;
+ updateTouchpadDot(event.clientX,event.clientY);
+});
+async function finishTouchpadPointer(event){
+ if(!padPoints.has(event.pointerId))return;
+ padPoints.delete(event.pointerId);
+ if(padHoldTimer){clearTimeout(padHoldTimer);padHoldTimer=null;}
+ if(padDragging){
+  await sendPointer('up',pointerX,pointerY);padDragging=false;
+ }else if(padPrimary===event.pointerId&&padPoints.size===0&&!padMoved){
+  const now=Date.now();
+  await sendPointer('click',pointerX,pointerY);
+  padLastTapAt=now;
+ }
+ if(padPoints.size===0){
+  padPrimary=null;padMoved=false;padScrollRemainder=0;
+  // A short inertial tail makes two-finger scrolling feel natural without queuing a long burst.
+  if(padLastScrollStep!==0&&Date.now()-padLastScrollAt<110){
+   const direction=padLastScrollStep,delay=70;
+   setTimeout(()=>sendPointer(direction>0?'scrollUp':'scrollDown',pointerX,pointerY),delay);
+   setTimeout(()=>sendPointer(direction>0?'scrollUp':'scrollDown',pointerX,pointerY),delay*2);
+  }
+  padLastScrollStep=0;
+ }
+}
+touchpadSurface.addEventListener('pointerup',finishTouchpadPointer);
+touchpadSurface.addEventListener('pointercancel',async event=>{
+ if(padHoldTimer){clearTimeout(padHoldTimer);padHoldTimer=null;}
+ if(padDragging)await sendPointer('up',pointerX,pointerY);
+ padDragging=false;padPoints.clear();padPrimary=null;padMoved=false;padScrollRemainder=0;
+});
+touchpadSurface.addEventListener('contextmenu',event=>event.preventDefault());
+
 let pointerMoveTimer=null,pendingPointerMove=null;
 function queuePointerMove(){
  pendingPointerMove={x:pointerX,y:pointerY};
@@ -2670,10 +2775,7 @@ async function pollRemoteState(){
   }
   if(!pointerDot.style.display)updatePointerDot();
   if(data.autoCinema){autoPlayingCount=Math.min(3,autoPlayingCount+1);}else{autoPlayingCount=Math.max(0,autoPlayingCount-1);}
-  if(!manualMode){
-   if(autoPlayingCount>=2&&controlMode!=='cinema')setControlMode('cinema',false);
-   if(autoPlayingCount===0&&controlMode!=='mouse')setControlMode('mouse',false);
-  }
+  // Keep the universal touchpad active in every foreground app; never switch to cinema mode automatically.
   if(data.foregroundPackage)document.getElementById('cinema-hint').textContent='Активно: '+data.foregroundPackage+(data.autoCinema?' · воспроизведение обнаружено':' · ожидание видео');
  }catch(e){
   document.getElementById('cinema-hint').textContent='Автоопределение недоступно · режимы можно переключать вручную';
@@ -2897,14 +2999,11 @@ function stopVideoStream(){
  fetch('/video/stop?k='+encodeURIComponent(token),{method:'POST',keepalive:true}).catch(()=>{});
 }
 function startScreen(){
- screenActive=true;
- screenFrame.style.display='block';screenToggle.classList.remove('off');
- if(screenPermissionReady){
-  screenToggle.textContent='LIVE · подключение видео…';
-  startVideoStream();
- }else{
-  screenToggle.textContent='Ожидаю системное разрешение захвата экрана на ТВ…';
- }
+ // Screen mirroring is intentionally disabled: the iPhone is a touchpad, not a second TV display.
+ screenActive=false;
+ screenFrame.style.display='none';
+ screenToggle.textContent='';
+ stopVideoStream();
 }
 
 function sourcePoint(clientX,clientY){
@@ -2936,8 +3035,7 @@ function selectTab(name){
 }
 tabNames.forEach(name=>document.getElementById('tab-'+name).addEventListener('click',()=>selectTab(name)));
 if(initialTab==='files')selectTab('files');
-// Start live automatically when the Safari remote opens; no extra button press required.
-if(params.get('tv')!=='1'&&location.pathname!=='/files-ui')startScreen();
+// No screen mirroring or MediaProjection prompt: Safari is the control surface only.
 
 async function loadApps(){
  const list=document.getElementById('apps-list');
