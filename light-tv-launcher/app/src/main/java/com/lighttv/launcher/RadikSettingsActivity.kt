@@ -23,8 +23,12 @@ class RadikSettingsActivity : Activity() {
     private val protectedApps = setOf("com.v2ray.ang", "com.radik.ios.tv")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.setBackgroundDrawableResource(android.R.color.black)
+        // Keep a real, correctly coloured window visible while WebView starts.
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.rgb(0, 0, 0)))
+        window.decorView.setBackgroundColor(android.graphics.Color.BLACK)
+        val html = assets.open("settings_tv/index.html").bufferedReader().use { it.readText() }
         web = WebView(this)
+        web.setBackgroundColor(android.graphics.Color.BLACK)
         web.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -37,8 +41,9 @@ class RadikSettingsActivity : Activity() {
             override fun shouldOverrideUrlLoading(view: WebView, url: String) = true
         }
         web.addJavascriptInterface(Bridge(), "TV")
+        web.setBackgroundColor(android.graphics.Color.BLACK)
         setContentView(web)
-        web.loadDataWithBaseURL(null, assets.open("settings_tv/index.html").bufferedReader().use { it.readText() }, "text/html", "UTF-8", null)
+        web.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
     }
     private fun shell(command: String): String {
         val p = ProcessBuilder("su", "0", "sh", "-c", command).redirectErrorStream(true).start()
