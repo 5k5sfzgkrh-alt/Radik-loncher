@@ -64,7 +64,7 @@ class RadikNativeFileRepository {
         }
     }
 
-    private fun runRoot(command: String, maxBytes: Int): String? {
+    private fun runRoot(command: String, maxBytes: Int, timeoutMs: Long = 8000L): String? {
         return try {
             val process = ProcessBuilder("su", "0", "sh", "-c", command).redirectErrorStream(true).start()
             val bytes = java.io.ByteArrayOutputStream()
@@ -81,10 +81,38 @@ class RadikNativeFileRepository {
                 bytes.write(buffer, 0, count)
             }
             if (exceeded) null
-            else if (!process.waitFor(8, TimeUnit.SECONDS)) {
+            else if (!process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
                 process.destroyForcibly()
                 null
             } else if (process.exitValue() == 0) bytes.toString("UTF-8") else null
         } catch (_: Exception) { null }
     }
+    /** Copy into a directory, choosing a non-conflicting name. Never overwrite. */
+    fun copyUnique(path: String, destination: String): org.json.JSONObject {
+        return try {
+            requireSafePath(path)
+            requireSafePath(destination)
+            val src = File(path).canonicalFile
+            val dir = File(destination).canonicalFile
+            require(src.path != File(ROOT).canonicalPath && src.exists() && dir.isDirectory)
+            require(!java.nio.file.Files.isSymbolicLink(File(path).toPath()))
+            require(dir != src && !dir.path.startsWith(src.path + "/"))
+            val name = src.name
+            val dot = if (src.isDirectory) -1 else name.lastIndexOf('.').takeIf { it > 0 } ?: -1
+            val stem = if (dot < 0) name else name.substring(0, dot)
+            val ext = if (dot < 0) "" else name.substring(dot)
+            var target = File(dir, name)
+            var n = 1
+            while (target.exists() && n <= 999) {
+                target = File(dir, "$stem ($n)$ext")
+                n++
+            }
+            require(!target.exists() && target.canonicalFile.parentFile == dir)
+            val ok = runRoot("cp -R " + quote(src.path) + " " + quote(target.path), MAX_LIST_BYTES, 120000L) != null
+            org.json.JSONObject().put("ok", ok).put("message", if (ok) "Скопировано: " + target.name else "Ошибка копирования; проверьте папку назначения")
+        } catch (_: Exception) {
+            org.json.JSONObject().put("ok", false).put("message", "Недопустимый путь или нет доступа")
+        }
+    }
+
 }
