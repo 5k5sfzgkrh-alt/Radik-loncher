@@ -1,0 +1,33 @@
+name: Control Server test APK
+on:
+  push:
+    branches: [control-server-test]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: romayengineer/android_control_server
+          ref: main
+      - name: Record source revision
+        run: git rev-parse HEAD | tee source-revision.txt
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+      - name: Build debug APK
+        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Android-Control-Server-debug
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            source-revision.txt
+          if-no-files-found: error
