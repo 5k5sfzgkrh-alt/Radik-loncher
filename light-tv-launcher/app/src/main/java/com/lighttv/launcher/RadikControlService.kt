@@ -2436,6 +2436,7 @@ touchpadSurface.addEventListener('pointerdown',event=>{
   },650);
  }else{
   if(padHoldTimer){clearTimeout(padHoldTimer);padHoldTimer=null;}
+  if(padDragging){sendPointer('up',pointerX,pointerY);padDragging=false;}
   padMoved=true;padPrimary=null;padScrollRemainder=0;
   const two=Array.from(padPoints.values()).slice(0,2);
   padTwoDownAt=Date.now();padTwoTravel=0;padTwoLastX=(two[0].x+two[1].x)/2;padTwoLastY=(two[0].y+two[1].y)/2;
