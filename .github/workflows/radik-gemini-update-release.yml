@@ -58,7 +58,7 @@ jobs:
           set -euo pipefail
           APK="light-tv-launcher/app/build/outputs/apk/release/app-release.apk"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee /tmp/radik-1.8.1-badging.txt
-          grep -q "package: name='com.radik.ios.tv' versionCode='57' versionName='Radik TV Settings 1.8.1.1'" /tmp/radik-1.8.1-badging.txt
+          grep -q "package: name='com.radik.ios.tv' versionCode='57' versionName='Radik TV Settings 1.8.1'" /tmp/radik-1.8.1-badging.txt
           grep -q "sdkVersion:'26'" /tmp/radik-1.8.1-badging.txt
           grep -q "targetSdkVersion:'34'" /tmp/radik-1.8.1-badging.txt
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
@@ -67,10 +67,10 @@ jobs:
           ACTUAL_CERT="$(awk -F": " '/certificate SHA-256 digest:/ {print tolower($2)}' /tmp/radik-1.8.1-certificate.txt)"
           test "$ACTUAL_CERT" = "$EXPECTED_CERT"
           mkdir -p dist
-          cp "$APK" dist/Radik-TV-Settings-1.8.1.1.apk
+          cp "$APK" dist/Radik-TV-Settings-1.8.1.apk
           cp /tmp/radik-1.8.1-badging.txt dist/RADIK-APK-METADATA.txt
           cp /tmp/radik-1.8.1-certificate.txt dist/RADIK-SIGNING-CERTIFICATE.txt
-          sha256sum dist/Radik-TV-Settings-1.8.1.1.apk > dist/SHA256SUMS.txt
+          sha256sum dist/Radik-TV-Settings-1.8.1.apk > dist/SHA256SUMS.txt
           cat > dist/INSTALL.txt <<'EOF'
           Radik TV Settings 1.8.1
           Package: com.radik.ios.tv
