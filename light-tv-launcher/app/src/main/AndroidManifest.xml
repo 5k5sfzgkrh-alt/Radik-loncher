@@ -11,7 +11,6 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Side-loaded TV launcher needs broad package visibility to list apps such as LocalSend. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
@@ -84,7 +83,7 @@
         <activity android:name=".RadikControlPairingActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".TerminalActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".RadikTvFilesActivity" android:exported="false" android:screenOrientation="landscape" />
-        <service android:name=".RadikControlService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="connectedDevice|mediaProjection" />
+        <service android:name=".RadikControlService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="connectedDevice" />
         <service
             android:name=".RadiqKeyboardService"
             android:label="@string/ime_name"
