@@ -132,7 +132,7 @@ class RadikSettingsActivity : Activity() {
                                 "language" -> Settings.ACTION_LOCALE_SETTINGS
                                 "date" -> Settings.ACTION_DATE_SETTINGS
                                 "tts" -> "com.android.settings.TTS_SETTINGS"
-                                "reset" -> Settings.ACTION_PRIVACY_SETTINGS
+                                "privacy" -> Settings.ACTION_PRIVACY_SETTINGS
                                 "dev" -> Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS
                                 "vpn" -> Settings.ACTION_VPN_SETTINGS
                                 "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
