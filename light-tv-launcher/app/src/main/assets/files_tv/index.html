@@ -67,7 +67,7 @@ function close(){if(!modal)return;modal=false;$('overlay').hidden=true;$('modalB
 function dialog(title,desc,build){previous=document.activeElement;modal=true;$('modalTitle').textContent=title;$('modalText').textContent=desc||'';$('modalBody').replaceChildren();build($('modalBody'));$('overlay').hidden=false;let f=$('modalBody').querySelector('input,button');if(f)f.focus();}
 function actions(parent,items){let box=document.createElement('div');box.className='actions';for(let [label,fn,cls] of items)box.append(button(label,()=>{close();fn();},cls));box.append(button('Закрыть',close));parent.append(box);}
 function applyVisualTheme(id,colors){document.documentElement.dataset.theme=id||'classic';if(colors){const map={bg:'--custom-bg',side:'--custom-side',card:'--custom-card',button:'--custom-button',focus:'--custom-focus',text:'--custom-text',muted:'--custom-muted',line:'--custom-line'};Object.entries(map).forEach(([k,v])=>document.documentElement.style.setProperty(v,colors[k]||''));}}
-function menu(e){dialog(e.name,(e.dir?'Папка · '+e.size+' элементов':'Файл · '+size(e.size))+'\\n'+e.path,body=>actions(body,[
+function menu(e){dialog(e.name,(e.dir?'Папка · '+e.size+' элементов':'Файл · '+size(e.size))+'\n'+e.path,body=>actions(body,[
 [e.dir?'Открыть папку':'Открыть файл',()=>e.dir?go(e.path):operate('open',e.path,'',false)],
 ['Копировать',()=>setClip(e,false)],['Переместить',()=>setClip(e,true)],
 ['Переименовать',()=>promptName('Переименовать',e.name,n=>operate('rename',e.path,n))],
