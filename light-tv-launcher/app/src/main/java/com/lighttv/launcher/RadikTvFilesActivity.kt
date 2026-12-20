@@ -73,6 +73,7 @@ class RadikTvFilesActivity : Activity() {
                     when (operation) {
                         "themeGet" -> JSONObject().put("ok", true)
                             .put("theme", RadikThemeManager.current(this@RadikTvFilesActivity).id)
+                            .put("colors", RadikThemeManager.customColors(this@RadikTvFilesActivity))
                         "themeSet" -> {
                             val selected = RadikThemeManager.set(this@RadikTvFilesActivity, argument)
                             JSONObject().put("ok", true).put("theme", selected.id)
