@@ -175,6 +175,7 @@ class MainActivity : AppCompatActivity() {
         }
         findViewById<View>(R.id.ccBtnDisplay).setOnClickListener {
             startActivity(Intent(this, RadikSettingsActivity::class.java))
+            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
         }
         findViewById<View>(R.id.ccBtnAccent).setOnClickListener { chooseAccent() }
         findViewById<View>(R.id.ccBtnWallpaper).setOnClickListener { chooseWallpaper() }
@@ -187,6 +188,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun openTvFiles() {
         startActivity(Intent(this, RadikTvFilesActivity::class.java))
+        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
     }
 
     private fun setupButtons() {
