@@ -212,7 +212,7 @@
                 android:maxLines="2"
                 android:text="Краснодар · Загрузка погоды..."
                 android:textColor="#5AC8FA"
-                android:textSize="34sp"/>
+                android:textSize="40sp"/>
         </LinearLayout>
     </LinearLayout>
 
