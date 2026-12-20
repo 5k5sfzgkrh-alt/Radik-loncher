@@ -2395,7 +2395,7 @@ const touchpadSurface=document.getElementById('touchpad-surface');
 const touchpadDot=document.getElementById('touchpad-dot');
 const padPoints=new Map();
 let padPrimary=null,padLastX=0,padLastY=0,padStartX=0,padStartY=0,padMoved=false,padDragging=false,padHoldTimer=null;
-let padScrollRemainder=0,padLastScrollAt=0,padLastScrollStep=0,padLastTapAt=0;
+let padScrollRemainder=0,padLastScrollAt=0,padLastScrollAction='',padLastTapAt=0;
 function clampPointer(){
  pointerX=Math.max(0,Math.min(displayWidth-1,pointerX));
  pointerY=Math.max(0,Math.min(displayHeight-1,pointerY));
@@ -2438,8 +2438,8 @@ touchpadSurface.addEventListener('pointermove',event=>{
   const delta=centerY-(padLastY||centerY);
   padLastY=centerY;
   padScrollRemainder+=delta;
-  while(padScrollRemainder<=-24){sendPointer('scrollDown',pointerX,pointerY);padLastScrollStep=-1;padLastScrollAt=Date.now();padScrollRemainder+=24;}
-  while(padScrollRemainder>=24){sendPointer('scrollUp',pointerX,pointerY);padLastScrollStep=1;padLastScrollAt=Date.now();padScrollRemainder-=24;}
+  while(padScrollRemainder<=-24){sendPointer('scrollUp',pointerX,pointerY);padLastScrollAction='scrollUp';padLastScrollAt=Date.now();padScrollRemainder+=24;}
+  while(padScrollRemainder>=24){sendPointer('scrollDown',pointerX,pointerY);padLastScrollAction='scrollDown';padLastScrollAt=Date.now();padScrollRemainder-=24;}
   updateTouchpadDot(event.clientX,event.clientY);
   return;
  }
@@ -2470,12 +2470,12 @@ async function finishTouchpadPointer(event){
  if(padPoints.size===0){
   padPrimary=null;padMoved=false;padScrollRemainder=0;
   // A short inertial tail makes two-finger scrolling feel natural without queuing a long burst.
-  if(padLastScrollStep!==0&&Date.now()-padLastScrollAt<110){
-   const direction=padLastScrollStep,delay=70;
-   setTimeout(()=>sendPointer(direction>0?'scrollUp':'scrollDown',pointerX,pointerY),delay);
-   setTimeout(()=>sendPointer(direction>0?'scrollUp':'scrollDown',pointerX,pointerY),delay*2);
+  if(padLastScrollAction&&Date.now()-padLastScrollAt<110){
+   const action=padLastScrollAction,delay=70;
+   setTimeout(()=>sendPointer(action,pointerX,pointerY),delay);
+   setTimeout(()=>sendPointer(action,pointerX,pointerY),delay*2);
   }
-  padLastScrollStep=0;
+  padLastScrollAction='';
  }
 }
 touchpadSurface.addEventListener('pointerup',finishTouchpadPointer);
