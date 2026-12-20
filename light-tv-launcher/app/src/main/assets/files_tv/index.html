@@ -85,5 +85,6 @@ function focusMove(key){let a=document.activeElement;if(!a||a===document.body){$
 document.addEventListener('keydown',ev=>{let k=ev.key;if(k==='Escape'||k==='BrowserBack'||(k==='Backspace'&&document.activeElement?.tagName!=='INPUT')){ev.preventDefault();window.back();return;}if(document.activeElement?.tagName==='INPUT')return;
 if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(k)){ev.preventDefault();focusMove(k);return;}
 if(modal)return;let key=k.toLowerCase();if(['m','c','x','v','n','contextmenu'].includes(key)){ev.preventDefault();if(key==='n')newFolder();else if(key==='v')paste();else if(selected){if(key==='c')setClip(selected,false);else if(key==='x')setClip(selected,true);else menu(selected);}}});
+window.menuSelected=()=>{if(!modal&&selected)menu(selected);};
 crumb();load();$('back').focus();
 </script></body></html>
