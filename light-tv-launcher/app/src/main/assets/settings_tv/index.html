@@ -144,6 +144,7 @@ if(cat===6){
  ];
  rows.forEach(([label,value])=>row(c,label,String(value??'—'),()=>toast(label+': '+String(value??'—'))));
 }
+}
 const customColorFields=[['bg','Фон','#0B0F18'],['side','Боковая панель','#141D2B'],['card','Карточки и панели','#1B2737'],['button','Кнопки','#202E40'],['focus','Акцент и фокус','#7CC4FA'],['text','Основной текст','#F5F7FA'],['muted','Вторичный текст','#AAB8C9'],['line','Разделители','#40516A']];
 async function renderCustomEditor(){
  const r=await call('customColorsGet');if(!r.ok){toast(r.message||'Не удалось загрузить цвета');return}
