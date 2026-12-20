@@ -2928,7 +2928,6 @@ function stopVideoStream(){
  if(pc){try{pc.close();}catch(e){}}
  try{screenVideo.pause();screenVideo.srcObject=null;}catch(e){}
  screenVideo.style.display='none';
- fetch('/video/stop?k='+encodeURIComponent(token),{method:'POST',keepalive:true}).catch(()=>{});
 }
 function startScreen(){
  // Screen mirroring is intentionally disabled: the iPhone is a touchpad, not a second TV display.
@@ -3315,15 +3314,8 @@ async function checkConnection(){
   if(!response.ok)throw new Error('HTTP '+response.status);
   const result=await response.json();
   if(!result.ok)throw new Error('remote unavailable');
-  screenPermissionReady=!!result.screenCaptureReady;
-  status.textContent='● Пульт подключён';
+  status.textContent='● Пульт подключён · системный тачпад готов';
   status.style.color='#21c77a';
-  if(screenActive&&screenPermissionReady&&!videoPeer&&!videoStarting){
-   screenToggle.textContent='LIVE · подключение видео…';
-   startVideoStream();
-  }else if(screenActive&&!screenPermissionReady){
-   screenToggle.textContent='Ожидаю системное разрешение захвата экрана на ТВ…';
-  }
  }catch(e){
   status.textContent='Нет связи · переподключение…';
   status.style.color='#ffb020';
