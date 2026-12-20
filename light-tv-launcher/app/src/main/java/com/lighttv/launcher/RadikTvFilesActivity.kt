@@ -25,7 +25,7 @@ class RadikTvFilesActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Match the HTML canvas so the launch window never flashes black/white.
-        val launchBg = android.graphics.Color.rgb(10, 10, 12)
+        val launchBg = RadikThemeManager.pageBackground(this)
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(launchBg))
         window.decorView.setBackgroundColor(launchBg)
         val html = assets.open("files_tv/index.html").bufferedReader().use { it.readText() }
@@ -71,6 +71,12 @@ class RadikTvFilesActivity : Activity() {
                 val result = try {
                     val path = safePath(raw)
                     when (operation) {
+                        "themeGet" -> JSONObject().put("ok", true)
+                            .put("theme", RadikThemeManager.current(this@RadikTvFilesActivity).id)
+                        "themeSet" -> {
+                            val selected = RadikThemeManager.set(this@RadikTvFilesActivity, argument)
+                            JSONObject().put("ok", true).put("theme", selected.id)
+                        }
                         "list" -> {
                             val items = JSONArray()
                             repo.list(path).forEach {
