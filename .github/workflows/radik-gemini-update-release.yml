@@ -2,7 +2,7 @@ name: Radik Gemini UI with existing Chrome remote
 
 on:
   push:
-    branches: [fix-custom-theme-color-palette, radik-custom-theme-save-1.8.6, radik-theme-system-1.8.4, radik-tv-settings-1.8.4, radik-tv-settings-1.8.1, radik-tv-settings-1.8, radik-tv-settings-1.7, radik-gemini-update, radik-gemini-1.4-standalone-files, radik-gemini-1.4-native-files, radik-gemini-1.6-tv-file-manager, radik-gemini-1.6-files-tv]
+    branches: [fix-settings-screen-boot-1.8.7, fix-custom-theme-color-palette, radik-custom-theme-save-1.8.6, radik-theme-system-1.8.4, radik-tv-settings-1.8.4, radik-tv-settings-1.8.1, radik-tv-settings-1.8, radik-tv-settings-1.7, radik-gemini-update, radik-gemini-1.4-standalone-files, radik-gemini-1.4-native-files, radik-gemini-1.6-tv-file-manager, radik-gemini-1.6-files-tv]
     paths:
       - "light-tv-launcher/**"
       - "docs/RADIK-1.0-SPATIAL.md"
@@ -50,6 +50,18 @@ jobs:
           test -n "$KEY_PASSWORD"
           printf '%s' "$RADIK_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
           test -s "$KEYSTORE_FILE"
+      - name: Validate embedded settings JavaScript
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          source = Path("light-tv-launcher/app/src/main/assets/settings_tv/index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script>(.*?)</script>", source, flags=re.S | re.I)
+          if len(scripts) != 1:
+              raise SystemExit(f"Expected exactly one inline script, found {len(scripts)}")
+          Path("/tmp/radik-settings.js").write_text(scripts[0], encoding="utf-8")
+          PY
+          node --check /tmp/radik-settings.js
       - name: Run unit tests, lint and build signed release
         working-directory: light-tv-launcher
         run: gradle --no-daemon :assistant-core:test :app:lintRelease :app:assembleDebug :app:assembleRelease
@@ -57,24 +69,24 @@ jobs:
         run: |
           set -euo pipefail
           APK="light-tv-launcher/app/build/outputs/apk/release/app-release.apk"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee /tmp/radik-1.8.6-badging.txt
-          grep -q "package: name='com.radik.ios.tv' versionCode='62' versionName='Radik TV Settings 1.8.6'" /tmp/radik-1.8.6-badging.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee /tmp/radik-1.8.7-badging.txt
+          grep -q "package: name='com.radik.ios.tv' versionCode='63' versionName='Radik TV Settings 1.8.7'" /tmp/radik-1.8.6-badging.txt
           grep -q "sdkVersion:'26'" /tmp/radik-1.8.6-badging.txt
           grep -q "targetSdkVersion:'34'" /tmp/radik-1.8.6-badging.txt
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | tee /tmp/radik-1.8.6-certificate.txt
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | tee /tmp/radik-1.8.7-certificate.txt
           EXPECTED_CERT="746cf32afe5d4bb4bb2a77f701d6ef0ef70ed4cc011275ec4728765448fb285b"
           ACTUAL_CERT="$(awk -F": " '/certificate SHA-256 digest:/ {print tolower($2)}' /tmp/radik-1.8.6-certificate.txt)"
           test "$ACTUAL_CERT" = "$EXPECTED_CERT"
           mkdir -p dist
-          cp "$APK" dist/Radik-TV-Settings-1.8.6.apk
+          cp "$APK" dist/Radik-TV-Settings-1.8.7.apk
           cp /tmp/radik-1.8.6-badging.txt dist/RADIK-APK-METADATA.txt
           cp /tmp/radik-1.8.6-certificate.txt dist/RADIK-SIGNING-CERTIFICATE.txt
           sha256sum dist/Radik-TV-Settings-1.8.6.apk > dist/SHA256SUMS.txt
           cat > dist/INSTALL.txt <<'EOF'
-          Radik TV Settings 1.8.6
+          Radik TV Settings 1.8.7
           Package: com.radik.ios.tv
-          Version code: 61
+          Version code: 63
           Minimum Android: API 26. Target SDK: API 34.
           Signed with the existing Radik release key.
           Install as an upgrade over the previous Radik build. Do not uninstall or clear app data.
@@ -86,19 +98,19 @@ jobs:
       - name: Upload signed APK and verification data
         uses: actions/upload-artifact@v4
         with:
-          name: Radik-TV-Settings-1.8.6
+          name: Radik-TV-Settings-1.8.7
           path: dist/*
           if-no-files-found: error
           retention-days: 30
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: radik-tv-settings-1.8.6-${{ github.run_number }}
-          name: Radik TV Settings 1.8.6 ${{ github.run_number }}
+          tag_name: radik-tv-settings-1.8.7-${{ github.run_number }}
+          name: Radik TV Settings 1.8.7 ${{ github.run_number }}
           body: |
             iOS 20 Spatial visual design ported into Radik. Existing launcher features and the persistent local remote service are retained.
             Chrome remote: iPhone Chrome -> TV local server -> persistent Android input injector.
-            Package: com.radik.ios.tv. Version code: 61.
+            Package: com.radik.ios.tv. Version code: 63.
             Existing Radik release signing certificate is verified; upgrade install, no uninstall or data clear.
             Android's system Start now consent remains required for screen mirroring.
             CI success does not replace physical-TV validation.
