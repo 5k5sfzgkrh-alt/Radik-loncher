@@ -118,6 +118,14 @@ class RadikTvFilesActivity : Activity() {
         }
     }
 
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (keyCode == android.view.KeyEvent.KEYCODE_MENU || keyCode == android.view.KeyEvent.KEYCODE_INFO) {
+            if (event.repeatCount == 0) web.evaluateJavascript("window.menuSelected && window.menuSelected()", null)
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
     @Deprecated("Handled by TV UI")
     override fun onBackPressed() {
         web.evaluateJavascript("window.back && window.back()", null)
