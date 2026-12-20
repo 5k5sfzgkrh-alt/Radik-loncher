@@ -46,6 +46,14 @@
             android:text="Акцентный цвет"
             android:textColor="#FFFFFF"/>
         <TextView
+            android:id="@+id/ccBtnTheme"
+            android:layout_width="match_parent"
+            android:layout_height="50dp"
+            android:focusable="true"
+            android:gravity="center"
+            android:text="Дизайн интерфейса"
+            android:textColor="#FFFFFF"/>
+        <TextView
             android:id="@+id/ccBtnWallpaper"
             android:layout_width="match_parent"
             android:layout_height="50dp"
