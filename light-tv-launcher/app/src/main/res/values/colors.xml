@@ -14,4 +14,9 @@
 <color name="files_text">#FFFFFF</color>
 <color name="files_secondary">#9EA4B0</color>
 <color name="files_selected">#252F42</color>
+    <color name="radik_glass_fill">#26FFFFFF</color>
+    <color name="radik_glass_fill_focused">#3BFFFFFF</color>
+    <color name="radik_glass_stroke">#55FFFFFF</color>
+    <color name="radik_focus_accent">#7CC4FA</color>
+    <color name="radik_text_primary">#F5F7FA</color>
 </resources>
