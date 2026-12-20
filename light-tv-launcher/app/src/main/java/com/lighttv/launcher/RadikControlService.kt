@@ -23,7 +23,6 @@ import android.os.Looper
 import android.os.Handler
 import android.os.PowerManager
 import android.provider.Settings
-import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.view.Gravity
@@ -63,7 +62,6 @@ class RadikControlService : Service() {
     @Volatile private var assistantTtsInitializing = false
     @Volatile private var pendingAssistantSpeech: String? = null
     @Volatile private var serverSocket: ServerSocket? = null
-    @Volatile private var webRtcStreamer: RadikWebRtcStreamer? = null
     @Volatile private var worker: Thread? = null
     @Volatile private var token: String = ""
     private var cpuWakeLock: PowerManager.WakeLock? = null
@@ -186,28 +184,6 @@ class RadikControlService : Service() {
                     if (command != "POWER") synchronized(adbInputLock) { ensureAdbInputServerLocked() }
                     val ok = processRemoteCommand(command)
                     android.util.Log.d("РадикRemote", "In-app command=$command ok=$ok")
-                }
-            }
-        }
-        if (intent?.action == ACTION_START_SCREEN_CAPTURE) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(
-                    NOTIFICATION_ID,
-                    buildNotification(),
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-                )
-            }
-            val resultCode = intent.getIntExtra(EXTRA_PROJECTION_RESULT, 0)
-            val data = intent.getParcelableExtra<Intent>(EXTRA_PROJECTION_DATA)
-            if (resultCode == android.app.Activity.RESULT_OK && data != null) {
-                val streamer = webRtcStreamer ?: RadikWebRtcStreamer(this).also { webRtcStreamer = it }
-                if (!streamer.acceptProjection(resultCode, data)) {
-                    screenCaptureReady = false
-                    android.util.Log.e("RadikWebRTC", "MediaProjection initialization failed")
-                } else {
-                    screenCaptureReady = true
-                    android.util.Log.i("RadikWebRTC", "Screen capture permission accepted; Safari Remote auto-connect is ready")
                 }
             }
         }
@@ -335,7 +311,7 @@ class RadikControlService : Service() {
             if (method == "GET" && path == "/health") {
                 val healthy = serverSocket?.isClosed == false && worker?.isAlive == true
                 val result = JSONObject().put("ok", healthy).put("service", "foreground")
-                    .put("assistant", true).put("port", serverPort()).put("screenCaptureReady", screenCaptureReady)
+                    .put("assistant", true).put("port", serverPort())
                 respond(client, if (healthy) 200 else 503, "application/json; charset=utf-8", result.toString())
                 return
             }
@@ -488,26 +464,6 @@ class RadikControlService : Service() {
                 respond(client, if (result.optBoolean("ok")) 200 else 400, "application/json; charset=utf-8", result.toString())
                 return
             }
-            if (method == "GET" && path == "/screen") {
-                val png = captureScreen()
-                if (png != null) respondBytes(client, 200, "image/jpeg", png)
-                else respond(client, 503, "text/plain; charset=utf-8", "Снимок экрана недоступен")
-                return
-            }
-            if (method == "POST" && path == "/video/offer") {
-                val payload = readJsonBody(reader, headers, 220_000)
-                val offer = payload?.optString("sdp").orEmpty()
-                val streamer = webRtcStreamer
-                val result = streamer?.createAnswer(offer)
-                    ?: JSONObject().put("ok", false).put("message", "На ТВ ещё не разрешён захват экрана. Открой Radik Control на телевизоре и нажми «Разрешить видеотрансляцию».")
-                respond(client, if (result.optBoolean("ok")) 200 else 409, "application/json; charset=utf-8", result.toString())
-                return
-            }
-            if (method == "POST" && path == "/video/stop") {
-                webRtcStreamer?.stopPeer()
-                respond(client, 200, "application/json; charset=utf-8", """{"ok":true}""")
-                return
-            }
             if (method == "POST" && path == "/tap") {
                 val length = (headers["content-length"] ?: "0").toIntOrNull() ?: 0
                 if (length !in 2..256) {
@@ -582,32 +538,6 @@ class RadikControlService : Service() {
             text != null -> executeText(text)
             else -> keyEvents[command]?.let { executeKey(it) } ?: false
         }
-    }
-
-    private fun captureScreen(): ByteArray? {
-        return try {
-            val process = ProcessBuilder("su", "0", "sh", "-c", "screencap -p")
-                .redirectError(ProcessBuilder.Redirect.to(java.io.File("/dev/null"))).start()
-            // Drain stdout before waitFor so a full pipe cannot block screencap.
-            val png = process.inputStream.use { it.readBytes() }
-            if (!process.waitFor(4, TimeUnit.SECONDS) || process.exitValue() != 0) {
-                process.destroyForcibly()
-                null
-            } else {
-                if (png.size <= 8 || png[0] != 0x89.toByte() || png[1] != 0x50.toByte()) return null
-            // Half-resolution JPEG reduces Safari decode time and Wi-Fi traffic.
-            val options = BitmapFactory.Options().apply { inSampleSize = 2 }
-            val bitmap = BitmapFactory.decodeByteArray(png, 0, png.size, options) ?: return null
-            try {
-                java.io.ByteArrayOutputStream().use { output ->
-                    if (!bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 62, output)) null
-                    else output.toByteArray()
-                }
-            } finally {
-                bitmap.recycle()
-            }
-            }
-        } catch (_: Exception) { null }
     }
 
     /**
@@ -2464,7 +2394,7 @@ function sendPointer(action,x,y){
 const touchpadSurface=document.getElementById('touchpad-surface');
 const touchpadDot=document.getElementById('touchpad-dot');
 const padPoints=new Map();
-let padPrimary=null,padLastX=0,padLastY=0,padMoved=false,padDragging=false,padHoldTimer=null;
+let padPrimary=null,padLastX=0,padLastY=0,padStartX=0,padStartY=0,padMoved=false,padDragging=false,padHoldTimer=null;
 let padScrollRemainder=0,padLastScrollAt=0,padLastScrollStep=0,padLastTapAt=0;
 function clampPointer(){
  pointerX=Math.max(0,Math.min(displayWidth-1,pointerX));
@@ -2482,6 +2412,7 @@ touchpadSurface.addEventListener('pointerdown',event=>{
  padPoints.set(event.pointerId,{x:event.clientX,y:event.clientY});
  if(padPoints.size===1){
   padPrimary=event.pointerId;padLastX=event.clientX;padLastY=event.clientY;padMoved=false;
+  padStartX=event.clientX;padStartY=event.clientY;
   padHoldTimer=setTimeout(()=>{
    if(padPrimary!==null&&padPoints.size===1&&!padMoved){
     padDragging=true;sendPointer('down',pointerX,pointerY);
@@ -2491,6 +2422,7 @@ touchpadSurface.addEventListener('pointerdown',event=>{
  }else{
   if(padHoldTimer){clearTimeout(padHoldTimer);padHoldTimer=null;}
   padMoved=true;padPrimary=null;padScrollRemainder=0;
+  const two=Array.from(padPoints.values()).slice(0,2);padLastY=(two[0].y+two[1].y)/2;
  }
  updateTouchpadDot(event.clientX,event.clientY);
 });
@@ -2513,7 +2445,7 @@ touchpadSurface.addEventListener('pointermove',event=>{
  }
  if(padPrimary!==event.pointerId)return;
  const dx=event.clientX-previous.x,dy=event.clientY-previous.y;
- if(Math.abs(event.clientX-padLastX)+Math.abs(event.clientY-padLastY)>3){
+ if(Math.abs(event.clientX-padStartX)+Math.abs(event.clientY-padStartY)>3){
   padMoved=true;
   if(padHoldTimer){clearTimeout(padHoldTimer);padHoldTimer=null;}
   const distance=Math.hypot(dx,dy);
@@ -3426,9 +3358,6 @@ window.addEventListener('pagehide',()=>{
 
     override fun onDestroy() {
         RadikWebFileManager.clearPendingUploads()
-        webRtcStreamer?.dispose()
-        webRtcStreamer = null
-        screenCaptureReady = false
         serverReady = false
         serverUrl = ""
         try { serverSocket?.close() } catch (_: Exception) { }
@@ -3456,20 +3385,12 @@ window.addEventListener('pagehide',()=>{
     companion object {
         @Volatile var serverReady: Boolean = false
             private set
-        @Volatile var screenCaptureReady: Boolean = false
-            private set
-        internal fun updateScreenCaptureReady(ready: Boolean) {
-            screenCaptureReady = ready
-        }
         @Volatile var serverUrl: String = ""
             private set
         private const val CHANNEL_ID = "radik_control_service"
         private const val NOTIFICATION_ID = 2402
-        const val ACTION_START_SCREEN_CAPTURE = "com.lighttv.launcher.START_SCREEN_CAPTURE"
         const val ACTION_LOCAL_COMMAND = "com.lighttv.launcher.LOCAL_REMOTE_COMMAND"
         const val EXTRA_LOCAL_COMMAND = "local_remote_command"
-        const val EXTRA_PROJECTION_RESULT = "projection_result"
-        const val EXTRA_PROJECTION_DATA = "projection_data"
         private const val SERVER_PORT = 8765
         private const val WATCHDOG_INTERVAL_MS = 15_000L
         private val keyEvents = mapOf(
