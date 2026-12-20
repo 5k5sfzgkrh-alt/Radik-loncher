@@ -24,8 +24,13 @@ class RadikTvFilesActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.setBackgroundDrawableResource(android.R.color.black)
+        // Match the HTML canvas so the launch window never flashes black/white.
+        val launchBg = android.graphics.Color.rgb(10, 10, 12)
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(launchBg))
+        window.decorView.setBackgroundColor(launchBg)
+        val html = assets.open("files_tv/index.html").bufferedReader().use { it.readText() }
         web = WebView(this)
+        web.setBackgroundColor(launchBg)
         web.settings.apply {
             javaScriptEnabled = true
             allowFileAccess = false
@@ -42,7 +47,6 @@ class RadikTvFilesActivity : Activity() {
         web.addJavascriptInterface(Bridge(), "FilesTV")
         setContentView(web)
         // Inline assets from the APK only; no file:// or network origin.
-        val html = assets.open("files_tv/index.html").bufferedReader().use { it.readText() }
         web.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
     }
 
