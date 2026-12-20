@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="radik_tile_radius">24dp</dimen>
+    <dimen name="radik_tile_stroke">1dp</dimen>
+    <dimen name="radik_tile_padding">18dp</dimen>
+    <dimen name="radik_focus_stroke">2dp</dimen>
+</resources>
