@@ -28,7 +28,7 @@ import java.util.concurrent.TimeUnit
  * endpoint: it runs the TV's own /system/bin/sh, optionally through su.
  */
 class TerminalActivity : Activity() {
-    private val bg = RadikMetroTheme.background
+    private val bg get() = RadikThemeManager.pageBackground(this)
     private val panel = RadikMetroTheme.surface
     private val textColor get() = RadikMetroTheme.text
     private val accent: Int by lazy { RadikMetroTheme.accent(this) }
