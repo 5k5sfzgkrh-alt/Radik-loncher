@@ -78,6 +78,7 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
         </provider>
+        <activity android:name=".RadikBrowserActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".RadikSettingsActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".OptimizationActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".RadikControlPairingActivity" android:exported="false" android:screenOrientation="landscape" />
