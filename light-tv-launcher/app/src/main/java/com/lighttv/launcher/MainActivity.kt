@@ -203,9 +203,14 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnFilesPill).setOnClickListener { openTvFiles() }
         findViewById<View>(R.id.widgetFilesCard).setOnClickListener { openTvFiles() }
         findViewById<View>(R.id.btnSearchPill).setOnClickListener { openLibrary() }
+        // One-tap entry: open the TV settings screen directly, without the
+        // intermediate Control Center overlay.
         findViewById<View>(R.id.btnControlCenter).setOnClickListener {
-            control.visibility = View.VISIBLE
-            findViewById<View>(R.id.ccBtnWifi).requestFocus()
+            try {
+                startActivity(Intent(this, RadikSettingsActivity::class.java))
+            } catch (e: Exception) {
+                toast("Не удалось открыть настройки: ${e.message ?: "ошибка запуска"}")
+            }
         }
         findViewById<View>(R.id.widgetBoostCard).setOnClickListener {
             stats()
