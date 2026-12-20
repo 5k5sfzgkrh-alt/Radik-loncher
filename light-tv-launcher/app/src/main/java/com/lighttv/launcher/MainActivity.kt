@@ -254,12 +254,16 @@ class MainActivity : AppCompatActivity() {
                 getDrawable(R.drawable.bg_ios20_glass_card)
             } else RadikThemeManager.surface(this, view.hasFocus())
         }
-        if (control.childCount > 0) control.getChildAt(0).background =
-            if (themeStyle == RadikThemeManager.Style.CLASSIC) getDrawable(R.drawable.bg_modal_glass)
-            else RadikThemeManager.surface(this)
-        if (library.childCount > 0) library.getChildAt(0).background =
-            if (themeStyle == RadikThemeManager.Style.CLASSIC) getDrawable(R.drawable.bg_modal_glass)
-            else RadikThemeManager.surface(this)
+        (control as? android.view.ViewGroup)?.let { group ->
+            if (group.childCount > 0) group.getChildAt(0).background =
+                if (themeStyle == RadikThemeManager.Style.CLASSIC) getDrawable(R.drawable.bg_modal_glass)
+                else RadikThemeManager.surface(this)
+        }
+        (library as? android.view.ViewGroup)?.let { group ->
+            if (group.childCount > 0) group.getChildAt(0).background =
+                if (themeStyle == RadikThemeManager.Style.CLASSIC) getDrawable(R.drawable.bg_modal_glass)
+                else RadikThemeManager.surface(this)
+        }
         island.setTextColor(accentColor)
         weatherSummary.setTextColor(accentColor)
         clockText.setShadowLayer(8f, 0f, 2f, android.graphics.Color.parseColor("#AA000000"))
