@@ -24,11 +24,12 @@ class RadikSettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Keep a real, correctly coloured window visible while WebView starts.
-        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.rgb(0, 0, 0)))
-        window.decorView.setBackgroundColor(android.graphics.Color.BLACK)
+        val launchColor = RadikThemeManager.pageBackground(this)
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(launchColor))
+        window.decorView.setBackgroundColor(launchColor)
         val html = assets.open("settings_tv/index.html").bufferedReader().use { it.readText() }
         web = WebView(this)
-        web.setBackgroundColor(android.graphics.Color.BLACK)
+        web.setBackgroundColor(launchColor)
         web.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -63,6 +64,11 @@ class RadikSettingsActivity : Activity() {
                 val result = try {
                     val o = JSONObject().put("ok", true)
                     when (op) {
+                        "themeGet" -> o.put("theme", RadikThemeManager.current(this@RadikSettingsActivity).id)
+                        "themeSet" -> {
+                            val selected = RadikThemeManager.set(this@RadikSettingsActivity, value.trim())
+                            o.put("theme", selected.id)
+                        }
                         "info" -> {
                             val m = ActivityManager.MemoryInfo()
                             (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(m)
