@@ -242,6 +242,23 @@ class MainActivity : AppCompatActivity() {
             RadikThemeManager.wallpaper(this)
         }
         findViewById<View>(R.id.weatherInfoCard).background = RadikMetroTheme.glassCard(this, accentColor)
+        val themeStyle = RadikThemeManager.current(this)
+        val themedIds = listOf(
+            R.id.btnSearchPill, R.id.btnFilesPill, R.id.btnRemotePill, R.id.btnTerminalPill,
+            R.id.btnControlCenter, R.id.widgetFilesCard, R.id.widgetBoostCard
+        )
+        themedIds.forEach { id ->
+            val view = findViewById<View>(id)
+            view.background = if (themeStyle == RadikThemeManager.Style.CLASSIC) {
+                getDrawable(R.drawable.bg_ios20_glass_card)
+            } else RadikThemeManager.surface(this, view.hasFocus())
+        }
+        if (control.childCount > 0) control.getChildAt(0).background =
+            if (themeStyle == RadikThemeManager.Style.CLASSIC) getDrawable(R.drawable.bg_modal_glass)
+            else RadikThemeManager.surface(this)
+        if (library.childCount > 0) library.getChildAt(0).background =
+            if (themeStyle == RadikThemeManager.Style.CLASSIC) getDrawable(R.drawable.bg_modal_glass)
+            else RadikThemeManager.surface(this)
         island.setTextColor(accentColor)
         weatherSummary.setTextColor(accentColor)
         clockText.setShadowLayer(8f, 0f, 2f, android.graphics.Color.parseColor("#AA000000"))
