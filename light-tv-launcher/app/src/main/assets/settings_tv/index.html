@@ -56,8 +56,9 @@ function openPanel(id,title){
   panelToggle(d,'Системные звуки',!!info.soundEffects,n=>device('soundEffects',{enabled:n}).then(r=>r.ok));
   note('Выход звука','Вывод определяется аудиодрайвером телевизора.');
  }else if(id==='apps'){
-  note('Управление приложениями','Операции доступны в разделе «Приложения и память».');
-  panelButton(d,'Открыть список приложений Radik',()=>{close();cat=3;render();document.querySelector('#nav').children[3].focus()});
+  note('Пользовательские приложения',String((info.apps||[]).length)+' · системные приложения скрыты и защищены');
+  (info.apps||[]).forEach(a=>{let b=el('button');b.className='item';b.style.width='100%';b.style.margin='4px 0';let label=el('span');label.append(el('div',a.name));let sub=el('small',a.pkg+(a.protected?' · защищено':''));label.append(sub);b.append(label);b.onclick=()=>appDialog(a);d.append(b)});
+  note('Безопасность','Удаление доступно только для пользовательских приложений. Radik и защищённые пакеты удалить из этого экрана нельзя. Системные приложения не затрагиваются.');
  }else if(id==='language'){
   note('Язык Android',info.locale||'Не опубликован прошивкой');
   note('Язык Radik','Изменение системной локали требует поддержки LocaleManager прошивки; неподдерживаемые команды не применяются.');
@@ -84,6 +85,18 @@ function openPanel(id,title){
  document.querySelector('#modal').classList.add('show');d.querySelector('button')?.focus();
 }
 
+function appDialog(a){
+ let opts=[];
+ if(a.launchable)opts.push(['Открыть',()=>act('openApp',a.pkg)]);
+ if(!a.protected)opts.push(['Остановить принудительно',async()=>{let r=await act('stopApp',a.pkg);if(r.ok)toast('Приложение остановлено')}]);
+ if(!a.protected)opts.push(['Очистить кеш',async()=>{let r=await act('cacheApp',a.pkg);if(r.ok)toast('Кеш очищен')}]);
+ if(!a.protected)opts.push(['Удалить приложение',()=>dialog('Удалить '+a.name+'?',[
+  ['Удалить для этого пользователя',async()=>{let r=await act('uninstallApp',a.pkg);if(r.ok){toast(a.name+' удалено');await refresh()}}],
+  ['Отмена',()=>{}]
+ ])]);
+ if(a.protected)opts.push(['Пакет защищён от удаления',()=>{}]);
+ opts.push(['Отмена',()=>{}]);dialog(a.name,opts);
+}
 function proxyDialog(){focusBefore=document.activeElement;modal=true;let d=document.querySelector('#dialog');d.replaceChildren(el('h2','HTTP-прокси'));let input=el('input');input.type='text';input.placeholder='host:port';input.value=info.proxy&&info.proxy!==':0'?info.proxy:'';input.style.width='100%';input.style.padding='14px';input.style.font='inherit';input.style.background='#2c2c2e';input.style.color='white';input.style.border='1px solid #0a84ff';d.append(input);let save=el('button','Сохранить прокси');save.onclick=async()=>{let r=await act('proxy',input.value.trim());if(r.ok){info.proxy=r.proxy||input.value.trim();close();render()}};d.append(save);let off=el('button','Отключить прокси');off.onclick=async()=>{let r=await act('proxy',':0');if(r.ok){info.proxy=':0';close();render()}};d.append(off);let cancel=el('button','Отмена');cancel.onclick=close;d.append(cancel);document.querySelector('#modal').classList.add('show');input.focus()}
 function close(){modal=false;document.querySelector('#modal').classList.remove('show');if(focusBefore?.isConnected)focusBefore.focus()}
 async function global(k,v){return (await act('global',JSON.stringify({key:k,value:String(v)}))).ok}
@@ -93,7 +106,7 @@ function render(){document.querySelector('#heading').textContent=cats[cat];let c
 if(cat===0){system(c,'Wi-Fi — выбор сети','wifi');system(c,'Ethernet / LAN','ethernet');system(c,'Bluetooth','bluetooth');system(c,'VPN — системные подключения','vpn');c=card();row(c,'Открыть v2rayNG','Если приложение установлено',()=>act('openApp','com.v2ray.ang'));row(c,'HTTP-прокси',info.proxy&&info.proxy!==':0'?info.proxy:'Выключен',()=>proxyDialog());row(c,'Точка доступа и AirPlay','Состояние сетевых служб',()=>openPanel('wifi','Точка доступа и AirPlay'))}
 if(cat===1){row(c,'Разрешение и частота','Управление внутри Radik',()=>openPanel('display','Экран и изображение'));system(c,'Настройки изображения','display');row(c,'Яркость / HDR / масштаб','Параметры экрана Radik',()=>openPanel('display','Экран и изображение'))}
 if(cat===2){slider(c,'Громкость','volume',0,100,5,info.volume??50,async n=>(await act('volume',n)).ok);system(c,'Выход и режим звука','sound');row(c,'Системные звуки','Настроить внутри Radik',()=>openPanel('sound','Звук'))}
-if(cat===3){meter(c,'ОЗУ',info.ramUsed||0,info.ramTotal||0,'МБ');meter(c,'Хранилище /data',Math.round((info.diskUsed||0)/1e9*10)/10,Math.round((info.diskTotal||0)/1e9*10)/10,'ГБ');row(c,'Память','Для освобождения ОЗУ останавливай только выбранные приложения ниже',()=>{});system(c,'Управление приложениями Android','apps');c=card();(info.apps||[]).sort((a,b)=>a.name.localeCompare(b.name)).forEach(a=>row(c,a.name,a.pkg,()=>dialog(a.name,[['Открыть',()=>act('openApp',a.pkg)],['Остановить принудительно',()=>dialog('Остановить приложение?', [['Да, остановить',()=>act('stopApp',a.pkg)]])]])))}
+if(cat===3){meter(c,'ОЗУ',info.ramUsed||0,info.ramTotal||0,'МБ');meter(c,'Хранилище /data',Math.round((info.diskUsed||0)/1e9*10)/10,Math.round((info.diskTotal||0)/1e9*10)/10,'ГБ');row(c,'Управление приложениями','Удаление, запуск и остановка внутри Radik',()=>openPanel('apps','Приложения'));row(c,'Пользовательские приложения',(info.apps||[]).length+' · системные: '+(info.systemAppsExcluded||0)+' (защищены)',()=>openPanel('apps','Приложения'));c=card();(info.apps||[]).forEach(a=>row(c,a.name,a.pkg+(a.protected?' · защищено':''),()=>appDialog(a)))}
 if(cat===4){system(c,'Язык системы','language');system(c,'Дата, время и часовой пояс','date');system(c,'Синтез речи','tts');system(c,'Конфиденциальность','privacy');action(c,'Перевести ТВ в режим сна','sleep','',true)}
 if(cat===5){row(c,'Root',info.root?'Активен':'Недоступен',()=>toast(info.root?'Root активен':'Нет root'));row(c,'Отладка ADB',info.adb?'Включена':'Выключена',()=>openPanel('dev','Для разработчиков и Root'));row(c,'ADB TCP-порт',info.adbTcp&&info.adbTcp!=='-1'?info.adbTcp:'Не активен / не определён',()=>openPanel('dev','Для разработчиков и Root'));choose(c,'Анимации','anim',['0.5x','1x','Выключены'],async x=>{for(let k of ['window_animation_scale','transition_animation_scale','animator_duration_scale'])if(!await global(k,x==='0.5x'?0.5:x==='1x'?1:0))return false;return true});choose(c,'Фоновые процессы','process',['standard','none','one'],async x=>(await act('process',x)).ok);action(c,'Перезагрузить ТВ','reboot','',true);action(c,'Перезагрузить в Recovery','recovery','',true)}
 if(cat===6){[['Код модели / платы','CS2352P687'],['SoC','HiSilicon Hi3751V553 · по диагностике'],['GPU','Mali-450 MP · по диагностике'],['ОЗУ','1 ГБ · по диагностике'],['Накопитель','8 ГБ eMMC · по диагностике'],['Экран','1280×720 · 60 Гц · по диагностике'],['Производитель',info.manufacturer],['Бренд',info.brand],['Модель',info.model],['Device',info.device],['Product',info.product],['Board',info.board],['Hardware / SoC',info.hardware],['Board platform',info.boardPlatform],['Boot hardware',info.bootHardware],['Размер RAM из boot',info.memSize],['ABI',info.abis],['Android',info.android+' · SDK '+info.sdk],['Kernel',info.kernel],['Build display',info.display],['Fingerprint',info.fingerprint],['Хранилище /data',info.diskTotal?((info.diskTotal/1073741824).toFixed(2)+' ГБ'):'—'],['Сеть',info.ip],['Root',info.root?'Активен':'Нет'],['ADB',info.adb?'Включён':'Выключен']].forEach(([a,b])=>row(c,a,b||'—',()=>{}))}
