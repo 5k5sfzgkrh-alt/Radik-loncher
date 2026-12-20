@@ -19,7 +19,7 @@ class RadikSettingsActivity : Activity() {
     private lateinit var web: WebView
     private val worker = Executors.newSingleThreadExecutor()
     private var alive = true
-    private val protectedApps = setOf("com.v2ray.ang", "com.radik.ios.tv", packageName)
+    private val protectedApps = setOf("com.v2ray.ang", "com.radik.ios.tv")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setBackgroundDrawableResource(android.R.color.black)
