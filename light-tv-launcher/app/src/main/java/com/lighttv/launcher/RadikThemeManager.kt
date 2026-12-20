@@ -99,6 +99,16 @@ object RadikThemeManager {
         }
     }
 
+    fun buttonSurface(context: Context, focused: Boolean = false): GradientDrawable {
+        val density = context.resources.displayMetrics.density
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(customColor(context, "custom_button", "#202E40"))
+            cornerRadius = 24f * density
+            setStroke((if (focused) 2f else 1f).times(density).toInt().coerceAtLeast(1),
+                if (focused) accent(context) else customColor(context, "custom_line", "#40516A"))
+        }
+    }
     fun wallpaper(context: Context): GradientDrawable {
         val colors = when (current(context)) {
             Style.CLASSIC -> intArrayOf(Color.rgb(6, 11, 25), Color.rgb(14, 27, 61), Color.rgb(4, 6, 12))
