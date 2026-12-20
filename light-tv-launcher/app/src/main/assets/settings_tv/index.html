@@ -128,8 +128,34 @@ if(cat===7){
  row(c,'Классический','Текущий базовый дизайн Radik',()=>setVisualTheme('classic'));
  row(c,'Spatial Glass','Стеклянные плитки, мягкая подсветка и фокус',()=>setVisualTheme('spatial'));
  row(c,'Midnight Blue','Тёмно-синие панели и контрастный фокус',()=>setVisualTheme('midnight'));
- row(c,'Выбранная тема',themeId==='spatial'?'Spatial Glass':themeId==='midnight'?'Midnight Blue':'Классический',()=>{});
+ row(c,'Выбранная тема',themeId==='spatial'?'Spatial Glass':themeId==='midnight'?'Midnight Blue':themeId==='custom'?'Моя тема':'Классический',()=>{});
+ row(c,'Настроить собственные цвета','Палитра и HEX-коды',()=>renderCustomEditor());
 }
+}
+const customColorFields=[['bg','Фон','#0B0F18'],['side','Боковая панель','#141D2B'],['card','Карточки и панели','#1B2737'],['button','Кнопки','#202E40'],['focus','Акцент и фокус','#7CC4FA'],['text','Основной текст','#F5F7FA'],['muted','Вторичный текст','#AAB8C9'],['line','Разделители','#40516A']];
+async function renderCustomEditor(){
+ const r=await call('customColorsGet');if(!r.ok){toast(r.message||'Не удалось загрузить цвета');return}
+ const colors=r.colors||{};focusBefore=document.activeElement;modal=true;
+ const d=document.querySelector('#dialog');d.replaceChildren(el('h2','Моя цветовая тема'));
+ panelLine(d,'Настрой цвета','Выбери цвет палитрой или введи HEX-код вида #RRGGBB.');
+ const controls={};
+ customColorFields.forEach(([key,label,def])=>{
+  const wrap=el('div');wrap.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) 64px 116px;gap:10px;align-items:center;padding:9px 2px;border-bottom:1px solid #3a3a3c';
+  const name=el('span',label);const picker=el('input');picker.type='color';picker.value=/^#[0-9a-f]{6}$/i.test(colors[key]||'')?colors[key]:def;picker.style.cssText='width:64px;height:42px;padding:2px;background:#222;border:0';
+  const hex=el('input');hex.type='text';hex.maxLength=7;hex.value=picker.value.toUpperCase();hex.placeholder='#RRGGBB';hex.style.cssText='width:116px;min-width:0;padding:8px;background:#111;color:#fff;border:1px solid #555;border-radius:8px';
+  picker.oninput=()=>{hex.value=picker.value.toUpperCase()};
+  hex.onchange=()=>{let v=hex.value.trim();if(/^#[0-9a-f]{6}$/i.test(v))picker.value=v;else toast('HEX должен быть в формате #RRGGBB')};
+  wrap.append(name,picker,hex);d.append(wrap);controls[key]={picker,hex};
+ });
+ panelButton(d,'Сохранить мою тему',async()=>{
+  const result={};for(const [key,c] of Object.entries(controls)){const v=c.hex.value.trim().toUpperCase();if(!/^#[0-9A-F]{6}$/.test(v)){toast('Проверь HEX: '+key);c.hex.focus();return}result[key]=v}
+  const saved=await call('customColorsSave',JSON.stringify(result));if(saved.ok){themeId='custom';applyVisualTheme('custom');close();toast('Моя тема сохранена');render()}else toast(saved.message||'Не удалось сохранить цвета');
+ });
+ panelButton(d,'Сбросить цвета моей темы',async()=>{
+  const defaults={bg:'#0B0F18',side:'#141D2B',card:'#1B2737',button:'#202E40',focus:'#7CC4FA',text:'#F5F7FA',muted:'#AAB8C9',line:'#40516A'};
+  const saved=await call('customColorsSave',JSON.stringify(defaults));if(saved.ok){themeId='custom';applyVisualTheme('custom');close();toast('Цвета сброшены к исходным для моей темы');render()}else toast(saved.message||'Ошибка сброса');
+ });
+ panelButton(d,'Закрыть',close);document.querySelector('#modal').classList.add('show');d.querySelector('input')?.focus();
 }
 let themeId='classic';
 function applyVisualTheme(id){document.body.dataset.theme=id||'classic';}
