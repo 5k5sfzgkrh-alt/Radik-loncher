@@ -184,6 +184,7 @@ class MainActivity : AppCompatActivity() {
         }
         findViewById<View>(R.id.ccBtnAccent).setOnClickListener { chooseAccent() }
         findViewById<View>(R.id.ccBtnWallpaper).setOnClickListener { chooseWallpaper() }
+        findViewById<View>(R.id.ccBtnTheme).setOnClickListener { chooseTheme() }
         findViewById<View>(R.id.ccBtnWeatherLocation).setOnClickListener { editWeatherLocation() }
         findViewById<View>(R.id.ccBtnClose).setOnClickListener {
             control.visibility = View.GONE
@@ -294,6 +295,22 @@ class MainActivity : AppCompatActivity() {
                         }.setNegativeButton("Отмена", null).show()
                 } else weatherController.setAccentColor(presets[which].second)
             }.show()
+    }
+
+    private fun chooseTheme() {
+        val styles = RadikThemeManager.Style.entries
+        val selected = styles.indexOf(RadikThemeManager.current(this)).coerceAtLeast(0)
+        AlertDialog.Builder(this).setTitle("Дизайн Radik")
+            .setSingleChoiceItems(styles.map { it.title }.toTypedArray(), selected) { dialog, which ->
+                RadikThemeManager.set(this, styles[which].id)
+                weatherController.applyThemeNow()
+                mainAdapter.notifyDataSetChanged()
+                if (::libAdapter.isInitialized) libAdapter.notifyDataSetChanged()
+                dialog.dismiss()
+                toast("Дизайн изменён: ${styles[which].title}")
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
     }
 
     private fun chooseWallpaper() {
