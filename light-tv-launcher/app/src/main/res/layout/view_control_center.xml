@@ -35,7 +35,7 @@
             android:layout_height="50dp"
             android:focusable="true"
             android:gravity="center"
-            android:text="Настройки Android"
+            android:text="Настройки TV"
             android:textColor="#FFFFFF"/>
         <TextView
             android:id="@+id/ccBtnAccent"
