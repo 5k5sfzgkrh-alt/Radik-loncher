@@ -91,8 +91,8 @@ class RadikControlPairingActivity : Activity() {
             isAllCaps = false
             setTextColor(RadikMetroTheme.text)
             backgroundTintList = null
-            background = RadikMetroTheme.tile(RadikMetroTheme.blue)
-            setOnFocusChangeListener { view, focused -> view.background = RadikMetroTheme.tile(RadikMetroTheme.blue, focused) }
+            background = RadikMetroTheme.tile(this@RadikControlPairingActivity, RadikMetroTheme.blue)
+            setOnFocusChangeListener { view, focused -> view.background = RadikMetroTheme.tile(this@RadikControlPairingActivity, RadikMetroTheme.blue, focused) }
             setOnClickListener { requestScreenCapture() }
         })
         root.addView(Button(this).apply {
