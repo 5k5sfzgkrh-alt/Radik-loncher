@@ -214,12 +214,12 @@ class TerminalActivity : Activity() {
         minHeight = 0
         setTextColor(Color.WHITE)
         backgroundTintList = null
-        background = RadikMetroTheme.tile(color)
+        background = RadikMetroTheme.tile(this@TerminalActivity, color)
         stateListAnimator = null
         isFocusable = true
         isFocusableInTouchMode = false
         setOnFocusChangeListener { view, focused ->
-            view.background = RadikMetroTheme.tile(if (color == RadikMetroTheme.blue) accent else color, focused)
+            view.background = RadikMetroTheme.tile(this@TerminalActivity, if (color == RadikMetroTheme.blue) accent else color, focused)
             view.foreground = if (focused) RadikMetroTheme.focusOutline(this@TerminalActivity, accent) else null
             view.alpha = if (focused) 1f else 0.92f
             view.scaleX = if (focused) 1.025f else 1f
@@ -252,7 +252,7 @@ class TerminalActivity : Activity() {
                 .setPositiveButton("Включить ROOT") { _, _ ->
                     rootMode = true
                     rootButton.text = "ROOT: ВКЛ"
-                    rootButton.background = RadikMetroTheme.tile(RadikMetroTheme.red, true)
+                    rootButton.background = RadikMetroTheme.tile(this@TerminalActivity, RadikMetroTheme.red, true)
                     append("\n[ROOT SHELL ВКЛЮЧЁН]\n")
                 }
                 .setNegativeButton("Отмена", null)
@@ -260,7 +260,7 @@ class TerminalActivity : Activity() {
         } else {
             rootMode = false
             rootButton.text = "ROOT: ВЫКЛ"
-            rootButton.background = RadikMetroTheme.tile(Color.rgb(74, 83, 94))
+            rootButton.background = RadikMetroTheme.tile(this@TerminalActivity, Color.rgb(74, 83, 94))
             append("\n[ROOT SHELL ВЫКЛЮЧЁН]\n")
         }
     }
