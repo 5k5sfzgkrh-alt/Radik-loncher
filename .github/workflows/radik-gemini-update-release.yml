@@ -57,12 +57,12 @@ jobs:
         run: |
           set -euo pipefail
           APK="light-tv-launcher/app/build/outputs/apk/release/app-release.apk"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee /tmp/radik-1.7-badging.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee /tmp/radik-1.8-badging.txt
           grep -q "package: name='com.radik.ios.tv' versionCode='55' versionName='Radik TV Settings 1.8'" /tmp/radik-1.7-badging.txt
           grep -q "sdkVersion:'26'" /tmp/radik-1.7-badging.txt
           grep -q "targetSdkVersion:'34'" /tmp/radik-1.7-badging.txt
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | tee /tmp/radik-1.7-certificate.txt
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | tee /tmp/radik-1.8-certificate.txt
           EXPECTED_CERT="746cf32afe5d4bb4bb2a77f701d6ef0ef70ed4cc011275ec4728765448fb285b"
           ACTUAL_CERT="$(awk -F": " '/certificate SHA-256 digest:/ {print tolower($2)}' /tmp/radik-1.7-certificate.txt)"
           test "$ACTUAL_CERT" = "$EXPECTED_CERT"
@@ -70,11 +70,11 @@ jobs:
           cp "$APK" dist/Radik-TV-Settings-1.8.apk
           cp /tmp/radik-1.7-badging.txt dist/RADIK-APK-METADATA.txt
           cp /tmp/radik-1.7-certificate.txt dist/RADIK-SIGNING-CERTIFICATE.txt
-          sha256sum dist/Radik-TV-Settings-1.7.apk > dist/SHA256SUMS.txt
+          sha256sum dist/Radik-TV-Settings-1.8.apk > dist/SHA256SUMS.txt
           cat > dist/INSTALL.txt <<'EOF'
           Radik TV Settings 1.8
           Package: com.radik.ios.tv
-          Version code: 54
+          Version code: 55
           Minimum Android: API 26. Target SDK: API 34.
           Signed with the existing Radik release key.
           Install as an upgrade over the previous Radik build. Do not uninstall or clear app data.
@@ -94,11 +94,11 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: radik-tv-settings-1.8-${{ github.run_number }}
-          name: Radik TV Settings 1.7 TV Files ${{ github.run_number }}
+          name: Radik TV Settings 1.8 ${{ github.run_number }}
           body: |
             iOS 20 Spatial visual design ported into Radik. Existing launcher features and the persistent local remote service are retained.
             Chrome remote: iPhone Chrome -> TV local server -> persistent Android input injector.
-            Package: com.radik.ios.tv. Version code: 54.
+            Package: com.radik.ios.tv. Version code: 55.
             Existing Radik release signing certificate is verified; upgrade install, no uninstall or data clear.
             Android's system Start now consent remains required for screen mirroring.
             CI success does not replace physical-TV validation.
