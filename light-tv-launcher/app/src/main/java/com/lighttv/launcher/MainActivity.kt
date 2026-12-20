@@ -266,6 +266,10 @@ class MainActivity : AppCompatActivity() {
         }
         island.setTextColor(accentColor)
         weatherSummary.setTextColor(accentColor)
+        clockText.setTextColor(RadikThemeManager.primaryText(this))
+        dateText.setTextColor(RadikThemeManager.secondaryText(this))
+        ram.setTextColor(RadikThemeManager.secondaryText(this))
+        storage.setTextColor(RadikThemeManager.secondaryText(this))
         clockText.setShadowLayer(8f, 0f, 2f, android.graphics.Color.parseColor("#AA000000"))
         weatherSummary.setShadowLayer(6f, 0f, 2f, android.graphics.Color.parseColor("#AA000000"))
         mainAdapter.notifyDataSetChanged()
