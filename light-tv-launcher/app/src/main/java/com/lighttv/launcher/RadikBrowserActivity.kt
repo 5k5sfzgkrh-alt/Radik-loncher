@@ -33,6 +33,9 @@ class RadikBrowserActivity : Activity() {
     private lateinit var address: EditText
     private lateinit var pageTitle: TextView
     private lateinit var progress: ProgressBar
+    private var customView: View? = null
+    private var customViewCallback: WebChromeClient.CustomViewCallback? = null
+    private var savedSystemUiVisibility: Int = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -108,6 +111,9 @@ class RadikBrowserActivity : Activity() {
             settings.databaseEnabled = true
             settings.loadsImagesAutomatically = true
             settings.mediaPlaybackRequiresUserGesture = true
+            settings.setSupportZoom(true)
+            settings.builtInZoomControls = true
+            settings.displayZoomControls = false
             settings.javaScriptCanOpenWindowsAutomatically = false
             settings.setSupportMultipleWindows(false)
             settings.allowFileAccess = false
@@ -138,6 +144,30 @@ class RadikBrowserActivity : Activity() {
                 }
                 override fun onReceivedTitle(view: WebView?, title: String?) {
                     pageTitle.text = title?.take(160) ?: "Radik Browser"
+                }
+                override fun onShowCustomView(view: View?, callback: WebChromeClient.CustomViewCallback?) {
+                    val fullView = view ?: return
+                    if (customView != null) {
+                        callback?.onCustomViewHidden()
+                        return
+                    }
+                    customView = fullView
+                    customViewCallback = callback
+                    savedSystemUiVisibility = window.decorView.systemUiVisibility
+                    web.visibility = View.GONE
+                    (window.decorView as? android.widget.FrameLayout)?.addView(
+                        fullView,
+                        android.widget.FrameLayout.LayoutParams(
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                    )
+                    @Suppress("DEPRECATION")
+                    window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
+                        View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                }
+                override fun onHideCustomView() {
+                    hideCustomView()
                 }
             }
             setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
@@ -178,7 +208,19 @@ class RadikBrowserActivity : Activity() {
     }
 
     override fun onBackPressed() {
-        if (::web.isInitialized && web.canGoBack()) web.goBack() else super.onBackPressed()
+        if (customView != null) hideCustomView()
+        else if (::web.isInitialized && web.canGoBack()) web.goBack()
+        else super.onBackPressed()
+    }
+
+    private fun hideCustomView() {
+        val current = customView ?: return
+        (window.decorView as? android.widget.FrameLayout)?.removeView(current)
+        customView = null
+        customViewCallback?.onCustomViewHidden()
+        customViewCallback = null
+        if (::web.isInitialized) web.visibility = View.VISIBLE
+        window.decorView.systemUiVisibility = savedSystemUiVisibility
     }
 
     override fun onPause() {
@@ -192,6 +234,7 @@ class RadikBrowserActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (customView != null) hideCustomView()
         if (::web.isInitialized) {
             web.stopLoading()
             web.loadUrl("about:blank")
