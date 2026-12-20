@@ -25,9 +25,15 @@ class AppAdapter(
         val app = items[position]
         holder.name.text = app.label
         holder.icon.setImageDrawable(app.icon)
+        holder.itemView.background = if (RadikThemeManager.current(holder.itemView.context) == RadikThemeManager.Style.CLASSIC) {
+            holder.itemView.context.getDrawable(R.drawable.bg_app_squircle_selector)
+        } else RadikThemeManager.surface(holder.itemView.context, holder.itemView.hasFocus())
         holder.itemView.setOnFocusChangeListener { view, focused ->
-            val scale = if (focused) 1.06f else 1f
+            val scale = if (focused) 1.05f else 1f
             view.animate().scaleX(scale).scaleY(scale).setDuration(120).start()
+            if (RadikThemeManager.current(view.context) != RadikThemeManager.Style.CLASSIC) {
+                view.background = RadikThemeManager.surface(view.context, focused)
+            }
             view.foreground = if (focused) RadikMetroTheme.focusOutline(view.context, accentColorProvider()) else null
             holder.name.setTextColor(
                 if (focused) accentColorProvider() else android.graphics.Color.WHITE
