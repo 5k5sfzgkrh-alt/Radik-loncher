@@ -93,8 +93,8 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: radik-gemini-1.6-files-tv
-          name: Radik Gemini 1.6
+          tag_name: radik-gemini-1.6-files-tv-${{ github.run_number }}
+          name: Radik Gemini 1.6 TV Files ${{ github.run_number }}
           body: |
             iOS 20 Spatial visual design ported into Radik. Existing launcher features and the persistent local remote service are retained.
             Chrome remote: iPhone Chrome -> TV local server -> persistent Android input injector.
