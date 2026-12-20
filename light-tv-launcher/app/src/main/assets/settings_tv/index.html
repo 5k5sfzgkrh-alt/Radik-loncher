@@ -143,7 +143,7 @@ if(cat===6){[['Код модели / платы','CS2352P687'],['SoC','HiSilicon
   const swatches=el('div');swatches.className='custom-color-palette';swatches.setAttribute('role','group');swatches.setAttribute('aria-label','Предустановленные цвета: '+label);
   const choices=[...new Set([def.toUpperCase(),...palette])];
   const sync=(value)=>{picker.value=value;hex.value=value.toUpperCase();[...swatches.children].forEach(btn=>{const selected=btn.dataset.color===value.toUpperCase();btn.classList.toggle('selected',selected);btn.setAttribute('aria-pressed',String(selected))})};
-  picker.oninput=()=>{hex.value=picker.value.toUpperCase();sync(picker.value)};
+  picker.oninput=()=>sync(picker.value);
   picker.onchange=()=>sync(picker.value);
   hex.oninput=()=>{const v=hex.value.trim();if(/^#[0-9a-f]{6}$/i.test(v))sync(v)};
   hex.onchange=()=>{const v=hex.value.trim();if(/^#[0-9a-f]{6}$/i.test(v))sync(v);else{toast('HEX должен быть в формате #RRGGBB');hex.value=picker.value.toUpperCase()}};
@@ -152,18 +152,6 @@ if(cat===6){[['Код модели / платы','CS2352P687'],['SoC','HiSilicon
    swatch.onclick=()=>sync(color);swatches.append(swatch);
   });
   line.append(name,picker,hex);section.append(line,swatches);d.append(section);controls[key]={picker,hex};
- });
- panelButton(d,'Сохранить мою тему',async()=>{
-  const result={};for(const [key,c] of Object.entries(controls)){const v=c.hex.value.trim().toUpperCase();if(!/^#[0-9A-F]{6}$/.test(v)){toast('Проверь HEX: '+key);c.hex.focus();return}result[key]=v}
-  const saved=await call('customColorsSave',JSON.stringify(result));if(saved.ok){themeId='custom';applyVisualTheme('custom',result);close();toast('Моя тема сохранена');render()}else toast(saved.message||'Не удалось сохранить цвета');
- });
- panelButton(d,'Сбросить цвета моей темы',async()=>{
-  const defaults={bg:'#0B0F18',side:'#141D2B',card:'#1B2737',button:'#202E40',focus:'#7CC4FA',text:'#F5F7FA',muted:'#AAB8C9',line:'#40516A'};
-  const saved=await call('customColorsSave',JSON.stringify(defaults));if(saved.ok){themeId='custom';applyVisualTheme('custom',defaults);close();toast('Цвета сброшены к исходным для моей темы');render()}else toast(saved.message||'Ошибка сброса');
- });
- panelButton(d,'Закрыть',close);document.querySelector('#modal').classList.add('show');d.querySelector('input')?.focus();
-}im();if(/^#[0-9a-f]{6}$/i.test(v))picker.value=v;else toast('HEX должен быть в формате #RRGGBB')};
-  wrap.append(name,picker,hex);d.append(wrap);controls[key]={picker,hex};
  });
  panelButton(d,'Сохранить мою тему',async()=>{
   const result={};for(const [key,c] of Object.entries(controls)){const v=c.hex.value.trim().toUpperCase();if(!/^#[0-9A-F]{6}$/.test(v)){toast('Проверь HEX: '+key);c.hex.focus();return}result[key]=v}
