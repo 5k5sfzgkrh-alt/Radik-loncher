@@ -125,6 +125,7 @@ class RadikSettingsActivity : Activity() {
                         "kill" -> shell("am kill-all")
                         "reboot" -> shell("reboot")
                         "recovery" -> shell("reboot recovery")
+                        "sleep" -> shell("input keyevent 223")
                         "system" -> {
                             val action = when(value) {
                                 "wifi" -> Settings.ACTION_WIFI_SETTINGS
