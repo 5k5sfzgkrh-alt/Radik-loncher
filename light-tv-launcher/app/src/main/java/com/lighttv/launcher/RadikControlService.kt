@@ -629,6 +629,7 @@ class RadikControlService : Service() {
      */
     private fun executeMouseEvent(action: String, x: Int, y: Int): Boolean {
         if (x !in 0..16384 || y !in 0..16384 || !refreshRemotePowerState()) return false
+        if (action == "menu") return executeKey("82")
         val command = when (action) {
             "move" -> "MOVE $x $y"
             "down" -> "DOWN $x $y"
@@ -2151,7 +2152,7 @@ html[data-theme] input,html[data-theme] textarea{border-color:var(--sp-line)!imp
 <div class="touchpad-surface" id="touchpad-surface" role="application" aria-label="Системный тачпад">
   <div class="touchpad-instructions"><strong>RADIK TOUCHPAD</strong><span>Проводи пальцем — курсор двигается на телевизоре</span></div>
   <div class="touchpad-dot" id="touchpad-dot"></div>
-  <div class="touchpad-hint">Одно касание · клик&nbsp;&nbsp; Долгое нажатие · перетаскивание<br>Два пальца · прокрутка</div>
+  <div class="touchpad-hint">Одно касание · клик&nbsp;&nbsp; Удержание · меню<br>Два пальца · прокрутка · двойное касание · меню<br>Касание, затем повторное касание и движение · перетаскивание</div>
 </div>
 </section>
 <div class="remote-textbar">
@@ -2407,7 +2408,8 @@ const touchpadSurface=document.getElementById('touchpad-surface');
 const touchpadDot=document.getElementById('touchpad-dot');
 const padPoints=new Map();
 let padPrimary=null,padLastX=0,padLastY=0,padStartX=0,padStartY=0,padMoved=false,padDragging=false,padHoldTimer=null;
-let padScrollRemainder=0,padLastScrollAt=0,padLastScrollAction='',padLastTapAt=0;
+let padScrollRemainder=0,padLastScrollAt=0,padLastScrollAction='',padLastTapAt=0,padLastTapX=0,padLastTapY=0;
+let padLastMoveAt=0,padSmoothSpeed=0,padTwoDownAt=0,padTwoTravel=0,padTwoLastX=0,padTwoLastY=0,padDragArmed=false;
 function clampPointer(){
  pointerX=Math.max(0,Math.min(displayWidth-1,pointerX));
  pointerY=Math.max(0,Math.min(displayHeight-1,pointerY));
@@ -2424,17 +2426,19 @@ touchpadSurface.addEventListener('pointerdown',event=>{
  padPoints.set(event.pointerId,{x:event.clientX,y:event.clientY});
  if(padPoints.size===1){
   padPrimary=event.pointerId;padLastX=event.clientX;padLastY=event.clientY;padMoved=false;
-  padStartX=event.clientX;padStartY=event.clientY;
+  padStartX=event.clientX;padStartY=event.clientY;padLastMoveAt=event.timeStamp||performance.now();padSmoothSpeed=0;
+  padDragArmed=Date.now()-padLastTapAt<300&&Math.hypot(event.clientX-padLastTapX,event.clientY-padLastTapY)<60;
   padHoldTimer=setTimeout(()=>{
-   if(padPrimary!==null&&padPoints.size===1&&!padMoved){
-    padDragging=true;sendPointer('down',pointerX,pointerY);
-    status.textContent='● Перетаскивание';
+   if(padPrimary!==null&&padPoints.size===1&&!padMoved&&!padDragging){
+    padDragArmed=false;sendPointer('menu',pointerX,pointerY);
+    status.textContent='● Меню';
    }
-  },430);
+  },650);
  }else{
   if(padHoldTimer){clearTimeout(padHoldTimer);padHoldTimer=null;}
   padMoved=true;padPrimary=null;padScrollRemainder=0;
-  const two=Array.from(padPoints.values()).slice(0,2);padLastY=(two[0].y+two[1].y)/2;
+  const two=Array.from(padPoints.values()).slice(0,2);
+  padTwoDownAt=Date.now();padTwoTravel=0;padTwoLastX=(two[0].x+two[1].x)/2;padTwoLastY=(two[0].y+two[1].y)/2;
  }
  updateTouchpadDot(event.clientX,event.clientY);
 });
@@ -2446,9 +2450,9 @@ touchpadSurface.addEventListener('pointermove',event=>{
  if(padPoints.size>=2){
   if(padHoldTimer){clearTimeout(padHoldTimer);padHoldTimer=null;}
   const points=Array.from(padPoints.values()).slice(0,2);
-  const centerY=(points[0].y+points[1].y)/2;
-  const delta=centerY-(padLastY||centerY);
-  padLastY=centerY;
+  const centerX=(points[0].x+points[1].x)/2,centerY=(points[0].y+points[1].y)/2;
+  const deltaX=centerX-padTwoLastX,delta=centerY-padTwoLastY;
+  padTwoTravel+=Math.hypot(deltaX,delta);padTwoLastX=centerX;padTwoLastY=centerY;padLastY=centerY;
   padScrollRemainder+=delta;
   while(padScrollRemainder<=-24){sendPointer('scrollUp',pointerX,pointerY);padLastScrollAction='scrollUp';padLastScrollAt=Date.now();padScrollRemainder+=24;}
   while(padScrollRemainder>=24){sendPointer('scrollDown',pointerX,pointerY);padLastScrollAction='scrollDown';padLastScrollAt=Date.now();padScrollRemainder-=24;}
@@ -2460,10 +2464,15 @@ touchpadSurface.addEventListener('pointermove',event=>{
  if(Math.abs(event.clientX-padStartX)+Math.abs(event.clientY-padStartY)>3){
   padMoved=true;
   if(padHoldTimer){clearTimeout(padHoldTimer);padHoldTimer=null;}
-  const distance=Math.hypot(dx,dy);
-  const acceleration=1.55+Math.min(1.25,distance/22);
+  const now=event.timeStamp||performance.now(),dt=Math.max(1,now-padLastMoveAt);
+  const speed=Math.hypot(dx,dy)/dt;
+  padSmoothSpeed=padSmoothSpeed===0?speed:padSmoothSpeed*0.5+speed*0.5;
+  const t=Math.max(0,Math.min(1,(padSmoothSpeed-0.04)/1.36));
+  const acceleration=1.6+4.6*t*t*(3-2*t);
+  if(padDragArmed&&!padDragging){padDragging=true;padDragArmed=false;sendPointer('down',pointerX,pointerY);}
   pointerX+=dx*acceleration;pointerY+=dy*acceleration;clampPointer();
   sendPointer('move',pointerX,pointerY);
+  padLastMoveAt=now;
  }
  padLastX=event.clientX;padLastY=event.clientY;
  updateTouchpadDot(event.clientX,event.clientY);
@@ -2472,16 +2481,19 @@ async function finishTouchpadPointer(event){
  if(!padPoints.has(event.pointerId))return;
  padPoints.delete(event.pointerId);
  if(padHoldTimer){clearTimeout(padHoldTimer);padHoldTimer=null;}
- if(padDragging){
+ if(padDragging&&padPoints.size===0){
   await sendPointer('up',pointerX,pointerY);padDragging=false;
  }else if(padPrimary===event.pointerId&&padPoints.size===0&&!padMoved){
   const now=Date.now();
   await sendPointer('click',pointerX,pointerY);
-  padLastTapAt=now;
+  padLastTapAt=now;padLastTapX=event.clientX;padLastTapY=event.clientY;
  }
  if(padPoints.size===0){
-  padPrimary=null;padMoved=false;padScrollRemainder=0;
-  // A short inertial tail makes two-finger scrolling feel natural without queuing a long burst.
+  if(padTwoDownAt>0&&Date.now()-padTwoDownAt<320&&padTwoTravel<18&&!padDragging){
+   await sendPointer('menu',pointerX,pointerY);
+  }
+  padTwoDownAt=0;padTwoTravel=0;padPrimary=null;padMoved=false;padDragArmed=false;padScrollRemainder=0;
+  // A short inertial tail keeps scrolling responsive without leaving a long command queue.
   if(padLastScrollAction&&Date.now()-padLastScrollAt<110){
    const action=padLastScrollAction,delay=70;
    setTimeout(()=>sendPointer(action,pointerX,pointerY),delay);
