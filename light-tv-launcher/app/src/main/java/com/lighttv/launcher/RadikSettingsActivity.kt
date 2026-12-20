@@ -7,6 +7,7 @@ import android.os.StatFs
 import android.os.Environment
 import android.app.ActivityManager
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.media.AudioManager
 import android.provider.Settings
 import android.webkit.*
@@ -98,7 +99,18 @@ class RadikSettingsActivity : Activity() {
                             o.put("boardPlatform", try { shell("getprop ro.board.platform") } catch (_: Exception) { "" })
                             o.put("bootHardware", try { shell("getprop ro.boot.hardware") } catch (_: Exception) { "" })
                             o.put("memSize", try { shell("getprop ro.boot.mem.size") } catch (_: Exception) { "" })
-                            o.put("apps", org.json.JSONArray(packageManager.getInstalledApplications(0).filter { packageManager.getLaunchIntentForPackage(it.packageName) != null }.map { JSONObject().put("pkg",it.packageName).put("name",packageManager.getApplicationLabel(it).toString()) }))
+                            val installed = packageManager.getInstalledApplications(0)
+                            val userApps = installed
+                                .filter { (it.flags and ApplicationInfo.FLAG_SYSTEM) == 0 }
+                                .sortedBy { packageManager.getApplicationLabel(it).toString().lowercase() }
+                            o.put("apps", org.json.JSONArray(userApps.map {
+                                JSONObject()
+                                    .put("pkg", it.packageName)
+                                    .put("name", packageManager.getApplicationLabel(it).toString())
+                                    .put("protected", it.packageName in protectedApps)
+                                    .put("launchable", packageManager.getLaunchIntentForPackage(it.packageName) != null)
+                            }))
+                            o.put("systemAppsExcluded", installed.count { (it.flags and ApplicationInfo.FLAG_SYSTEM) != 0 })
                         }
                         "volume" -> {
                             val a = getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -172,6 +184,15 @@ class RadikSettingsActivity : Activity() {
                         }
                         "stopApp" -> { val p = pkg(value); require(p !in protectedApps); shell("am force-stop $p") }
                         "cacheApp" -> { val p = pkg(value); require(p !in protectedApps); shell("pm clear --cache-only $p") }
+                        "uninstallApp" -> {
+                            val p = pkg(value)
+                            require(p !in protectedApps) { "Это приложение защищено от удаления" }
+                            val appInfo = packageManager.getApplicationInfo(p, 0)
+                            require((appInfo.flags and ApplicationInfo.FLAG_SYSTEM) == 0) { "Системные приложения нельзя удалить из этого списка" }
+                            val result = shell("pm uninstall --user 0 $p")
+                            check(result.contains("Success", ignoreCase = true)) { result.ifBlank { "Удаление не подтверждено системой" } }
+                            o.put("package", p).put("result", result)
+                        }
                         "kill" -> shell("am kill-all")
                         "reboot" -> shell("reboot")
                         "recovery" -> shell("reboot recovery")
