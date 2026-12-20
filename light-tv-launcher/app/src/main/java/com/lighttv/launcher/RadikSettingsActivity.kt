@@ -61,6 +61,9 @@ class RadikSettingsActivity : Activity() {
                             val m = ActivityManager.MemoryInfo()
                             (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(m)
                             val st = StatFs(Environment.getDataDirectory().path)
+                            val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                            val maxVolume = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                            o.put("volume", if (maxVolume > 0) audio.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / maxVolume else 0)
                             o.put("ramTotal", m.totalMem / 1048576).put("ramUsed", (m.totalMem-m.availMem)/1048576)
                             o.put("diskTotal", st.totalBytes).put("diskUsed", st.totalBytes-st.availableBytes)
                             o.put("root", try { shell("id -u") == "0" } catch (_: Exception) { false })
