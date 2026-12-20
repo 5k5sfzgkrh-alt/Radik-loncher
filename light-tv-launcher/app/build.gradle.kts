@@ -57,6 +57,4 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
     implementation("com.google.zxing:core:3.5.3")
-    // Hardware-first WebRTC build without software video codecs to limit TV CPU/RAM load.
-    implementation("io.github.webrtc-sdk:android-prefixed-stripped:150.7871.09")
 }
