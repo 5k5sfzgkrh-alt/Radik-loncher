@@ -2407,7 +2407,7 @@ function sendPointer(action,x,y){
 const touchpadSurface=document.getElementById('touchpad-surface');
 const touchpadDot=document.getElementById('touchpad-dot');
 const padPoints=new Map();
-let padPrimary=null,padLastX=0,padLastY=0,padStartX=0,padStartY=0,padMoved=false,padDragging=false,padHoldTimer=null;
+let padPrimary=null,padLastX=0,padLastY=0,padStartX=0,padStartY=0,padMoved=false,padDragging=false,padHoldTimer=null,padHoldFired=false;
 let padScrollRemainder=0,padLastScrollAt=0,padLastScrollAction='',padLastTapAt=0,padLastTapX=0,padLastTapY=0;
 let padLastMoveAt=0,padSmoothSpeed=0,padTwoDownAt=0,padTwoTravel=0,padTwoLastX=0,padTwoLastY=0,padDragArmed=false;
 function clampPointer(){
@@ -2426,11 +2426,11 @@ touchpadSurface.addEventListener('pointerdown',event=>{
  padPoints.set(event.pointerId,{x:event.clientX,y:event.clientY});
  if(padPoints.size===1){
   padPrimary=event.pointerId;padLastX=event.clientX;padLastY=event.clientY;padMoved=false;
-  padStartX=event.clientX;padStartY=event.clientY;padLastMoveAt=event.timeStamp||performance.now();padSmoothSpeed=0;
+  padStartX=event.clientX;padStartY=event.clientY;padHoldFired=false;padLastMoveAt=event.timeStamp||performance.now();padSmoothSpeed=0;
   padDragArmed=Date.now()-padLastTapAt<300&&Math.hypot(event.clientX-padLastTapX,event.clientY-padLastTapY)<60;
   padHoldTimer=setTimeout(()=>{
    if(padPrimary!==null&&padPoints.size===1&&!padMoved&&!padDragging){
-    padDragArmed=false;sendPointer('menu',pointerX,pointerY);
+    padDragArmed=false;padHoldFired=true;sendPointer('menu',pointerX,pointerY);
     status.textContent='● Меню';
    }
   },650);
@@ -2483,7 +2483,7 @@ async function finishTouchpadPointer(event){
  if(padHoldTimer){clearTimeout(padHoldTimer);padHoldTimer=null;}
  if(padDragging&&padPoints.size===0){
   await sendPointer('up',pointerX,pointerY);padDragging=false;
- }else if(padPrimary===event.pointerId&&padPoints.size===0&&!padMoved){
+ }else if(padPrimary===event.pointerId&&padPoints.size===0&&!padMoved&&!padHoldFired){
   const now=Date.now();
   await sendPointer('click',pointerX,pointerY);
   padLastTapAt=now;padLastTapX=event.clientX;padLastTapY=event.clientY;
