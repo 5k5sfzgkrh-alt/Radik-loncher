@@ -71,6 +71,17 @@ class RadikSettingsActivity : Activity() {
                             o.put("adbTcp", try { shell("getprop service.adb.tcp.port") } catch (_: Exception) { "" })
                             o.put("ip", try { shell("ip route get 1.1.1.1 2>/dev/null | head -n 1") } catch (_: Exception) { "—" })
                             o.put("proxy", try { shell("settings get global http_proxy") } catch (_: Exception) { "" })
+                            o.put("wifiEnabled", try { shell("settings get global wifi_on") == "1" } catch (_: Exception) { false })
+                            o.put("bluetoothEnabled", try { shell("settings get global bluetooth_on") == "1" } catch (_: Exception) { false })
+                            o.put("brightness", try { shell("settings get system screen_brightness").toInt() } catch (_: Exception) { 128 })
+                            o.put("brightnessMode", try { shell("settings get system screen_brightness_mode").toInt() } catch (_: Exception) { 0 })
+                            o.put("soundEffects", try { shell("settings get system sound_effects_enabled") == "1" } catch (_: Exception) { false })
+                            o.put("autoTime", try { shell("settings get global auto_time") == "1" } catch (_: Exception) { false })
+                            o.put("autoTimeZone", try { shell("settings get global auto_time_zone") == "1" } catch (_: Exception) { false })
+                            o.put("locale", try { shell("getprop persist.sys.locale") } catch (_: Exception) { "" })
+                            o.put("timezone", try { shell("getprop persist.sys.timezone") } catch (_: Exception) { "" })
+                            o.put("displaySize", try { shell("wm size") } catch (_: Exception) { "Недоступно" })
+                            o.put("displayDensity", try { shell("wm density") } catch (_: Exception) { "Недоступно" })
                             o.put("fingerprint", android.os.Build.FINGERPRINT)
                             o.put("kernel", System.getProperty("os.version"))
                             o.put("manufacturer", android.os.Build.MANUFACTURER)
@@ -97,6 +108,45 @@ class RadikSettingsActivity : Activity() {
                         "volumeGet" -> {
                             val a = getSystemService(Context.AUDIO_SERVICE) as AudioManager
                             o.put("value", a.getStreamVolume(AudioManager.STREAM_MUSIC)*100/a.getStreamMaxVolume(AudioManager.STREAM_MUSIC))
+                        }
+                        "device" -> {
+                            val v = JSONObject(value)
+                            val action = v.getString("action")
+                            when (action) {
+                                "wifi" -> {
+                                    val enabled = v.getBoolean("enabled")
+                                    shell(if (enabled) "svc wifi enable" else "svc wifi disable")
+                                }
+                                "bluetooth" -> {
+                                    val enabled = v.getBoolean("enabled")
+                                    shell(if (enabled) "svc bluetooth enable" else "svc bluetooth disable")
+                                }
+                                "brightness" -> {
+                                    val n = v.getInt("value").coerceIn(0, 255)
+                                    shell("settings put system screen_brightness $n")
+                                }
+                                "brightnessMode" -> {
+                                    val n = v.getInt("value").coerceIn(0, 1)
+                                    shell("settings put system screen_brightness_mode $n")
+                                }
+                                "soundEffects" -> {
+                                    val n = if (v.getBoolean("enabled")) 1 else 0
+                                    shell("settings put system sound_effects_enabled $n")
+                                }
+                                "autoTime" -> {
+                                    val n = if (v.getBoolean("enabled")) 1 else 0
+                                    shell("settings put global auto_time $n")
+                                }
+                                "autoTimeZone" -> {
+                                    val n = if (v.getBoolean("enabled")) 1 else 0
+                                    shell("settings put global auto_time_zone $n")
+                                }
+                                "adb" -> {
+                                    val n = if (v.getBoolean("enabled")) 1 else 0
+                                    shell("settings put global adb_enabled $n")
+                                }
+                                else -> error("Неизвестная настройка")
+                            }
                         }
                         "global" -> {
                             val v = JSONObject(value); val k = v.getString("key"); val n = v.getString("value")
@@ -126,24 +176,6 @@ class RadikSettingsActivity : Activity() {
                         "reboot" -> shell("reboot")
                         "recovery" -> shell("reboot recovery")
                         "sleep" -> shell("input keyevent 223")
-                        "system" -> {
-                            val action = when(value) {
-                                "wifi" -> Settings.ACTION_WIFI_SETTINGS
-                                "ethernet" -> "android.settings.ETHERNET_SETTINGS"
-                                "display" -> Settings.ACTION_DISPLAY_SETTINGS
-                                "sound" -> Settings.ACTION_SOUND_SETTINGS
-                                "apps" -> Settings.ACTION_APPLICATION_SETTINGS
-                                "language" -> Settings.ACTION_LOCALE_SETTINGS
-                                "date" -> Settings.ACTION_DATE_SETTINGS
-                                "tts" -> "com.android.settings.TTS_SETTINGS"
-                                "privacy" -> Settings.ACTION_PRIVACY_SETTINGS
-                                "dev" -> Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS
-                                "vpn" -> Settings.ACTION_VPN_SETTINGS
-                                "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
-                                else -> error("Неизвестный раздел")
-                            }
-                            runOnUiThread { try { startActivity(Intent(action)) } catch (_: Exception) { android.widget.Toast.makeText(this@RadikSettingsActivity,"Раздел недоступен",android.widget.Toast.LENGTH_SHORT).show() } }
-                        }
                         "exit" -> runOnUiThread { finish() }
                         else -> error("Операция недоступна")
                     }
