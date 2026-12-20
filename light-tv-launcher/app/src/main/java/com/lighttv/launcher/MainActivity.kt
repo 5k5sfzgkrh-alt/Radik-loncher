@@ -210,6 +210,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnControlCenter).setOnClickListener {
             try {
                 startActivity(Intent(this, RadikSettingsActivity::class.java))
+                overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
             } catch (e: Exception) {
                 toast("Не удалось открыть настройки: ${e.message ?: "ошибка запуска"}")
             }
