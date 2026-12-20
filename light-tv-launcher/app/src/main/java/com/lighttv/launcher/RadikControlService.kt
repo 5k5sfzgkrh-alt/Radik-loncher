@@ -1846,7 +1846,7 @@ body{max-width:1180px!important;padding:calc(12px + env(safe-area-inset-top)) 16
     }
 
     private fun remoteHtml(): String = """
-<!doctype html><html lang="ru"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<!doctype html><html lang="ru" data-theme="${RadikThemeManager.current(this).id}"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#060b19">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Radik Spatial">
@@ -2156,6 +2156,19 @@ button:focus,button:focus-visible,.tab:focus{outline:2px solid #fff!important;ou
 #terminal-output{background:rgba(2,5,12,.9)!important;border:1px solid var(--sp-line)!important;border-radius:16px!important}
 @media(max-width:390px){body{padding-left:10px;padding-right:10px}.tabs{gap:4px}.tabs .tab{font-size:11px}}
 
+
+html[data-theme="classic"]{--sp-blue:#0a84ff;--sp-glass:rgba(255,255,255,.07);--sp-line:rgba(255,255,255,.14);--sp-text:#f5f7fa}
+html[data-theme="classic"] body{background:linear-gradient(145deg,#05070e,#101216)!important}
+html[data-theme="spatial"]{--sp-blue:#7cc4fa;--sp-glass:rgba(255,255,255,.085);--sp-line:rgba(255,255,255,.22);--sp-text:#f5f7fa}
+html[data-theme="spatial"] body{background:radial-gradient(ellipse at 18% 0%,rgba(124,196,250,.25),transparent 42%),linear-gradient(145deg,#0b0f18,#172a42 52%,#050912)!important}
+html[data-theme="midnight"]{--sp-blue:#4d9cff;--sp-glass:rgba(20,40,65,.78);--sp-line:rgba(77,156,255,.28);--sp-text:#f4f7ff}
+html[data-theme="midnight"] body{background:radial-gradient(ellipse at 18% 0%,rgba(77,156,255,.2),transparent 42%),linear-gradient(145deg,#070b16,#10213b 52%,#03060e)!important}
+html[data-theme] button{background:var(--sp-blue)!important}
+html[data-theme] button:focus,html[data-theme] button:focus-visible,html[data-theme] .tab:focus{outline-color:var(--sp-blue)!important}
+html[data-theme] .tabs .tab{background:var(--sp-glass)!important;border-color:var(--sp-line)!important}
+html[data-theme] .tabs .tab.active,html[data-theme] .files-category.active{background:var(--sp-blue)!important;color:#07111d!important}
+html[data-theme] .manage-row.selected,html[data-theme] .manage-row.multi-selected{background:color-mix(in srgb,var(--sp-blue) 24%,transparent)!important;border-color:var(--sp-blue)!important;box-shadow:inset 4px 0 var(--sp-blue)!important}
+html[data-theme] input,html[data-theme] textarea{border-color:var(--sp-line)!important}
 </style><body>
 <div class="status" id="s">● <a href="/assistant?k=$token" style="color:#66d7e8">Ассист</a></div>
 <input class="haptic-switch" id="haptic-switch" type="checkbox" switch aria-hidden="true" tabindex="-1">
