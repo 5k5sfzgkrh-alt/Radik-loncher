@@ -13,7 +13,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: radik-gemini-update-release
+  group: radik-gemini-update-release-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
