@@ -2,7 +2,7 @@ name: Radik Gemini UI with existing Chrome remote
 
 on:
   push:
-    branches: [radik-tv-settings-1.8.3, radik-tv-settings-1.8.3, radik-tv-settings-1.8.1, radik-tv-settings-1.8, radik-tv-settings-1.7, radik-gemini-update, radik-gemini-1.4-standalone-files, radik-gemini-1.4-native-files, radik-gemini-1.6-tv-file-manager, radik-gemini-1.6-files-tv]
+    branches: [radik-theme-system-1.8.4, radik-tv-settings-1.8.4, radik-tv-settings-1.8.1, radik-tv-settings-1.8, radik-tv-settings-1.7, radik-gemini-update, radik-gemini-1.4-standalone-files, radik-gemini-1.4-native-files, radik-gemini-1.6-tv-file-manager, radik-gemini-1.6-files-tv]
     paths:
       - "light-tv-launcher/**"
       - "docs/RADIK-1.0-SPATIAL.md"
@@ -74,7 +74,7 @@ jobs:
           cat > dist/INSTALL.txt <<'EOF'
           Radik TV Settings 1.8.3
           Package: com.radik.ios.tv
-          Version code: 58
+          Version code: 60
           Minimum Android: API 26. Target SDK: API 34.
           Signed with the existing Radik release key.
           Install as an upgrade over the previous Radik build. Do not uninstall or clear app data.
