@@ -264,9 +264,13 @@ class MainActivity : AppCompatActivity() {
         )
         themedIds.forEach { id ->
             val view = findViewById<View>(id)
-            view.background = if (themeStyle == RadikThemeManager.Style.CLASSIC) {
-                getDrawable(R.drawable.bg_ios20_glass_card)
-            } else RadikThemeManager.surface(this, view.hasFocus())
+            view.background = when {
+                themeStyle == RadikThemeManager.Style.CLASSIC -> getDrawable(R.drawable.bg_ios20_glass_card)
+                themeStyle == RadikThemeManager.Style.CUSTOM && id in setOf(
+                    R.id.btnSearchPill, R.id.btnFilesPill, R.id.btnRemotePill, R.id.btnTerminalPill, R.id.btnControlCenter
+                ) -> RadikThemeManager.buttonSurface(this, view.hasFocus())
+                else -> RadikThemeManager.surface(this, view.hasFocus())
+            }
         }
         (control as? android.view.ViewGroup)?.let { group ->
             if (group.childCount > 0) group.getChildAt(0).background =
