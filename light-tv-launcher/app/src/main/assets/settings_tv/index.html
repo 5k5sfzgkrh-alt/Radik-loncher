@@ -161,7 +161,7 @@ async function renderCustomEditor(){
 }
 let themeId='classic';
 function applyVisualTheme(id,colors){document.body.dataset.theme=id||'classic';if(colors){const map={bg:'--custom-bg',side:'--custom-side',card:'--custom-card',button:'--custom-button',focus:'--custom-focus',text:'--custom-text',muted:'--custom-muted',line:'--custom-line'};Object.entries(map).forEach(([k,v])=>document.documentElement.style.setProperty(v,colors[k]||''));}}
-async function setVisualTheme(id){let r=await call('themeSet',id);if(r.ok){themeId=r.theme||id;applyVisualTheme(themeId);toast('Дизайн изменён: '+(themeId==='spatial'?'Spatial Glass':themeId==='midnight'?'Midnight Blue':'Классический'));render();}else toast(r.message||'Не удалось сменить дизайн');}
+async function setVisualTheme(id){let r=await call('themeSet',id);if(r.ok){themeId=r.theme||id;let c=themeId==='custom'?await call('customColorsGet'):null;applyVisualTheme(themeId,c&&c.ok?c.colors:null);toast('Дизайн изменён: '+(themeId==='spatial'?'Spatial Glass':themeId==='midnight'?'Midnight Blue':themeId==='custom'?'Моя тема':'Классический'));render();}else toast(r.message||'Не удалось сменить дизайн');}
 async function refreshInfo(){let r=await act('info');if(r.ok)info=r;return r.ok}
 async function refresh(){await refreshInfo();document.querySelector('#status').textContent='Root: '+(info.root?'Активен':'Нет')+' · ADB: '+(info.adb?'Вкл':'Выкл')+' · ОЗУ '+(info.ramUsed||0)+' / '+(info.ramTotal||0)+' МБ';render()}
 window.back=()=>{if(modal)close();else if(document.activeElement?.closest('main'))document.querySelector('#nav').children[cat].focus();else act('exit')};
