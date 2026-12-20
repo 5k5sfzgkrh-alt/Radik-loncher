@@ -78,6 +78,11 @@ class MainActivity : AppCompatActivity() {
         weatherController.onStart()
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::weatherController.isInitialized) weatherController.applyThemeNow()
+    }
+
     override fun onStop() {
         weatherController.onStop()
         super.onStop()
@@ -231,7 +236,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyTheme(accentColor: Int, wallpaper: RadikWallpaperPreset) {
-        homeRoot.background = wallpaper.toGradientDrawable()
+        homeRoot.background = if (RadikThemeManager.current(this) == RadikThemeManager.Style.CLASSIC) {
+            wallpaper.toGradientDrawable()
+        } else {
+            RadikThemeManager.wallpaper(this)
+        }
         findViewById<View>(R.id.weatherInfoCard).background = RadikMetroTheme.glassCard(this, accentColor)
         island.setTextColor(accentColor)
         weatherSummary.setTextColor(accentColor)
