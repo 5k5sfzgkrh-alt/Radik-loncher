@@ -4,6 +4,7 @@
 *{box-sizing:border-box} :root{color-scheme:dark;--bg:#0a0a0c;--side:#141416;--card:#1c1c1e;--btn:#2c2c2e;--blue:#0a84ff;--fg:#f5f5f7;--muted:#9ca3af;--line:#ffffff18}
 :root[data-theme="spatial"]{--bg:#0b0f18;--side:#141d2b;--card:#1b2737;--btn:#202e40;--blue:#7cc4fa;--fg:#f5f7fa;--muted:#aab8c9;--line:#ffffff35}
 :root[data-theme="midnight"]{--bg:#070b16;--side:#101a2b;--card:#14233a;--btn:#1b2d49;--blue:#4d9cff;--fg:#f4f7ff;--muted:#9aabc3;--line:#355078}
+:root[data-theme="custom"]{--bg:var(--custom-bg,#0b0f18);--side:var(--custom-side,#141d2b);--card:var(--custom-card,#1b2737);--btn:var(--custom-button,#202e40);--blue:var(--custom-focus,#7cc4fa);--fg:var(--custom-text,#f5f7fa);--muted:var(--custom-muted,#aab8c9);--line:var(--custom-line,#40516a)}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif;overflow:hidden}
 button,input{font:inherit;color:inherit}button{border:2px solid transparent;background:var(--btn);border-radius:12px;padding:12px 16px;cursor:pointer;text-align:left}
 button:focus,input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 2px #0a84ff55,0 0 18px #0a84ff44;transform:scale(1.015)}
@@ -65,9 +66,8 @@ function activate(e){selected=e;if(e.dir)go(e.path);else menu(e);}
 function close(){if(!modal)return;modal=false;$('overlay').hidden=true;$('modalBody').replaceChildren();if(previous&&previous.isConnected)previous.focus();else $('back').focus();}
 function dialog(title,desc,build){previous=document.activeElement;modal=true;$('modalTitle').textContent=title;$('modalText').textContent=desc||'';$('modalBody').replaceChildren();build($('modalBody'));$('overlay').hidden=false;let f=$('modalBody').querySelector('input,button');if(f)f.focus();}
 function actions(parent,items){let box=document.createElement('div');box.className='actions';for(let [label,fn,cls] of items)box.append(button(label,()=>{close();fn();},cls));box.append(button('Закрыть',close));parent.append(box);}
-function menu(e){dialog(e.name,(e.dir?'Папка · '+e.size+' элементов':'Файл · '+size(e.size))+'
-function applyVisualTheme(id){document.documentElement.dataset.theme=id||'classic';}
-\n'+e.path,body=>actions(body,[
+function applyVisualTheme(id,colors){document.documentElement.dataset.theme=id||'classic';if(colors){const map={bg:'--custom-bg',side:'--custom-side',card:'--custom-card',button:'--custom-button',focus:'--custom-focus',text:'--custom-text',muted:'--custom-muted',line:'--custom-line'};Object.entries(map).forEach(([k,v])=>document.documentElement.style.setProperty(v,colors[k]||''));}}
+function menu(e){dialog(e.name,(e.dir?'Папка · '+e.size+' элементов':'Файл · '+size(e.size))+'\\n'+e.path,body=>actions(body,[
 [e.dir?'Открыть папку':'Открыть файл',()=>e.dir?go(e.path):operate('open',e.path,'',false)],
 ['Копировать',()=>setClip(e,false)],['Переместить',()=>setClip(e,true)],
 ['Переименовать',()=>promptName('Переименовать',e.name,n=>operate('rename',e.path,n))],
@@ -90,5 +90,5 @@ document.addEventListener('keydown',ev=>{let k=ev.key;if(k==='Escape'||k==='Brow
 if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(k)){ev.preventDefault();focusMove(k);return;}
 if(modal)return;let key=k.toLowerCase();if(['m','c','x','v','n','contextmenu'].includes(key)){ev.preventDefault();if(key==='n')newFolder();else if(key==='v')paste();else if(selected){if(key==='c')setClip(selected,false);else if(key==='x')setClip(selected,true);else menu(selected);}}});
 window.menuSelected=()=>{if(!modal&&selected)menu(selected);};
-call('themeGet',ROOT).then(r=>{if(r.ok)applyVisualTheme(r.theme);});crumb();load();$('back').focus();
+call('themeGet',ROOT).then(r=>{if(r.ok)applyVisualTheme(r.theme,r.colors);});crumb();load();$('back').focus();
 </script></body></html>
