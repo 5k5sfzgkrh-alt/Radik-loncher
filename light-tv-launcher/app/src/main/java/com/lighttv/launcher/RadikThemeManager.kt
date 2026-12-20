@@ -60,6 +60,8 @@ object RadikThemeManager {
         }
         editor.putString(KEY_STYLE, Style.CUSTOM.id).apply()
     }
+    fun primaryText(context: Context): Int = if (current(context) == Style.CUSTOM) customColor(context, "custom_text", "#F5F7FA") else Color.WHITE
+    fun secondaryText(context: Context): Int = if (current(context) == Style.CUSTOM) customColor(context, "custom_muted", "#AAB8C9") else Color.argb(190, 235, 242, 255)
     fun accent(context: Context): Int = when (current(context)) {
         Style.CLASSIC -> Color.parseColor("#0A84FF")
         Style.SPATIAL -> Color.parseColor("#7CC4FA")
