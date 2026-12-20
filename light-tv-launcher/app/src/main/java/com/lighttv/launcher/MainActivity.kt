@@ -174,7 +174,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         findViewById<View>(R.id.ccBtnDisplay).setOnClickListener {
-            startActivity(Intent(Settings.ACTION_SETTINGS))
+            startActivity(Intent(this, RadikSettingsActivity::class.java))
         }
         findViewById<View>(R.id.ccBtnAccent).setOnClickListener { chooseAccent() }
         findViewById<View>(R.id.ccBtnWallpaper).setOnClickListener { chooseWallpaper() }
