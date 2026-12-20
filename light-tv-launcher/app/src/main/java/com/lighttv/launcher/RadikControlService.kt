@@ -98,6 +98,7 @@ class RadikControlService : Service() {
     @Volatile private var lastAdbInputError: String = ""
     private val adbInputLock = Any()
     private val mouseInjectorLock = Any()
+    @Volatile private var cursorOverlay: RadikCursorOverlay? = null
     @Volatile private var remoteSleeping = false
     @Volatile private var softStandbyActive = false
     @Volatile private var standbyOverlayView: View? = null
@@ -638,6 +639,17 @@ class RadikControlService : Service() {
             "scrollLeft" -> "SCROLL $x $y H -1"
             "scrollRight" -> "SCROLL $x $y H 1"
             else -> return false
+        }
+        // Saruki-style visible pointer: show it on the TV as soon as the iPhone
+        // trackpad sends its first position, independently of screen mirroring.
+        mainHandler.post {
+            try {
+                val cursor = cursorOverlay ?: RadikCursorOverlay(this).also { cursorOverlay = it }
+                cursor.showAt(x, y)
+                if (action == "click") cursor.clickPulse()
+            } catch (error: Exception) {
+                android.util.Log.w("RadikCursor", "Overlay unavailable: ${error.message}")
+            }
         }
         return sendMouseInjectorCommand(command)
     }
@@ -3358,6 +3370,7 @@ window.addEventListener('pagehide',()=>{
         synchronized(adbInputLock) { stopAdbInputServerLocked() }
         mainHandler.removeCallbacks(releaseWakeLocksTask)
         mainHandler.removeCallbacks(serviceWatchdog)
+        mainHandler.post { cursorOverlay?.hide(); cursorOverlay = null }
         hideSoftStandbyOverlay()
         softStandbyActive = false
         if (displayPowerReceiverRegistered) {
