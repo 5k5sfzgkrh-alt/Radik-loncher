@@ -236,6 +236,20 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun applyHomeTextPalette(view: View) {
+        val primary = RadikThemeManager.primaryText(this)
+        val secondary = RadikThemeManager.secondaryText(this)
+        if (view is TextView) {
+            view.setTextColor(when (view.id) {
+                R.id.tvHomeDate, R.id.tvStorageWidgetSub, R.id.tvRamWidgetSub -> secondary
+                R.id.tvIslandStatus, R.id.tvWeatherSummary -> RadikThemeManager.accent(this)
+                else -> primary
+            })
+        }
+        if (view is android.view.ViewGroup) {
+            for (index in 0 until view.childCount) applyHomeTextPalette(view.getChildAt(index))
+        }
+    }
     private fun applyTheme(accentColor: Int, wallpaper: RadikWallpaperPreset) {
         homeRoot.background = if (RadikThemeManager.current(this) == RadikThemeManager.Style.CLASSIC) {
             wallpaper.toGradientDrawable()
@@ -270,6 +284,7 @@ class MainActivity : AppCompatActivity() {
         dateText.setTextColor(RadikThemeManager.secondaryText(this))
         ram.setTextColor(RadikThemeManager.secondaryText(this))
         storage.setTextColor(RadikThemeManager.secondaryText(this))
+        applyHomeTextPalette(homeRoot)
         clockText.setShadowLayer(8f, 0f, 2f, android.graphics.Color.parseColor("#AA000000"))
         weatherSummary.setShadowLayer(6f, 0f, 2f, android.graphics.Color.parseColor("#AA000000"))
         mainAdapter.notifyDataSetChanged()
