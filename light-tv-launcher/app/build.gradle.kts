@@ -16,7 +16,7 @@ android {
         applicationId = "com.radik.ios.tv"
         minSdk = 26
         targetSdk = 34
-        versionCode = 55
+        versionCode = 56
         versionName = "Radik TV Settings 1.8"
     }
 
