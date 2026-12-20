@@ -16,6 +16,8 @@ small,.muted{color:var(--radik-muted)}
 body[data-theme="spatial"] .card,body[data-theme="spatial"] #dialog{border:1px solid #ffffff38;box-shadow:0 8px 26px #0005}
 body[data-theme="spatial"] button:focus{background:#ffffff3b}
 body[data-theme="midnight"] .card,body[data-theme="midnight"] #dialog{border:1px solid #355078}
+
+.custom-color-field{padding:10px 2px;border-bottom:1px solid var(--radik-line);display:flex;flex-direction:column;gap:8px}.custom-color-line{display:grid;grid-template-columns:minmax(0,1fr) 64px 116px;gap:10px;align-items:center}.custom-color-name{min-width:0;font-size:18px}.custom-color-picker{width:64px!important;height:42px;padding:2px;background:#222;border:0;cursor:pointer}.custom-color-hex{width:116px!important;min-width:0;padding:8px;background:#111;color:#fff;border:1px solid #555;border-radius:8px;font:16px monospace}.custom-color-palette{display:flex;flex-wrap:wrap;gap:7px;padding:2px 0 3px}.color-swatch{display:inline-block!important;flex:0 0 30px!important;width:30px!important;min-width:30px;height:30px;padding:0!important;margin:0!important;border:2px solid #ffffff55!important;border-radius:50%!important;background:var(--swatch-color)!important;box-shadow:inset 0 0 0 1px #0005!important}.color-swatch.selected{outline:3px solid var(--radik-focus);outline-offset:2px}.color-swatch:focus{border-color:#fff!important;transform:scale(1.12)}@media(max-width:900px){#dialog{width:88%}.custom-color-line{grid-template-columns:minmax(0,1fr) 54px 104px}.custom-color-picker{width:54px!important}.custom-color-hex{width:104px!important}}
 </style><aside><h1>⚙ Настройки TV</h1><small>SmartTV235X • Android 14</small><div id="nav"></div><footer id="status">Загрузка…</footer></aside><main><header><h1 id="heading"></h1><small>←↑↓→ Навигация · OK Выбор · Esc Назад</small></header><div id="content"></div></main><div id="modal"><div id="dialog"></div></div><div id="toast"></div><script>
 const cats=['Сеть и интернет','Экран и изображение','Звук','Приложения и память','Система и Android TV','Для разработчиков и Root','О телевизоре','Внешний вид'], colors=['#0A84FF','#5E5CE6','#FF375F','#FF9F0A','#8E8E93','#30D158','#64D2FF','#7CC4FA'],icons=['◉','▣','♪','▦','⚙','⌘','ⓘ','◈'];
 let cat=0,info={},state={},modal=false,seq=0,pending={},focusBefore=null;
@@ -125,28 +127,42 @@ if(cat===2){slider(c,'Громкость','volume',0,100,5,info.volume??50,async
 if(cat===3){meter(c,'ОЗУ',info.ramUsed||0,info.ramTotal||0,'МБ');meter(c,'Хранилище /data',Math.round((info.diskUsed||0)/1e9*10)/10,Math.round((info.diskTotal||0)/1e9*10)/10,'ГБ');row(c,'Управление приложениями','Удаление, запуск и остановка внутри Radik',()=>openPanel('apps','Приложения'));row(c,'Пользовательские приложения',(info.apps||[]).length+' · системные: '+(info.systemAppsExcluded||0)+' (защищены)',()=>openPanel('apps','Приложения'));c=card();(info.apps||[]).forEach(a=>row(c,a.name,a.pkg+(a.protected?' · защищено':''),()=>appDialog(a)))}
 if(cat===4){system(c,'Язык системы','language');system(c,'Дата, время и часовой пояс','date');system(c,'Синтез речи','tts');system(c,'Конфиденциальность','privacy');action(c,'Перевести ТВ в режим сна','sleep','',true)}
 if(cat===5){row(c,'Root',info.root?'Активен':'Недоступен',()=>toast(info.root?'Root активен':'Нет root'));row(c,'Отладка ADB',info.adb?'Включена':'Выключена',()=>openPanel('dev','Для разработчиков и Root'));row(c,'ADB TCP-порт',info.adbTcp&&info.adbTcp!=='-1'?info.adbTcp:'Не активен / не определён',()=>openPanel('dev','Для разработчиков и Root'));choose(c,'Анимации','anim',['0.5x','1x','Выключены'],async x=>{for(let k of ['window_animation_scale','transition_animation_scale','animator_duration_scale'])if(!await global(k,x==='0.5x'?0.5:x==='1x'?1:0))return false;return true});choose(c,'Фоновые процессы','process',['standard','none','one'],async x=>(await act('process',x)).ok);action(c,'Перезагрузить ТВ','reboot','',true);action(c,'Перезагрузить в Recovery','recovery','',true)}
-if(cat===6){[['Код модели / платы','CS2352P687'],['SoC','HiSilicon Hi3751V553 · по диагностике'],['GPU','Mali-450 MP · по диагностике'],['ОЗУ','1 ГБ · по диагностике'],['Накопитель','8 ГБ eMMC · по диагностике'],['Экран','1280×720 · 60 Гц · по диагностике'],['Производитель',info.manufacturer],['Бренд',info.brand],['Модель',info.model],['Device',info.device],['Product',info.product],['Board',info.board],['Hardware / SoC',info.hardware],['Board platform',info.boardPlatform],['Boot hardware',info.bootHardware],['Размер RAM из boot',info.memSize],['ABI',info.abis],['Android',info.android+' · SDK '+info.sdk],['Kernel',info.kernel],['Build display',info.display],['Fingerprint',info.fingerprint],['Хранилище /data',info.diskTotal?((info.diskTotal/1073741824).toFixed(2)+' ГБ'):'—'],['Сеть',info.ip],['Root',info.root?'Активен':'Нет'],['ADB',info.adb?'Включён':'Выключен']].forEach(([a,b])=>row(c,a,b||'—',()=>{}))}
-if(cat===7){
- row(c,'Классический','Текущий базовый дизайн Radik',()=>setVisualTheme('classic'));
- row(c,'Spatial Glass','Стеклянные плитки, мягкая подсветка и фокус',()=>setVisualTheme('spatial'));
- row(c,'Midnight Blue','Тёмно-синие панели и контрастный фокус',()=>setVisualTheme('midnight'));
- row(c,'Выбранная тема',themeId==='spatial'?'Spatial Glass':themeId==='midnight'?'Midnight Blue':themeId==='custom'?'Моя тема':'Классический',()=>{});
- row(c,'Настроить собственные цвета','Палитра и HEX-коды',()=>renderCustomEditor());
-}
-}
-const customColorFields=[['bg','Фон','#0B0F18'],['side','Боковая панель','#141D2B'],['card','Карточки и панели','#1B2737'],['button','Кнопки','#202E40'],['focus','Акцент и фокус','#7CC4FA'],['text','Основной текст','#F5F7FA'],['muted','Вторичный текст','#AAB8C9'],['line','Разделители','#40516A']];
-async function renderCustomEditor(){
+if(cat===6){[['Код модели / платы','CS2352P687'],['SoC','HiSilicon Hi3751V553 · по диагностике'],['GPU','Mali-450 MP · по диагностике'],['ОЗУ','1 ГБ · по диагностике'],['Накопитель','8 ГБ eMMC · по диагностике'],['Экран','1280×720 · 60 Гц · по диагностике'],['Производитель',info.manufacturer],['Бренд',info.brand],['Модель',info.model],['Device',info.device],['Product',info.product],['Board',info.board],['Hardware / SoC',info.hardware],['Board platform',info.boardPlatform],['Boot hardware',infasync function renderCustomEditor(){
  const r=await call('customColorsGet');if(!r.ok){toast(r.message||'Не удалось загрузить цвета');return}
  const colors=r.colors||{};focusBefore=document.activeElement;modal=true;
  const d=document.querySelector('#dialog');d.replaceChildren(el('h2','Моя цветовая тема'));
- panelLine(d,'Настрой цвета','Выбери цвет палитрой или введи HEX-код вида #RRGGBB.');
+ panelLine(d,'Настрой цвета','Для каждого элемента доступны готовые цвета, системная палитра и ввод HEX-кода.');
  const controls={};
+ const palette=['#0A84FF','#007AFF','#5E5CE6','#AF52DE','#FF375F','#FF2D55','#FF9F0A','#FFCC00','#30D158','#34C759','#64D2FF','#00C7BE','#7CC4FA','#F5F7FA','#8E8E93','#3A3A3C','#202E40','#0B0F18'];
  customColorFields.forEach(([key,label,def])=>{
-  const wrap=el('div');wrap.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) 64px 116px;gap:10px;align-items:center;padding:9px 2px;border-bottom:1px solid #3a3a3c';
-  const name=el('span',label);const picker=el('input');picker.type='color';picker.value=/^#[0-9a-f]{6}$/i.test(colors[key]||'')?colors[key]:def;picker.style.cssText='width:64px;height:42px;padding:2px;background:#222;border:0';
-  const hex=el('input');hex.type='text';hex.maxLength=7;hex.value=picker.value.toUpperCase();hex.placeholder='#RRGGBB';hex.style.cssText='width:116px;min-width:0;padding:8px;background:#111;color:#fff;border:1px solid #555;border-radius:8px';
-  picker.oninput=()=>{hex.value=picker.value.toUpperCase()};
-  hex.onchange=()=>{let v=hex.value.trim();if(/^#[0-9a-f]{6}$/i.test(v))picker.value=v;else toast('HEX должен быть в формате #RRGGBB')};
+  const section=el('div');section.className='custom-color-field';
+  const line=el('div');line.className='custom-color-line';
+  const name=el('span',label);name.className='custom-color-name';
+  const picker=el('input');picker.type='color';picker.value=/^#[0-9a-f]{6}$/i.test(colors[key]||'')?colors[key]:def;picker.className='custom-color-picker';picker.title='Открыть палитру цвета: '+label;
+  const hex=el('input');hex.type='text';hex.maxLength=7;hex.value=picker.value.toUpperCase();hex.placeholder='#RRGGBB';hex.className='custom-color-hex';hex.setAttribute('aria-label','HEX '+label);
+  const swatches=el('div');swatches.className='custom-color-palette';swatches.setAttribute('role','group');swatches.setAttribute('aria-label','Предустановленные цвета: '+label);
+  const choices=[...new Set([def.toUpperCase(),...palette])];
+  const sync=(value)=>{picker.value=value;hex.value=value.toUpperCase();[...swatches.children].forEach(btn=>{const selected=btn.dataset.color===value.toUpperCase();btn.classList.toggle('selected',selected);btn.setAttribute('aria-pressed',String(selected))})};
+  picker.oninput=()=>{hex.value=picker.value.toUpperCase();sync(picker.value)};
+  picker.onchange=()=>sync(picker.value);
+  hex.oninput=()=>{const v=hex.value.trim();if(/^#[0-9a-f]{6}$/i.test(v))sync(v)};
+  hex.onchange=()=>{const v=hex.value.trim();if(/^#[0-9a-f]{6}$/i.test(v))sync(v);else{toast('HEX должен быть в формате #RRGGBB');hex.value=picker.value.toUpperCase()}};
+  choices.forEach(color=>{
+   const swatch=el('button');swatch.type='button';swatch.className='color-swatch';swatch.dataset.color=color;swatch.title=color;swatch.setAttribute('aria-label','Выбрать '+color+' для параметра '+label);swatch.style.setProperty('--swatch-color',color);
+   swatch.onclick=()=>sync(color);swatches.append(swatch);
+  });
+  line.append(name,picker,hex);section.append(line,swatches);d.append(section);controls[key]={picker,hex};
+ });
+ panelButton(d,'Сохранить мою тему',async()=>{
+  const result={};for(const [key,c] of Object.entries(controls)){const v=c.hex.value.trim().toUpperCase();if(!/^#[0-9A-F]{6}$/.test(v)){toast('Проверь HEX: '+key);c.hex.focus();return}result[key]=v}
+  const saved=await call('customColorsSave',JSON.stringify(result));if(saved.ok){themeId='custom';applyVisualTheme('custom',result);close();toast('Моя тема сохранена');render()}else toast(saved.message||'Не удалось сохранить цвета');
+ });
+ panelButton(d,'Сбросить цвета моей темы',async()=>{
+  const defaults={bg:'#0B0F18',side:'#141D2B',card:'#1B2737',button:'#202E40',focus:'#7CC4FA',text:'#F5F7FA',muted:'#AAB8C9',line:'#40516A'};
+  const saved=await call('customColorsSave',JSON.stringify(defaults));if(saved.ok){themeId='custom';applyVisualTheme('custom',defaults);close();toast('Цвета сброшены к исходным для моей темы');render()}else toast(saved.message||'Ошибка сброса');
+ });
+ panelButton(d,'Закрыть',close);document.querySelector('#modal').classList.add('show');d.querySelector('input')?.focus();
+}im();if(/^#[0-9a-f]{6}$/i.test(v))picker.value=v;else toast('HEX должен быть в формате #RRGGBB')};
   wrap.append(name,picker,hex);d.append(wrap);controls[key]={picker,hex};
  });
  panelButton(d,'Сохранить мою тему',async()=>{
