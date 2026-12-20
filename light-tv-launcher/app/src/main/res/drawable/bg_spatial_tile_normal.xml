@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/radik_tile_radius" />
+            <gradient android:angle="315" android:startColor="#1EFFFFFF"
+                android:centerColor="#26FFFFFF" android:endColor="#12FFFFFF" />
+            <stroke android:width="@dimen/radik_tile_stroke" android:color="#55FFFFFF" />
+        </shape>
+    </item>
+</layer-list>
