@@ -78,6 +78,16 @@ object RadikMetroTheme {
         }
     }
 
+    fun tile(context: Context, color: Int, focused: Boolean = false): GradientDrawable {
+        if (color == blue && RadikThemeManager.current(context) != RadikThemeManager.Style.CLASSIC) {
+            return RadikThemeManager.surface(context, focused).apply {
+                setStroke((if (focused) 2f else 1f).times(context.resources.displayMetrics.density).toInt().coerceAtLeast(1),
+                    if (focused) accent(context) else Color.argb(85, 255, 255, 255))
+            }
+        }
+        return tile(color, focused)
+    }
+
     fun tile(color: Int, focused: Boolean = false): GradientDrawable = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
         setColor(if (color == blue) Color.argb(155, 10, 132, 255) else color)
