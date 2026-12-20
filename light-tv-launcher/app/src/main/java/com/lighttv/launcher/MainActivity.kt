@@ -266,7 +266,7 @@ class MainActivity : AppCompatActivity() {
         val themeStyle = RadikThemeManager.current(this)
         val themedIds = listOf(
             R.id.btnSearchPill, R.id.btnFilesPill, R.id.btnRemotePill, R.id.btnTerminalPill,
-            R.id.btnControlCenter, R.id.widgetFilesCard, R.id.widgetBoostCard
+            R.id.btnControlCenter, R.id.widgetFilesCard, R.id.widgetBoostCard, R.id.widgetBrowserCard
         )
         themedIds.forEach { id ->
             val view = findViewById<View>(id)
