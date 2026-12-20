@@ -2163,6 +2163,14 @@ html[data-theme="spatial"]{--sp-blue:#7cc4fa;--sp-glass:rgba(255,255,255,.085);-
 html[data-theme="spatial"] body{background:radial-gradient(ellipse at 18% 0%,rgba(124,196,250,.25),transparent 42%),linear-gradient(145deg,#0b0f18,#172a42 52%,#050912)!important}
 html[data-theme="midnight"]{--sp-blue:#4d9cff;--sp-glass:rgba(20,40,65,.78);--sp-line:rgba(77,156,255,.28);--sp-text:#f4f7ff}
 html[data-theme="midnight"] body{background:radial-gradient(ellipse at 18% 0%,rgba(77,156,255,.2),transparent 42%),linear-gradient(145deg,#070b16,#10213b 52%,#03060e)!important}
+html[data-theme="custom"]{--sp-blue:${RadikThemeManager.customColors(this).optString("focus","#7CC4FA")};--sp-button:${RadikThemeManager.customColors(this).optString("button","#202E40")};--sp-glass:${RadikThemeManager.customColors(this).optString("card","#1B2737")};--sp-line:${RadikThemeManager.customColors(this).optString("line","#40516A")};--sp-text:${RadikThemeManager.customColors(this).optString("text","#F5F7FA")}}
+html[data-theme="custom"] body{background:${RadikThemeManager.customColors(this).optString("bg","#0B0F18")}!important;color:var(--sp-text)!important}
+html[data-theme="custom"] .screen-panel,html[data-theme="custom"] .manage-card,html[data-theme="custom"] .files-card,html[data-theme="custom"] #files-panel .files-info{background:${RadikThemeManager.customColors(this).optString("card","#1B2737")}!important;border-color:var(--sp-line)!important}
+html[data-theme="custom"] .status,html[data-theme="custom"] .meta,html[data-theme="custom"] small{color:${RadikThemeManager.customColors(this).optString("muted","#AAB8C9")}!important}
+html[data-theme="custom"] button{background:${RadikThemeManager.customColors(this).optString("button","#202E40")}!important;color:var(--sp-text)!important}
+html[data-theme="custom"] .tabs .tab.active,html[data-theme="custom"] .files-category.active{background:var(--sp-blue)!important;color:${RadikThemeManager.customColors(this).optString("text","#F5F7FA")}!important}
+html[data-theme="custom"] button:focus,html[data-theme="custom"] button:focus-visible,html[data-theme="custom"] .manage-row:focus{outline-color:var(--sp-blue)!important;border-color:var(--sp-blue)!important}
+html[data-theme="custom"] .manage-row,html[data-theme="custom"] .files-item{background:${RadikThemeManager.customColors(this).optString("side","#141D2B")}!important;color:var(--sp-text)!important;border-color:var(--sp-line)!important}
 html[data-theme] button{background:var(--sp-blue)!important}
 html[data-theme] button:focus,html[data-theme] button:focus-visible,html[data-theme] .tab:focus{outline-color:var(--sp-blue)!important}
 html[data-theme] .tabs .tab{background:var(--sp-glass)!important;border-color:var(--sp-line)!important}
