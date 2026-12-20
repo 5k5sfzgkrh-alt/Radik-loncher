@@ -65,6 +65,11 @@ class RadikSettingsActivity : Activity() {
                     val o = JSONObject().put("ok", true)
                     when (op) {
                         "themeGet" -> o.put("theme", RadikThemeManager.current(this@RadikSettingsActivity).id)
+                        "customColorsGet" -> o.put("colors", RadikThemeManager.customColors(this@RadikSettingsActivity))
+                        "customColorsSave" -> {
+                            RadikThemeManager.saveCustom(this@RadikSettingsActivity, JSONObject(value))
+                            o.put("theme", RadikThemeManager.current(this@RadikSettingsActivity).id)
+                        }
                         "themeSet" -> {
                             val selected = RadikThemeManager.set(this@RadikSettingsActivity, value.trim())
                             o.put("theme", selected.id)
