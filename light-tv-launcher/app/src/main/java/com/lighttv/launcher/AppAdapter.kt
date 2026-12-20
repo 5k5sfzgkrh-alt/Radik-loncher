@@ -24,6 +24,7 @@ class AppAdapter(
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val app = items[position]
         holder.name.text = app.label
+        holder.name.setTextColor(RadikThemeManager.primaryText(holder.itemView.context))
         holder.icon.setImageDrawable(app.icon)
         holder.itemView.background = if (RadikThemeManager.current(holder.itemView.context) == RadikThemeManager.Style.CLASSIC) {
             holder.itemView.context.getDrawable(R.drawable.bg_app_squircle_selector)
@@ -36,7 +37,7 @@ class AppAdapter(
             }
             view.foreground = if (focused) RadikMetroTheme.focusOutline(view.context, accentColorProvider()) else null
             holder.name.setTextColor(
-                if (focused) accentColorProvider() else android.graphics.Color.WHITE
+                if (focused) accentColorProvider() else RadikThemeManager.primaryText(view.context)
             )
         }
         holder.itemView.setOnClickListener { onAppClick(app) }
