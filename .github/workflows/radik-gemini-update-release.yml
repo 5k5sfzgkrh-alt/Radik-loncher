@@ -1,4 +1,4 @@
-name: Radik Gemini UI with existing Chrome remote
+name: Radik Personal Touchpad and Browser
 
 on:
   push:
@@ -50,18 +50,27 @@ jobs:
           test -n "$KEY_PASSWORD"
           printf '%s' "$RADIK_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
           test -s "$KEYSTORE_FILE"
-      - name: Validate embedded settings JavaScript
+      - name: Validate embedded settings and remote JavaScript
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import re
-          source = Path("light-tv-launcher/app/src/main/assets/settings_tv/index.html").read_text(encoding="utf-8")
-          scripts = re.findall(r"<script>(.*?)</script>", source, flags=re.S | re.I)
+          settings = Path("light-tv-launcher/app/src/main/assets/settings_tv/index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script>(.*?)</script>", settings, flags=re.S | re.I)
           if len(scripts) != 1:
-              raise SystemExit(f"Expected exactly one inline script, found {len(scripts)}")
+              raise SystemExit(f"Expected one settings script, found {len(scripts)}")
           Path("/tmp/radik-settings.js").write_text(scripts[0], encoding="utf-8")
+          service = Path("light-tv-launcher/app/src/main/java/com/lighttv/launcher/RadikControlService.kt").read_text(encoding="utf-8")
+          match = re.search(r'private fun remoteHtml\(\): String = """(.*?)"""\.trimIndent\(\)', service, flags=re.S)
+          if not match:
+              raise SystemExit("Could not extract remoteHtml()")
+          remote_scripts = re.findall(r"<script>(.*?)</script>", match.group(1), flags=re.S | re.I)
+          if len(remote_scripts) != 1:
+              raise SystemExit(f"Expected one remote script, found {len(remote_scripts)}")
+          Path("/tmp/radik-remote.js").write_text(remote_scripts[0], encoding="utf-8")
           PY
           node --check /tmp/radik-settings.js
+          node --check /tmp/radik-remote.js
       - name: Run unit tests, lint and build signed release
         working-directory: light-tv-launcher
         run: gradle --no-daemon :assistant-core:test :app:lintRelease :app:assembleDebug :app:assembleRelease
