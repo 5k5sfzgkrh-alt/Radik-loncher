@@ -58,14 +58,19 @@ object RadikMetroTheme {
 
     fun glassCard(context: Context, accent: Int): StateListDrawable {
         val density = context.resources.displayMetrics.density
-        fun card(focused: Boolean) = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            setColor(if (focused) Color.argb(52, 255, 255, 255) else Color.argb(31, 255, 255, 255))
-            cornerRadius = 24f * density
-            setStroke(
-                (if (focused) 2f else 1f).times(density).toInt().coerceAtLeast(1),
-                if (focused) accent else Color.argb(56, 255, 255, 255)
-            )
+        fun card(focused: Boolean) = if (RadikThemeManager.current(context) == RadikThemeManager.Style.CLASSIC) {
+            GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                setColor(if (focused) Color.argb(52, 255, 255, 255) else Color.argb(31, 255, 255, 255))
+                cornerRadius = 24f * density
+                setStroke(
+                    (if (focused) 2f else 1f).times(density).toInt().coerceAtLeast(1),
+                    if (focused) accent else Color.argb(56, 255, 255, 255)
+                )
+            }
+        } else RadikThemeManager.surface(context, focused).apply {
+            setStroke((if (focused) 2f else 1f).times(density).toInt().coerceAtLeast(1),
+                if (focused) accent else Color.argb(85, 255, 255, 255))
         }
         return StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_focused), card(true))
