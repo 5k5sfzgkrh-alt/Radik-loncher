@@ -85,6 +85,28 @@ class RadikControlPairingActivity : Activity() {
         }
         root.addView(status)
         root.addView(Button(this).apply {
+            text = "Настроить клавиатуру Radik"
+            isAllCaps = false
+            setTextColor(RadikMetroTheme.text)
+            backgroundTintList = null
+            background = RadikMetroTheme.tile(RadikMetroTheme.blue)
+            setOnFocusChangeListener { view, focused -> view.background = RadikMetroTheme.tile(RadikMetroTheme.blue, focused) }
+            setOnClickListener {
+                try {
+                    startActivity(android.content.Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS))
+                } catch (_: Exception) {
+                    startActivity(android.content.Intent(android.provider.Settings.ACTION_SETTINGS))
+                }
+            }
+        })
+        root.addView(TextView(this).apply {
+            text = "Для ввода текста с iPhone один раз включи «Клавиатура Радик» в настройках ввода Android."
+            textSize = 12f
+            setTextColor(Color.LTGRAY)
+            gravity = Gravity.CENTER
+            setPadding(12, 8, 12, 8)
+        })
+        root.addView(Button(this).apply {
             text = "Вернуться в Радик"
             isAllCaps = false
             setTextColor(RadikMetroTheme.text)
