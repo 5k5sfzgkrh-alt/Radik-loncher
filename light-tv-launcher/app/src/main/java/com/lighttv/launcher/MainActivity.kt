@@ -192,6 +192,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun openRadikBrowser() {
+        startActivity(Intent(this, RadikBrowserActivity::class.java))
+        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+    }
+
     private fun openTvFiles() {
         startActivity(Intent(this, RadikTvFilesActivity::class.java))
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
@@ -209,6 +214,7 @@ class MainActivity : AppCompatActivity() {
             findViewById<View>(R.id.btnCloseLibrary).requestFocus()
         }
         findViewById<View>(R.id.btnFilesPill).setOnClickListener { openTvFiles() }
+        findViewById<View>(R.id.widgetBrowserCard).setOnClickListener { openRadikBrowser() }
         findViewById<View>(R.id.widgetFilesCard).setOnClickListener { openTvFiles() }
         findViewById<View>(R.id.btnSearchPill).setOnClickListener { openLibrary() }
         // One-tap entry: open the TV settings screen directly, without the
@@ -227,7 +233,7 @@ class MainActivity : AppCompatActivity() {
         }
         listOf(
             R.id.btnSearchPill, R.id.btnFilesPill, R.id.btnRemotePill, R.id.btnTerminalPill,
-            R.id.btnControlCenter, R.id.widgetFilesCard, R.id.widgetBoostCard
+            R.id.btnControlCenter, R.id.widgetFilesCard, R.id.widgetBoostCard, R.id.widgetBrowserCard
         ).forEach { id ->
             val view = findViewById<View>(id)
             view.setOnFocusChangeListener { focused, hasFocus ->
