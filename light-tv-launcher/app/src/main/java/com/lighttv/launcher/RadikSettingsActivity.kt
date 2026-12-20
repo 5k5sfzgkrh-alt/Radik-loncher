@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.os.StatFs
+import android.os.Environment
 import android.app.ActivityManager
 import android.content.Context
 import android.media.AudioManager
@@ -39,7 +40,7 @@ class RadikSettingsActivity : Activity() {
         web.loadDataWithBaseURL(null, assets.open("settings_tv/index.html").bufferedReader().use { it.readText() }, "text/html", "UTF-8", null)
     }
     private fun shell(command: String): String {
-        val p = ProcessBuilder("su", "-c", command).redirectErrorStream(true).start()
+        val p = ProcessBuilder("su", "0", "sh", "-c", command).redirectErrorStream(true).start()
         if (!p.waitFor(8, TimeUnit.SECONDS)) { p.destroy(); error("Тайм-аут") }
         val out = p.inputStream.bufferedReader().use { it.readText().take(16384) }
         check(p.exitValue() == 0) { out.ifBlank { "Команда отклонена" } }
@@ -59,14 +60,30 @@ class RadikSettingsActivity : Activity() {
                         "info" -> {
                             val m = ActivityManager.MemoryInfo()
                             (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(m)
-                            val st = StatFs(filesDir.path)
+                            val st = StatFs(Environment.getDataDirectory().path)
                             o.put("ramTotal", m.totalMem / 1048576).put("ramUsed", (m.totalMem-m.availMem)/1048576)
                             o.put("diskTotal", st.totalBytes).put("diskUsed", st.totalBytes-st.availableBytes)
                             o.put("root", try { shell("id -u") == "0" } catch (_: Exception) { false })
-                            o.put("adb", Settings.Global.getString(contentResolver,"adb_enabled") == "1")
-                            o.put("ip", shell("ip route get 1.1.1.1 2>/dev/null | head -n 1"))
+                            o.put("adb", Settings.Global.getInt(contentResolver, "adb_enabled", 0) == 1)
+                            o.put("adbTcp", try { shell("getprop service.adb.tcp.port") } catch (_: Exception) { "" })
+                            o.put("ip", try { shell("ip route get 1.1.1.1 2>/dev/null | head -n 1") } catch (_: Exception) { "—" })
+                            o.put("proxy", try { shell("settings get global http_proxy") } catch (_: Exception) { "" })
                             o.put("fingerprint", android.os.Build.FINGERPRINT)
                             o.put("kernel", System.getProperty("os.version"))
+                            o.put("manufacturer", android.os.Build.MANUFACTURER)
+                            o.put("brand", android.os.Build.BRAND)
+                            o.put("model", android.os.Build.MODEL)
+                            o.put("device", android.os.Build.DEVICE)
+                            o.put("product", android.os.Build.PRODUCT)
+                            o.put("board", android.os.Build.BOARD)
+                            o.put("hardware", android.os.Build.HARDWARE)
+                            o.put("display", android.os.Build.DISPLAY)
+                            o.put("android", android.os.Build.VERSION.RELEASE)
+                            o.put("sdk", android.os.Build.VERSION.SDK_INT)
+                            o.put("abis", android.os.Build.SUPPORTED_ABIS.joinToString(", "))
+                            o.put("boardPlatform", try { shell("getprop ro.board.platform") } catch (_: Exception) { "" })
+                            o.put("bootHardware", try { shell("getprop ro.boot.hardware") } catch (_: Exception) { "" })
+                            o.put("memSize", try { shell("getprop ro.boot.mem.size") } catch (_: Exception) { "" })
                             o.put("apps", org.json.JSONArray(packageManager.getInstalledApplications(0).filter { packageManager.getLaunchIntentForPackage(it.packageName) != null }.map { JSONObject().put("pkg",it.packageName).put("name",packageManager.getApplicationLabel(it).toString()) }))
                         }
                         "volume" -> {
@@ -80,9 +97,16 @@ class RadikSettingsActivity : Activity() {
                         }
                         "global" -> {
                             val v = JSONObject(value); val k = v.getString("key"); val n = v.getString("value")
-                            require(k in setOf("window_animation_scale","transition_animation_scale","animator_duration_scale","auto_time","auto_time_zone","http_proxy","always_finish_activities","adb_wifi_enabled","wifi_on"))
+                            require(k in setOf("window_animation_scale","transition_animation_scale","animator_duration_scale","auto_time","auto_time_zone","always_finish_activities"))
                             require(n.matches(Regex("[a-zA-Z0-9.:_/-]{1,128}")))
                             shell("settings put global $k '$n'")
+                        }
+                        "proxy" -> {
+                            val p = value.trim()
+                            require(p == ":0" || p.matches(Regex("[a-zA-Z0-9.-]{1,253}:[0-9]{1,5}")))
+                            if (p != ":0") require(p.substringAfterLast(':').toInt() in 1..65535)
+                            shell("settings put global http_proxy '$p'")
+                            o.put("proxy", shell("settings get global http_proxy"))
                         }
                         "process" -> {
                             require(value in setOf("standard","none","one"))
@@ -110,10 +134,11 @@ class RadikSettingsActivity : Activity() {
                                 "tts" -> "com.android.settings.TTS_SETTINGS"
                                 "reset" -> Settings.ACTION_PRIVACY_SETTINGS
                                 "dev" -> Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS
+                                "vpn" -> Settings.ACTION_VPN_SETTINGS
                                 "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
                                 else -> error("Неизвестный раздел")
                             }
-                            runOnUiThread { try { startActivity(Intent(action)) } catch (_: Exception) { android.widget.Toast.makeText(this@RadikSettingsActivity,"Раздел недоступен",0).show() } }
+                            runOnUiThread { try { startActivity(Intent(action)) } catch (_: Exception) { android.widget.Toast.makeText(this@RadikSettingsActivity,"Раздел недоступен",android.widget.Toast.LENGTH_SHORT).show() } }
                         }
                         "exit" -> runOnUiThread { finish() }
                         else -> error("Операция недоступна")
