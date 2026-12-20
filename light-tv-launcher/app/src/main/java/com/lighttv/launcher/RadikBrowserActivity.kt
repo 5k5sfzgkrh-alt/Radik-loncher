@@ -67,7 +67,7 @@ class RadikBrowserActivity : Activity() {
         header.addView(navButton("›") { if (web.canGoForward()) web.goForward() })
         header.addView(navButton("↻") { web.reload() })
         address = EditText(this).apply {
-            singleLine = true
+            setSingleLine(true)
             textSize = 16f
             setTextColor(0xFFFFFFFF.toInt())
             setHintTextColor(0xFF9EA4B0.toInt())
@@ -139,8 +139,8 @@ class RadikBrowserActivity : Activity() {
             }
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                    progress.progress = newProgress
-                    progress.visibility = if (newProgress in 1..99) View.VISIBLE else View.INVISIBLE
+                    this@RadikBrowserActivity.progress.progress = newProgress
+                    this@RadikBrowserActivity.progress.visibility = if (newProgress in 1..99) View.VISIBLE else View.INVISIBLE
                 }
                 override fun onReceivedTitle(view: WebView?, title: String?) {
                     pageTitle.text = title?.take(160) ?: "Radik Browser"
