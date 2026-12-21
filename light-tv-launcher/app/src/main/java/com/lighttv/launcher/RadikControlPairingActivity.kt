@@ -1,6 +1,9 @@
 package com.lighttv.launcher
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.net.Uri
+import android.provider.Settings
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Bundle
@@ -21,6 +24,7 @@ class RadikControlPairingActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var qr: ImageView
     private lateinit var address: TextView
+    private var overlayPromptShown = false
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private val refresh = object : Runnable {
         override fun run() {
@@ -121,6 +125,36 @@ class RadikControlPairingActivity : Activity() {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) startForegroundService(serviceIntent)
         else startService(serviceIntent)
         handler.post(refresh)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M &&
+            !Settings.canDrawOverlays(this) && !overlayPromptShown
+        ) {
+            overlayPromptShown = true
+            AlertDialog.Builder(this)
+                .setTitle("Разрешить системный курсор")
+                .setMessage("Чтобы курсор Radik отображался поверх любых приложений телевизора, разреши Radik показывать окна поверх других приложений. Это не включает трансляцию или запись экрана.")
+                .setPositiveButton("Открыть настройки") { _, _ ->
+                    try {
+                        startActivity(
+                            android.content.Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:$packageName")
+                            )
+                        )
+                    } catch (_: Exception) {
+                        startActivity(android.content.Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+                    }
+                }
+                .setNegativeButton("Позже", null)
+                .show()
+        } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M &&
+            Settings.canDrawOverlays(this) && ::status.isInitialized
+        ) {
+            status.text = "Разрешение системного курсора активно · управление всей системой"
+        }
     }
 
     private fun remoteLaunchUrl(value: String, tab: String?): String {
