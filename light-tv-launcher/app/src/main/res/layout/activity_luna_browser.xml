@@ -67,6 +67,7 @@
 
         <Button
             android:id="@+id/btnSearch"
+            android:contentDescription="Переключить поиск Яндекс / Google"
             android:layout_width="wrap_content"
             android:layout_height="44dp"
             android:layout_marginEnd="6dp"
