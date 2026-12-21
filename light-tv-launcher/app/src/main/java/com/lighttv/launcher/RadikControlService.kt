@@ -98,6 +98,7 @@ class RadikControlService : Service() {
     @Volatile private var lastAdbInputError: String = ""
     private val adbInputLock = Any()
     private val mouseInjectorLock = Any()
+    @Volatile private var cursorOverlay: RadikCursorOverlay? = null
     @Volatile private var remoteSleeping = false
     @Volatile private var softStandbyActive = false
     @Volatile private var standbyOverlayView: View? = null
@@ -640,8 +641,18 @@ class RadikControlService : Service() {
             "scrollRight" -> "SCROLL $x $y H 1"
             else -> return false
         }
-        // Send only real SOURCE_MOUSE events. Android renders its native cursor
-        // globally; do not draw a second application overlay cursor.
+        // Show and move the visible pointer independently of injection acceptance:
+        // some vendor TV builds accept neither hover rendering nor cursor decoration,
+        // while the touchpad position itself must remain visible to the user.
+        mainHandler.post {
+            try {
+                val cursor = cursorOverlay ?: RadikCursorOverlay(this).also { cursorOverlay = it }
+                cursor.showAt(x, y)
+                if (action == "click") cursor.clickPulse()
+            } catch (error: Exception) {
+                android.util.Log.w("RadikCursor", "Pointer unavailable: ${error.message}")
+            }
+        }
         return sendMouseInjectorCommand(command)
     }
 
@@ -3373,6 +3384,7 @@ window.addEventListener('pagehide',()=>{
         synchronized(adbInputLock) { stopAdbInputServerLocked() }
         mainHandler.removeCallbacks(releaseWakeLocksTask)
         mainHandler.removeCallbacks(serviceWatchdog)
+        mainHandler.post { cursorOverlay?.hide(); cursorOverlay = null }
         hideSoftStandbyOverlay()
         softStandbyActive = false
         if (displayPowerReceiverRegistered) {
