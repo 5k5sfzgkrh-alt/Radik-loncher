@@ -151,6 +151,16 @@ class FileManagerActivity : Activity() {
         })
         root.addView(workspace, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+        root.post { applySystemMousePointer(root) }
+    }
+
+
+    private fun applySystemMousePointer(view: View) {
+        val arrow = android.view.PointerIcon.getSystemIcon(this, android.view.PointerIcon.TYPE_ARROW)
+        view.pointerIcon = arrow
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) applySystemMousePointer(view.getChildAt(index))
+        }
     }
 
     private fun addAction(parent: LinearLayout, label: String, action: () -> Unit) {
@@ -327,6 +337,7 @@ class FileManagerActivity : Activity() {
             content.addView(tile, params)
         }
         if (entries.size >= maxEntries) content.addView(message("Показаны первые $maxEntries записей."))
+        content.post { applySystemMousePointer(window.decorView) }
         val stillPresent = focusedEntry?.let { focused -> entries.any { it.path == focused.path } } == true
         if (!stillPresent) {
             focusedEntry = entries.first()
@@ -676,6 +687,7 @@ class FileManagerActivity : Activity() {
     private fun showError(value: String) {
         content.removeAllViews()
         content.addView(message(value))
+        content.post { applySystemMousePointer(window.decorView) }
     }
 
     private fun message(value: String) = TextView(this).apply {
