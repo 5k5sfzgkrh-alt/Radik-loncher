@@ -46,6 +46,7 @@ class RadikTvFilesActivity : Activity() {
         }
         web.addJavascriptInterface(Bridge(), "FilesTV")
         setContentView(web)
+        RadikSystemPointer.apply(this)
         // Inline assets from the APK only; no file:// or network origin.
         web.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
     }
