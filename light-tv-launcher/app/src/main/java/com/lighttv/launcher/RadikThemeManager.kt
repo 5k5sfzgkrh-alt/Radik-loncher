@@ -63,10 +63,16 @@ object RadikThemeManager {
         }
         editor.putString(KEY_STYLE, Style.CUSTOM.id).apply()
     }
-    fun primaryText(context: Context): Int =
-        if (current(context) == Style.CUSTOM) customColor(context, "custom_text", "#F5F7FA") else Color.parseColor("#F3F5F9")
-    fun secondaryText(context: Context): Int =
-        if (current(context) == Style.CUSTOM) customColor(context, "custom_muted", "#AAB8C9") else Color.parseColor("#A9B1C1")
+    fun primaryText(context: Context): Int = when {
+        current(context) == Style.CUSTOM -> customColor(context, "custom_text", "#F5F7FA")
+        isLunaPalette(current(context)) -> Color.parseColor("#F3F5F9")
+        else -> Color.WHITE
+    }
+    fun secondaryText(context: Context): Int = when {
+        current(context) == Style.CUSTOM -> customColor(context, "custom_muted", "#AAB8C9")
+        isLunaPalette(current(context)) -> Color.parseColor("#A9B1C1")
+        else -> Color.argb(190, 235, 242, 255)
+    }
 
     fun isLunaPalette(style: Style = Style.CLASSIC): Boolean = style in setOf(
         Style.LUNA, Style.DUSK, Style.FOREST, Style.OCEAN, Style.NIGHT, Style.SAKURA, Style.GRAPHITE
