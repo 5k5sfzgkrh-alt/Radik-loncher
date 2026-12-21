@@ -44,6 +44,7 @@ class RadikSettingsActivity : Activity() {
         web.addJavascriptInterface(Bridge(), "TV")
         web.setBackgroundColor(android.graphics.Color.BLACK)
         setContentView(web)
+        RadikSystemPointer.apply(this)
         web.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
     }
     private fun shell(command: String): String {

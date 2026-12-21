@@ -155,6 +155,7 @@ class RadikBrowserActivity : Activity() {
                     customViewCallback = callback
                     savedSystemUiVisibility = window.decorView.systemUiVisibility
                     web.visibility = View.GONE
+                    RadikSystemPointer.apply(fullView, this@RadikBrowserActivity)
                     (window.decorView as? android.widget.FrameLayout)?.addView(
                         fullView,
                         android.widget.FrameLayout.LayoutParams(
@@ -190,6 +191,7 @@ class RadikBrowserActivity : Activity() {
         }
         root.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+        RadikSystemPointer.apply(this)
         val start = intent.getStringExtra(EXTRA_URL).orEmpty()
         if (start.isNotBlank()) navigate(start) else web.loadUrl("https://duckduckgo.com/")
         address.setOnFocusChangeListener { view, focused -> if (focused) address.selectAll() }

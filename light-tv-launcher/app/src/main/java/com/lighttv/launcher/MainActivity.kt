@@ -42,6 +42,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        window.decorView.post { RadikSystemPointer.apply(this) }
         homeRoot = findViewById(R.id.homeRoot)
         library = findViewById(R.id.overlayAppLibrary)
         control = findViewById(R.id.overlayControlCenter)
@@ -66,6 +67,12 @@ class MainActivity : AppCompatActivity() {
         main.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
         mainAdapter = AppAdapter(apps, { launch(it) }) { weatherController.getAccentColor() }
         main.adapter = mainAdapter
+        main.addOnChildAttachStateChangeListener(object : RecyclerView.OnChildAttachStateChangeListener {
+            override fun onChildViewAttachedToWindow(view: View) {
+                RadikSystemPointer.apply(view, this@MainActivity)
+            }
+            override fun onChildViewDetachedFromWindow(view: View) = Unit
+        })
 
         setupLibrary()
         setupButtons()
@@ -128,6 +135,12 @@ class MainActivity : AppCompatActivity() {
             launch(it)
         }) { weatherController.getAccentColor() }
         recycler.adapter = libAdapter
+        recycler.addOnChildAttachStateChangeListener(object : RecyclerView.OnChildAttachStateChangeListener {
+            override fun onChildViewAttachedToWindow(view: View) {
+                RadikSystemPointer.apply(view, this@MainActivity)
+            }
+            override fun onChildViewDetachedFromWindow(view: View) = Unit
+        })
         findViewById<EditText>(R.id.etLibrarySearch).addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
