@@ -16,8 +16,8 @@ android {
         applicationId = "com.radik.ios.tv"
         minSdk = 26
         targetSdk = 34
-        versionCode = 69
-        versionName = "Radik Personal 1.9.5"
+        versionCode = 70
+        versionName = "Radik Personal 1.9.6"
     }
 
     signingConfigs {
