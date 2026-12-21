@@ -8,9 +8,14 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: upstream
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
+          path: upstream
           repository: romayengineer/android_control_server
           ref: main
       - name: Record source revision
@@ -23,12 +28,14 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"
+      - name: Add appearance settings
+        run: python3 ../control-server-patch.py
       - name: Build debug APK
         run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: Android-Control-Server-debug
           path: |
-            app/build/outputs/apk/debug/*.apk
-            source-revision.txt
+            upstream/app/build/outputs/apk/debug/*.apk
+            upstream/source-revision.txt
           if-no-files-found: error
