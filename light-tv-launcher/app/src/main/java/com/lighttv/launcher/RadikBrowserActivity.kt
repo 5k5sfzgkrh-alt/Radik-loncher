@@ -1,248 +1,321 @@
 package com.lighttv.launcher
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.DownloadManager
 import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
-import android.view.Gravity
+import android.os.Handler
+import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
-import android.widget.Button
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.ProgressBar
-import android.widget.TextView
-import android.widget.Toast
 import android.webkit.CookieManager
 import android.webkit.DownloadListener
+import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.Toast
 import java.net.URLEncoder
 
-/**
- * Lightweight, single-WebView browser for Radik TV.
- * Uses Android System WebView; no Saruki GPL source is copied into this project.
- */
+/** Gemini-provided Luna-style browser UI, integrated as Radik's built-in browser. */
 class RadikBrowserActivity : Activity() {
-    private lateinit var web: WebView
-    private lateinit var address: EditText
-    private lateinit var pageTitle: TextView
-    private lateinit var progress: ProgressBar
+    private lateinit var webView: WebView
+    private lateinit var fullscreenContainer: FrameLayout
+    private lateinit var topHud: LinearLayout
+    private lateinit var urlInput: EditText
+    private lateinit var progressBar: ProgressBar
+    private lateinit var btnUa: Button
+
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
-    private var savedSystemUiVisibility: Int = 0
+    private var uaModeIndex = 0
+    private var defaultUserAgent = ""
 
+    private val uaModes = listOf(
+        "TV" to null,
+        "DESK" to "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
+        "MOB" to "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36"
+    )
+    private val hudHandler = Handler(Looper.getMainLooper())
+    private val hideHudRunnable = Runnable {
+        if (customView == null && !urlInput.hasFocus()) {
+            topHud.animate().alpha(0f).setDuration(180).withEndAction {
+                topHud.visibility = View.GONE
+            }.start()
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = 0xFF0E1015.toInt()
-        window.navigationBarColor = 0xFF0E1015.toInt()
-        @Suppress("DEPRECATION")
-        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
-            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        window.statusBarColor = 0xFF090B10.toInt()
+        window.navigationBarColor = 0xFF090B10.toInt()
+        setContentView(R.layout.activity_luna_browser)
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFF0E1015.toInt())
-            setPadding(12, 8, 12, 8)
-        }
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        fun navButton(label: String, action: () -> Unit): Button =
-            Button(this).apply {
-                text = label
-                isAllCaps = false
-                minWidth = 48
-                setTextColor(0xFFFFFFFF.toInt())
-                setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF202A3A.toInt()))
-                setOnClickListener { action() }
-            }
-        header.addView(navButton("‹") { if (web.canGoBack()) web.goBack() })
-        header.addView(navButton("›") { if (web.canGoForward()) web.goForward() })
-        header.addView(navButton("↻") { web.reload() })
-        address = EditText(this).apply {
-            setSingleLine(true)
-            textSize = 16f
-            setTextColor(0xFFFFFFFF.toInt())
-            setHintTextColor(0xFF9EA4B0.toInt())
-            hint = "Введите адрес или поисковый запрос"
-            setPadding(14, 0, 14, 0)
-            imeOptions = EditorInfo.IME_ACTION_GO
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
-            setBackgroundColor(0xFF1B2230.toInt())
-            setOnEditorActionListener { _, actionId, event ->
-                if (actionId == EditorInfo.IME_ACTION_GO ||
-                    (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)) {
-                    navigate(address.text.toString())
-                    true
-                } else false
-            }
-        }
-        header.addView(address, LinearLayout.LayoutParams(0, 52, 1f))
-        header.addView(navButton("Перейти") { navigate(address.text.toString()) })
-        header.addView(navButton("⌂") { web.loadUrl("https://duckduckgo.com/") })
-        root.addView(header)
+        webView = findViewById(R.id.webView)
+        fullscreenContainer = findViewById(R.id.fullscreenContainer)
+        topHud = findViewById(R.id.topHud)
+        urlInput = findViewById(R.id.urlInput)
+        progressBar = findViewById(R.id.progressBar)
+        btnUa = findViewById(R.id.btnUa)
 
-        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 100
-            progressTintList = android.content.res.ColorStateList.valueOf(0xFF0A84FF.toInt())
-            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFF202A3A.toInt())
-        }
-        root.addView(progress, LinearLayout.LayoutParams(-1, 3))
-        pageTitle = TextView(this).apply {
-            text = "Radik Browser"
-            textSize = 12f
-            setTextColor(0xFF9EA4B0.toInt())
-            setPadding(8, 4, 8, 6)
-            maxLines = 1
-        }
-        root.addView(pageTitle)
-
-        web = WebView(this).apply {
-            setBackgroundColor(0xFF0E1015.toInt())
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.databaseEnabled = true
-            settings.loadsImagesAutomatically = true
-            settings.mediaPlaybackRequiresUserGesture = true
-            settings.setSupportZoom(true)
-            settings.builtInZoomControls = true
-            settings.displayZoomControls = false
-            settings.javaScriptCanOpenWindowsAutomatically = false
-            settings.setSupportMultipleWindows(false)
-            settings.allowFileAccess = false
-            settings.allowContentAccess = false
-            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
-            webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                    val uri = request?.url ?: return false
-                    return if (uri.scheme == "http" || uri.scheme == "https") false else {
-                        try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri)) } catch (_: Exception) { }
-                        true
-                    }
-                }
-                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-                    address.setText(url.orEmpty())
-                    pageTitle.text = "Загрузка…"
-                }
-                override fun onPageFinished(view: WebView?, url: String?) {
-                    if (url != null) address.setText(url)
-                    pageTitle.text = view?.title?.take(160) ?: "Страница загружена"
-                }
-            }
-            webChromeClient = object : WebChromeClient() {
-                override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                    this@RadikBrowserActivity.progress.progress = newProgress
-                    this@RadikBrowserActivity.progress.visibility = if (newProgress in 1..99) View.VISIBLE else View.INVISIBLE
-                }
-                override fun onReceivedTitle(view: WebView?, title: String?) {
-                    pageTitle.text = title?.take(160) ?: "Radik Browser"
-                }
-                override fun onShowCustomView(view: View?, callback: WebChromeClient.CustomViewCallback?) {
-                    val fullView = view ?: return
-                    if (customView != null) {
-                        callback?.onCustomViewHidden()
-                        return
-                    }
-                    customView = fullView
-                    customViewCallback = callback
-                    savedSystemUiVisibility = window.decorView.systemUiVisibility
-                    web.visibility = View.GONE
-                    RadikSystemPointer.apply(fullView, this@RadikBrowserActivity)
-                    (window.decorView as? android.widget.FrameLayout)?.addView(
-                        fullView,
-                        android.widget.FrameLayout.LayoutParams(
-                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                            android.view.ViewGroup.LayoutParams.MATCH_PARENT
-                        )
-                    )
-                    @Suppress("DEPRECATION")
-                    window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
-                        View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                }
-                override fun onHideCustomView() {
-                    hideCustomView()
-                }
-            }
-            setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
-                try {
-                    val request = DownloadManager.Request(Uri.parse(url))
-                        .setMimeType(mimeType)
-                        .addRequestHeader("User-Agent", userAgent)
-                        .addRequestHeader("Cookie", CookieManager.getInstance().getCookie(url).orEmpty())
-                        .setTitle(android.webkit.URLUtil.guessFileName(url, contentDisposition, mimeType))
-                        .setDescription("Загрузка через Radik Browser")
-                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,
-                            android.webkit.URLUtil.guessFileName(url, contentDisposition, mimeType))
-                    (getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
-                    Toast.makeText(this@RadikBrowserActivity, "Загрузка добавлена", Toast.LENGTH_SHORT).show()
-                } catch (_: Exception) {
-                    Toast.makeText(this@RadikBrowserActivity, "Не удалось начать загрузку", Toast.LENGTH_SHORT).show()
-                }
-            })
-        }
-        root.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
-        setContentView(root)
+        defaultUserAgent = webView.settings.userAgentString
+        setupWebView()
+        setupControls()
         RadikSystemPointer.apply(this)
-        val start = intent.getStringExtra(EXTRA_URL).orEmpty()
-        if (start.isNotBlank()) navigate(start) else web.loadUrl("https://duckduckgo.com/")
-        address.setOnFocusChangeListener { view, focused -> if (focused) address.selectAll() }
+
+        val initialUrl = intent.getStringExtra(EXTRA_URL) ?: "https://duckduckgo.com/"
+        loadInput(initialUrl)
+        scheduleHudHide()
     }
 
-    private fun navigate(raw: String) {
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun setupWebView() {
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
+
+        webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            loadWithOverviewMode = true
+            useWideViewPort = true
+            builtInZoomControls = false
+            displayZoomControls = false
+            cacheMode = WebSettings.LOAD_DEFAULT
+        }
+
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val uri = request?.url ?: return false
+                if (uri.scheme.equals("http", true) || uri.scheme.equals("https", true)) return false
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, uri))
+                } catch (_: Exception) {
+                    Toast.makeText(this@RadikBrowserActivity, "Ссылка не поддерживается", Toast.LENGTH_SHORT).show()
+                }
+                return true
+            }
+
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                url?.let { urlInput.setText(it) }
+                progressBar.visibility = View.VISIBLE
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                progressBar.visibility = View.GONE
+                injectVideoCleanups()
+            }
+        }
+
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                progressBar.progress = newProgress
+                if (newProgress >= 100) progressBar.visibility = View.GONE
+            }
+
+            override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                val fullView = view ?: return
+                if (customView != null) {
+                    callback?.onCustomViewHidden()
+                    return
+                }
+                customView = fullView
+                customViewCallback = callback
+                fullscreenContainer.removeAllViews()
+                fullscreenContainer.addView(fullView, ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+                ))
+                RadikSystemPointer.apply(fullView, this@RadikBrowserActivity)
+                fullscreenContainer.visibility = View.VISIBLE
+                webView.visibility = View.GONE
+                topHud.visibility = View.GONE
+                progressBar.visibility = View.GONE
+            }
+
+            override fun onHideCustomView() {
+                hideCustomView()
+            }
+
+            override fun onPermissionRequest(request: PermissionRequest?) {
+                // Web pages cannot silently obtain camera/microphone permissions.
+                request?.deny()
+            }
+        }
+
+        webView.setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+            try {
+                val fileName = android.webkit.URLUtil.guessFileName(url, contentDisposition, mimeType)
+                val request = DownloadManager.Request(Uri.parse(url))
+                    .setMimeType(mimeType)
+                    .addRequestHeader("User-Agent", userAgent)
+                    .addRequestHeader("Cookie", CookieManager.getInstance().getCookie(url).orEmpty())
+                    .setTitle(fileName)
+                    .setDescription("Загрузка через Radik Browser")
+                    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                (getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+                Toast.makeText(this, "Загрузка добавлена", Toast.LENGTH_SHORT).show()
+            } catch (_: Exception) {
+                Toast.makeText(this, "Не удалось начать загрузку", Toast.LENGTH_SHORT).show()
+            }
+        })
+    }
+
+    private fun setupControls() {
+        findViewById<ImageButton>(R.id.btnBack).setOnClickListener {
+            if (webView.canGoBack()) webView.goBack() else finish()
+            scheduleHudHide()
+        }
+        findViewById<ImageButton>(R.id.btnForward).setOnClickListener {
+            if (webView.canGoForward()) webView.goForward()
+            scheduleHudHide()
+        }
+        findViewById<ImageButton>(R.id.btnReload).setOnClickListener {
+            webView.reload()
+            scheduleHudHide()
+        }
+        btnUa.setOnClickListener {
+            uaModeIndex = (uaModeIndex + 1) % uaModes.size
+            val (label, customUa) = uaModes[uaModeIndex]
+            btnUa.text = label
+            webView.settings.userAgentString = customUa ?: defaultUserAgent
+            webView.reload()
+            scheduleHudHide()
+        }
+        urlInput.setOnEditorActionListener { _, actionId, event ->
+            if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE ||
+                (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)) {
+                loadInput(urlInput.text.toString())
+                webView.requestFocus()
+                scheduleHudHide()
+                true
+            } else false
+        }
+    }
+
+    private fun loadInput(raw: String) {
         val value = raw.trim()
         if (value.isEmpty()) return
-        val url = when {
-            value.matches(Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://.*")) -> value
+        val target = when {
+            value.startsWith("http://", true) || value.startsWith("https://", true) -> value
             value.contains('.') && !value.contains(' ') -> "https://$value"
-            else -> "https://duckduckgo.com/?q=" + URLEncoder.encode(value, "UTF-8")
+            else -> "https://duckduckgo.com/?q=${URLEncoder.encode(value, "UTF-8")}"
         }
-        web.loadUrl(url)
-        web.requestFocus()
+        webView.loadUrl(target)
     }
 
+    private fun injectVideoCleanups() {
+        val js = """
+            (function() {
+              const v = document.querySelector('video');
+              if (v) { v.playsInline = true; }
+              document.querySelectorAll('[id*="cookie" i],[class*="cookie" i],[id*="consent" i]')
+                .forEach(el => { if (el.offsetHeight < 300) el.style.display = 'none'; });
+            })();
+        """.trimIndent()
+        webView.evaluateJavascript(js, null)
+    }
+
+    private fun showHudTemporarily() {
+        if (customView != null) return
+        hudHandler.removeCallbacks(hideHudRunnable)
+        topHud.animate().cancel()
+        topHud.alpha = 1f
+        topHud.visibility = View.VISIBLE
+        scheduleHudHide()
+    }
+
+    private fun scheduleHudHide() {
+        hudHandler.removeCallbacks(hideHudRunnable)
+        hudHandler.postDelayed(hideHudRunnable, 4500L)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO -> {
+                    showHudTemporarily()
+                    return true
+                }
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                    webView.evaluateJavascript(
+                        "document.querySelector('video')?.paused ? document.querySelector('video')?.play() : document.querySelector('video')?.pause();",
+                        null
+                    )
+                    return true
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (customView != null) hideCustomView()
-        else if (::web.isInitialized && web.canGoBack()) web.goBack()
-        else super.onBackPressed()
+        if (customView != null) {
+            hideCustomView()
+            return
+        }
+        if (topHud.visibility == View.VISIBLE && !webView.hasFocus()) {
+            webView.requestFocus()
+            hideHudRunnable.run()
+            return
+        }
+        if (webView.canGoBack()) webView.goBack() else super.onBackPressed()
     }
 
     private fun hideCustomView() {
-        val current = customView ?: return
-        (window.decorView as? android.widget.FrameLayout)?.removeView(current)
-        customView = null
+        fullscreenContainer.removeAllViews()
+        fullscreenContainer.visibility = View.GONE
+        webView.visibility = View.VISIBLE
         customViewCallback?.onCustomViewHidden()
+        customView = null
         customViewCallback = null
-        if (::web.isInitialized) web.visibility = View.VISIBLE
-        window.decorView.systemUiVisibility = savedSystemUiVisibility
+        scheduleHudHide()
     }
 
     override fun onPause() {
-        if (::web.isInitialized) web.onPause()
         super.onPause()
+        if (::webView.isInitialized) {
+            webView.onPause()
+            webView.pauseTimers()
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        if (::web.isInitialized) web.onResume()
+        if (::webView.isInitialized) {
+            webView.onResume()
+            webView.resumeTimers()
+        }
     }
 
     override fun onDestroy() {
-        if (customView != null) hideCustomView()
-        if (::web.isInitialized) {
-            web.stopLoading()
-            web.loadUrl("about:blank")
-            web.clearHistory()
-            web.removeAllViews()
-            web.destroy()
+        hudHandler.removeCallbacksAndMessages(null)
+        if (::fullscreenContainer.isInitialized) fullscreenContainer.removeAllViews()
+        if (::webView.isInitialized) {
+            (webView.parent as? ViewGroup)?.removeView(webView)
+            webView.stopLoading()
+            webView.webChromeClient = null
+            webView.webViewClient = null
+            webView.destroy()
         }
         super.onDestroy()
     }
