@@ -11,6 +11,7 @@ import android.content.pm.ApplicationInfo
 import android.media.AudioManager
 import android.provider.Settings
 import android.webkit.*
+import android.view.MotionEvent
 import org.json.JSONObject
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -223,6 +224,11 @@ class RadikSettingsActivity : Activity() {
             }
         }
     }
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (::web.isInitialized && RadikWebViewMouseBridge.dispatch(web, event)) return true
+        return super.dispatchTouchEvent(event)
+    }
+
     @Deprecated("TV navigation") override fun onBackPressed() { web.evaluateJavascript("window.back()",null) }
     override fun onDestroy() { alive=false; worker.shutdownNow(); web.removeJavascriptInterface("TV"); web.destroy(); super.onDestroy() }
 }
