@@ -26,7 +26,7 @@ internal object RadikWebViewMouseBridge {
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
-                if (presses.containsKey(web) && event.buttonState and MotionEvent.BUTTON_PRIMARY != 0) {
+                if (presses.containsKey(web) && (event.buttonState and MotionEvent.BUTTON_PRIMARY) != 0) {
                     return true
                 }
                 return false
