@@ -641,22 +641,19 @@ class RadikControlService : Service() {
             "scrollRight" -> "SCROLL $x $y H 1"
             else -> return false
         }
-        val accepted = sendMouseInjectorCommand(command)
-        if (accepted) {
-            // SOURCE_MOUSE injection is used for clicks and scrolling; this lightweight
-            // overlay is the visible pointer because injected events do not guarantee
-            // Android's hardware cursor renderer on vendor TV firmware.
-            mainHandler.post {
-                try {
-                    val cursor = cursorOverlay ?: RadikCursorOverlay(this).also { cursorOverlay = it }
-                    cursor.showAt(x, y)
-                    if (action == "click") cursor.clickPulse()
-                } catch (error: Exception) {
-                    android.util.Log.w("RadikCursor", "Pointer unavailable: ${error.message}")
-                }
+        // Show and move the visible pointer independently of injection acceptance:
+        // some vendor TV builds accept neither hover rendering nor cursor decoration,
+        // while the touchpad position itself must remain visible to the user.
+        mainHandler.post {
+            try {
+                val cursor = cursorOverlay ?: RadikCursorOverlay(this).also { cursorOverlay = it }
+                cursor.showAt(x, y)
+                if (action == "click") cursor.clickPulse()
+            } catch (error: Exception) {
+                android.util.Log.w("RadikCursor", "Pointer unavailable: ${error.message}")
             }
         }
-        return accepted
+        return sendMouseInjectorCommand(command)
     }
 
     private fun sendMouseInjectorCommand(command: String): Boolean = synchronized(mouseInjectorLock) {
