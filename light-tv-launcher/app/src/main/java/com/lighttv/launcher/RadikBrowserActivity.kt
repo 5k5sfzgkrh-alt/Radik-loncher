@@ -40,11 +40,14 @@ class RadikBrowserActivity : Activity() {
     private lateinit var urlInput: EditText
     private lateinit var progressBar: ProgressBar
     private lateinit var btnUa: Button
+    private lateinit var btnSearch: Button
 
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private var uaModeIndex = 0
     private var defaultUserAgent = ""
+    private var searchEngineIndex = 0
+    private val searchEngines = listOf("ЯНДЕКС" to "https://yandex.ru/search/?text=", "GOOGLE" to "https://www.google.com/search?q=")
 
     private val uaModes = listOf(
         "TV" to null,
@@ -73,13 +76,15 @@ class RadikBrowserActivity : Activity() {
         urlInput = findViewById(R.id.urlInput)
         progressBar = findViewById(R.id.progressBar)
         btnUa = findViewById(R.id.btnUa)
+        btnSearch = findViewById(R.id.btnSearch)
+        btnSearch.text = searchEngines[searchEngineIndex].first
 
         defaultUserAgent = webView.settings.userAgentString
         setupWebView()
         setupControls()
         RadikSystemPointer.apply(this)
 
-        val initialUrl = intent.getStringExtra(EXTRA_URL) ?: "https://duckduckgo.com/"
+        val initialUrl = intent.getStringExtra(EXTRA_URL) ?: "https://yandex.ru/"
         loadInput(initialUrl)
         scheduleHudHide()
     }
@@ -192,6 +197,12 @@ class RadikBrowserActivity : Activity() {
             webView.reload()
             scheduleHudHide()
         }
+        btnSearch.setOnClickListener {
+            searchEngineIndex = (searchEngineIndex + 1) % searchEngines.size
+            btnSearch.text = searchEngines[searchEngineIndex].first
+            if (urlInput.hasFocus()) urlInput.clearFocus()
+            scheduleHudHide()
+        }
         btnUa.setOnClickListener {
             uaModeIndex = (uaModeIndex + 1) % uaModes.size
             val (label, customUa) = uaModes[uaModeIndex]
@@ -217,7 +228,7 @@ class RadikBrowserActivity : Activity() {
         val target = when {
             value.startsWith("http://", true) || value.startsWith("https://", true) -> value
             value.contains('.') && !value.contains(' ') -> "https://$value"
-            else -> "https://duckduckgo.com/?q=${URLEncoder.encode(value, "UTF-8")}"
+            else -> "${searchEngines[searchEngineIndex].second}${URLEncoder.encode(value, "UTF-8")}"
         }
         webView.loadUrl(target)
     }
