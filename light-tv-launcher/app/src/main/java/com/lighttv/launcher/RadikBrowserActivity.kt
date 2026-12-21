@@ -314,7 +314,7 @@ class RadikBrowserActivity : Activity() {
             (webView.parent as? ViewGroup)?.removeView(webView)
             webView.stopLoading()
             webView.webChromeClient = null
-            webView.webViewClient = null
+            // WebViewClient is non-null in this Kotlin API; it is released with the WebView.
             webView.destroy()
         }
         super.onDestroy()
