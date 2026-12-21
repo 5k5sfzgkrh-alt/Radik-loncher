@@ -25,7 +25,8 @@ object RadikMetroTheme {
     val red: Int = Color.rgb(255, 69, 58)
 
     fun accent(context: Context): Int =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_ACCENT, blue)
+        if (RadikThemeManager.isLunaPalette(RadikThemeManager.current(context))) RadikThemeManager.accent(context)
+        else context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_ACCENT, blue)
 
     /** Backward-compatible default wallpaper for remote/pairing screens. */
     fun wallpaper(): GradientDrawable = GradientDrawable(
