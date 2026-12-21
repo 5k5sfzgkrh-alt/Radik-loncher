@@ -273,7 +273,17 @@ class MainActivity : Activity() {
     // The scan runs off the UI thread and only the app-tile containers are refreshed afterwards.
     private fun render() {
         renderUi()
+        window.decorView.post { applySystemMousePointer(window.decorView) }
     }
+
+    private fun applySystemMousePointer(view: View) {
+        val arrow = android.view.PointerIcon.getSystemIcon(this, android.view.PointerIcon.TYPE_ARROW)
+        view.pointerIcon = arrow
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) applySystemMousePointer(view.getChildAt(index))
+        }
+    }
+
 
     // Start package discovery only after Android has drawn the first interactive frame.
     private fun startAppIndexing() {
@@ -322,6 +332,7 @@ class MainActivity : Activity() {
         }
         appsCountLabel?.text = appCountText(apps.size)
         if (refreshSettings) settingsAppsContainer?.let { renderAppVisibilityRows(it) }
+        window.decorView.post { applySystemMousePointer(window.decorView) }
         appsLoadingInfo?.let { (it.parent as? ViewGroup)?.removeView(it) }
         appsLoadingInfo = null
     }
