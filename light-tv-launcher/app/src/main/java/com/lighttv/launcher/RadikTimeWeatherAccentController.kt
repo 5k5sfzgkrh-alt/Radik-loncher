@@ -242,7 +242,9 @@ class RadikTimeWeatherAccentController(
     }
 
     fun getAccentColor(): Int {
-        return prefs.getInt(KEY_ACCENT_COLOR, Color.parseColor("#3B82F6"))
+        val style = RadikThemeManager.current(appContext)
+        return if (RadikThemeManager.isLunaPalette(style)) RadikThemeManager.accent(appContext)
+        else prefs.getInt(KEY_ACCENT_COLOR, Color.parseColor("#3B82F6"))
     }
 
     fun setAccentColor(@ColorInt color: Int) {
