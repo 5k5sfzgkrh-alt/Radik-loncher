@@ -10,6 +10,10 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.lang.reflect.Method;
 import java.lang.reflect.InvocationTargetException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Independent Radiq mouse device injector.
@@ -28,6 +32,9 @@ public final class RootMouseInjector {
     private static long downTime = 0L;
     private static float lastX = 0f;
     private static float lastY = 0f;
+    private static final ScheduledExecutorService idleExecutor = Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r, "radik-mouse-idle"); t.setDaemon(true); return t; });
+    private static ScheduledFuture<?> idleExitTask;
+    private static final long POINTER_IDLE_HIDE_MS = 12_000L;
 
     private RootMouseInjector() {}
 
@@ -130,7 +137,13 @@ public final class RootMouseInjector {
         return detail.length() > 170 ? detail.substring(0, 170) : detail;
     }
 
-    private static boolean dispatch(String[] f) throws Exception {
+    private static synchronized boolean dispatch(String[] f) throws Exception {
+        boolean accepted = dispatchInternal(f);
+        if (accepted) scheduleHoverExit();
+        return accepted;
+    }
+
+    private static boolean dispatchInternal(String[] f) throws Exception {
         if (f.length < 3) return false;
         String action = f[0];
         float x = Float.parseFloat(f[1]);
@@ -173,6 +186,22 @@ public final class RootMouseInjector {
                     0, SystemClock.uptimeMillis());
         }
         return false;
+    }
+
+    private static synchronized void scheduleHoverExit() {
+        if (idleExitTask != null) idleExitTask.cancel(false);
+        idleExitTask = idleExecutor.schedule(() -> {
+            synchronized (RootMouseInjector.class) {
+                if (buttonDown || !hoverStarted) return;
+                try {
+                    injectMouse(MotionEvent.ACTION_HOVER_EXIT, lastX, lastY, 0f, 0f, 0, SystemClock.uptimeMillis());
+                } catch (Throwable error) {
+                    lastError = describeError(rootCause(error));
+                } finally {
+                    hoverStarted = false;
+                }
+            }
+        }, POINTER_IDLE_HIDE_MS, TimeUnit.MILLISECONDS);
     }
 
     private static boolean ensureHover() throws Exception {
