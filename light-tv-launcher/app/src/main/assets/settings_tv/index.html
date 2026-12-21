@@ -3,6 +3,14 @@
 :root{--radik-bg:#000;--radik-side:#141416;--radik-card:#1c1c1e;--radik-button:#1c1c1e;--radik-focus:#0a84ff;--radik-text:#f5f5f7;--radik-muted:#8e8e93;--radik-line:#3a3a3c}
 body[data-theme="spatial"]{--radik-bg:#0b0f18;--radik-side:#141d2b;--radik-card:#1b2737;--radik-button:#202e40;--radik-focus:#7cc4fa;--radik-text:#f5f7fa;--radik-muted:#aab8c9;--radik-line:#40516a}
 body[data-theme="midnight"]{--radik-bg:#070b16;--radik-side:#101a2b;--radik-card:#14233a;--radik-button:#1b2d49;--radik-focus:#4d9cff;--radik-text:#f4f7ff;--radik-muted:#9aabc3;--radik-line:#2c4161}
+body[data-theme="luna"]{--radik-bg:#0B0D12;--radik-side:#151922;--radik-card:#151922;--radik-button:#1F2530;--radik-focus:#8AA4FF;--radik-text:#F3F5F9;--radik-muted:#A9B1C1;--radik-line:#2E3748}
+body[data-theme="dusk"]{--radik-bg:#130B10;--radik-side:#211620;--radik-card:#211620;--radik-button:#2E1F2B;--radik-focus:#FFAB80;--radik-text:#F3F5F9;--radik-muted:#A9B1C1;--radik-line:#45303E}
+body[data-theme="forest"]{--radik-bg:#09120D;--radik-side:#121C16;--radik-card:#121C16;--radik-button:#1B2820;--radik-focus:#7EE0A4;--radik-text:#F3F5F9;--radik-muted:#A9B1C1;--radik-line:#2A3D31}
+body[data-theme="ocean"]{--radik-bg:#07101A;--radik-side:#0F1A28;--radik-card:#0F1A28;--radik-button:#172536;--radik-focus:#6CCBFF;--radik-text:#F3F5F9;--radik-muted:#A9B1C1;--radik-line:#243A52}
+body[data-theme="night"]{--radik-bg:#06070E;--radik-side:#10121C;--radik-card:#10121C;--radik-button:#191C2A;--radik-focus:#C4B5FF;--radik-text:#F3F5F9;--radik-muted:#A9B1C1;--radik-line:#272B40}
+body[data-theme="sakura"]{--radik-bg:#150A14;--radik-side:#24141F;--radik-card:#24141F;--radik-button:#331E2E;--radik-focus:#FFA6C9;--radik-text:#F3F5F9;--radik-muted:#A9B1C1;--radik-line:#4D2C45}
+body[data-theme="graphite"]{--radik-bg:#000000;--radik-side:#0E0E11;--radik-card:#0E0E11;--radik-button:#18181C;--radik-focus:#E6E8EE;--radik-text:#F3F5F9;--radik-muted:#A9B1C1;--radik-line:#2A2A30}
+body[data-theme="luna"] .card,body[data-theme="dusk"] .card,body[data-theme="forest"] .card,body[data-theme="ocean"] .card,body[data-theme="night"] .card,body[data-theme="sakura"] .card,body[data-theme="graphite"] .card{border:1px solid var(--radik-line)}
 body[data-theme="custom"]{--radik-bg:var(--custom-bg,#0b0f18);--radik-side:var(--custom-side,#141d2b);--radik-card:var(--custom-card,#1b2737);--radik-button:var(--custom-button,#202e40);--radik-focus:var(--custom-focus,#7cc4fa);--radik-text:var(--custom-text,#f5f7fa);--radik-muted:var(--custom-muted,#aab8c9);--radik-line:var(--custom-line,#40516a)}
 body[data-theme="custom"]{background:var(--radik-bg)!important;color:var(--radik-text)!important}body[data-theme="custom"] aside{background:var(--radik-side)!important}body[data-theme="custom"] header{background:var(--radik-bg)!important}body[data-theme="custom"] button{background:var(--radik-button)!important;color:var(--radik-text)!important}body[data-theme="custom"] button:focus{border-color:var(--radik-focus)!important;box-shadow:0 0 14px color-mix(in srgb,var(--radik-focus) 35%,transparent)!important}body[data-theme="custom"] .card,body[data-theme="custom"] #dialog{background:var(--radik-card)!important;border:1px solid var(--radik-line)}body[data-theme="custom"] small,body[data-theme="custom"] .muted{color:var(--radik-muted)!important}
 body{background:var(--radik-bg);color:var(--radik-text)}
@@ -128,11 +136,19 @@ if(cat===3){meter(c,'ОЗУ',info.ramUsed||0,info.ramTotal||0,'МБ');meter(c,'�
 if(cat===4){system(c,'Язык системы','language');system(c,'Дата, время и часовой пояс','date');system(c,'Синтез речи','tts');system(c,'Конфиденциальность','privacy');action(c,'Перевести ТВ в режим сна','sleep','',true)}
 if(cat===5){row(c,'Root',info.root?'Активен':'Недоступен',()=>toast(info.root?'Root активен':'Нет root'));row(c,'Отладка ADB',info.adb?'Включена':'Выключена',()=>openPanel('dev','Для разработчиков и Root'));row(c,'ADB TCP-порт',info.adbTcp&&info.adbTcp!=='-1'?info.adbTcp:'Не активен / не определён',()=>openPanel('dev','Для разработчиков и Root'));choose(c,'Анимации','anim',['0.5x','1x','Выключены'],async x=>{for(let k of ['window_animation_scale','transition_animation_scale','animator_duration_scale'])if(!await global(k,x==='0.5x'?0.5:x==='1x'?1:0))return false;return true});choose(c,'Фоновые процессы','process',['standard','none','one'],async x=>(await act('process',x)).ok);action(c,'Перезагрузить ТВ','reboot','',true);action(c,'Перезагрузить в Recovery','recovery','',true)}
 if(cat===7){
- row(c,'Классический','Стандартное оформление',()=>setVisualTheme('classic'));
- row(c,'Spatial Glass','Пространственная тема',()=>setVisualTheme('spatial'));
- row(c,'Midnight Blue','Тёмная синяя тема',()=>setVisualTheme('midnight'));
- row(c,'Моя тема','Собственные цвета',()=>setVisualTheme('custom'));
- c=card();row(c,'Настроить мою тему','Цвета всех элементов и сохранение',renderCustomEditor);
+ row(c,'Классический','Стандартное оформление Radik',()=>setVisualTheme('classic'));
+ row(c,'Spatial Glass','Пространственная тема Radik',()=>setVisualTheme('spatial'));
+ row(c,'Midnight Blue','Тёмная синяя тема Radik',()=>setVisualTheme('midnight'));
+ c=card();
+ row(c,'Luna','Сине-фиолетовая палитра',()=>setVisualTheme('luna'));
+ row(c,'Dusk','Тёплая вечерняя палитра',()=>setVisualTheme('dusk'));
+ row(c,'Forest','Зелёная природная палитра',()=>setVisualTheme('forest'));
+ row(c,'Ocean','Голубая морская палитра',()=>setVisualTheme('ocean'));
+ row(c,'Night sky','Фиолетовая ночная палитра',()=>setVisualTheme('night'));
+ row(c,'Sakura','Розовая палитра',()=>setVisualTheme('sakura'));
+ row(c,'Graphite','Чёрно-графитовая палитра без анимации',()=>setVisualTheme('graphite'));
+ c=card();row(c,'Моя тема','Собственные цвета',()=>setVisualTheme('custom'));
+ row(c,'Настроить мою тему','Цвета всех элементов и сохранение',renderCustomEditor);
 }
 if(cat===6){
  const rows=[
@@ -191,7 +207,7 @@ async function renderCustomEditor(){
 }
 let themeId='classic';
 function applyVisualTheme(id,colors){document.body.dataset.theme=id||'classic';if(colors){const map={bg:'--custom-bg',side:'--custom-side',card:'--custom-card',button:'--custom-button',focus:'--custom-focus',text:'--custom-text',muted:'--custom-muted',line:'--custom-line'};Object.entries(map).forEach(([k,v])=>document.documentElement.style.setProperty(v,colors[k]||''));}}
-async function setVisualTheme(id){let r=await call('themeSet',id);if(r.ok){themeId=r.theme||id;let c=themeId==='custom'?await call('customColorsGet'):null;applyVisualTheme(themeId,c&&c.ok?c.colors:null);toast('Дизайн изменён: '+(themeId==='spatial'?'Spatial Glass':themeId==='midnight'?'Midnight Blue':themeId==='custom'?'Моя тема':'Классический'));render();}else toast(r.message||'Не удалось сменить дизайн');}
+async function setVisualTheme(id){let r=await call('themeSet',id);if(r.ok){themeId=r.theme||id;let c=themeId==='custom'?await call('customColorsGet'):null;applyVisualTheme(themeId,c&&c.ok?c.colors:null);const names={classic:'Классический',spatial:'Spatial Glass',midnight:'Midnight Blue',luna:'Luna',dusk:'Dusk',forest:'Forest',ocean:'Ocean',night:'Night sky',sakura:'Sakura',graphite:'Graphite',custom:'Моя тема'};toast('Дизайн изменён: '+(names[themeId]||themeId));render();}else toast(r.message||'Не удалось сменить дизайн');}
 async function refreshInfo(){let r=await act('info');if(r.ok)info=r;return r.ok}
 async function refresh(){await refreshInfo();document.querySelector('#status').textContent='Root: '+(info.root?'Активен':'Нет')+' · ADB: '+(info.adb?'Вкл':'Выкл')+' · ОЗУ '+(info.ramUsed||0)+' / '+(info.ramTotal||0)+' МБ';render()}
 window.back=()=>{if(modal)close();else if(document.activeElement?.closest('main'))document.querySelector('#nav').children[cat].focus();else act('exit')};
