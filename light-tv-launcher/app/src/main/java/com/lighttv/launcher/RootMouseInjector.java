@@ -10,6 +10,10 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.lang.reflect.Method;
 import java.lang.reflect.InvocationTargetException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Independent Radiq mouse device injector.
@@ -28,6 +32,12 @@ public final class RootMouseInjector {
     private static long downTime = 0L;
     private static float lastX = 0f;
     private static float lastY = 0f;
+    private static final ScheduledExecutorService POINTER_TIMER = Executors.newSingleThreadScheduledExecutor(task -> {
+        Thread thread = new Thread(task, "radik-pointer-idle");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private static ScheduledFuture<?> hidePointerTask;
 
     private RootMouseInjector() {}
 
@@ -130,7 +140,13 @@ public final class RootMouseInjector {
         return detail.length() > 170 ? detail.substring(0, 170) : detail;
     }
 
-    private static boolean dispatch(String[] f) throws Exception {
+    private static synchronized boolean dispatch(String[] f) throws Exception {
+        boolean accepted = dispatchInternal(f);
+        if (accepted) schedulePointerHide();
+        return accepted;
+    }
+
+    private static boolean dispatchInternal(String[] f) throws Exception {
         if (f.length < 3) return false;
         String action = f[0];
         float x = Float.parseFloat(f[1]);
@@ -173,6 +189,27 @@ public final class RootMouseInjector {
                     0, SystemClock.uptimeMillis());
         }
         return false;
+    }
+
+    private static void schedulePointerHide() {
+        if (hidePointerTask != null) {
+            hidePointerTask.cancel(false);
+            hidePointerTask = null;
+        }
+        if (buttonDown || !hoverStarted) return;
+        hidePointerTask = POINTER_TIMER.schedule(() -> {
+            synchronized (RootMouseInjector.class) {
+                hidePointerTask = null;
+                if (buttonDown || !hoverStarted) return;
+                try {
+                    boolean hidden = injectMouse(MotionEvent.ACTION_HOVER_EXIT, lastX, lastY,
+                            0f, 0f, 0, SystemClock.uptimeMillis());
+                    if (hidden) hoverStarted = false;
+                } catch (Throwable error) {
+                    lastError = describeError(rootCause(error));
+                }
+            }
+        }, 12L, TimeUnit.SECONDS);
     }
 
     private static boolean ensureHover() throws Exception {
