@@ -9,6 +9,7 @@ on:
       - ".github/workflows/radik-gemini-update-release.yml"
   workflow_dispatch:
 
+# Release metadata is kept in sync with app/build.gradle.kts (1.9.10 / 74).
 permissions:
   contents: write
 
