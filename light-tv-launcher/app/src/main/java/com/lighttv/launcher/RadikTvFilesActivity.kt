@@ -9,6 +9,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.MimeTypeMap
+import android.view.MotionEvent
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -136,6 +137,11 @@ class RadikTvFilesActivity : Activity() {
             return true
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (::web.isInitialized && RadikWebViewMouseBridge.dispatch(web, event)) return true
+        return super.dispatchTouchEvent(event)
     }
 
     @Deprecated("Handled by TV UI")
