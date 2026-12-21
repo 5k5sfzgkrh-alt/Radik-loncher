@@ -337,15 +337,14 @@ class RadikControlService : Service() {
                 return
             }
             if (method == "GET" && path == "/terminal/state") {
-                val outputRevision = RadikTerminalBridge.outputRevision
                 val requestedRevision = query["outRev"]?.toLongOrNull() ?: -1L
+                val state = RadikRemoteIpc.call(this, "terminalState") 
+                val outputRevision = state.getLong("revision")
                 val result = JSONObject()
-                    .put("active", RadikTerminalBridge.active)
-                    .put("input", RadikTerminalBridge.inputText)
+                    .put("active", state.getBoolean("active"))
+                    .put("input", state.getString("input").orEmpty())
                     .put("outputRevision", outputRevision)
-                if (requestedRevision != outputRevision) {
-                    result.put("output", RadikTerminalBridge.outputText.takeLast(24000))
-                }
+                if (requestedRevision != outputRevision) result.put("output", state.getString("output").orEmpty())
                 respond(client, 200, "application/json; charset=utf-8", result.toString())
                 return
             }
@@ -353,8 +352,8 @@ class RadikControlService : Service() {
                 val payload = readJsonBody(reader, headers, 4096)
                 val text = payload?.optString("text").orEmpty()
                 val finish = payload?.optBoolean("finish") == true
-                val ok = if (finish) RadiqKeyboardService.finishRemoteText()
-                    else RadiqKeyboardService.updateRemoteText(text)
+                val ok = if (finish) RadikRemoteIpc.deliver(this, "finish", "")
+                    else RadikRemoteIpc.deliver(this, "update", text)
                 val result = JSONObject().put("ok", ok).put(
                     "message",
                     if (ok) "Текст передан на ТВ" else "Клавиатура Radik не активна. Проверь выбранную клавиатуру и фокус поля на ТВ."
@@ -369,7 +368,7 @@ class RadikControlService : Service() {
                     respond(client, 400, "application/json; charset=utf-8", JSONObject().put("ok", false).put("message", "Слишком длинный текст").toString())
                     return
                 }
-                val active = RadikTerminalBridge.receiveRemoteInput(text, payload?.optBoolean("submit") == true)
+                val active = RadikRemoteIpc.deliver(this, "terminalInput", text, payload?.optBoolean("submit") == true)
                 val result = JSONObject().put("ok", true).put("active", active)
                 respond(client, 200, "application/json; charset=utf-8", result.toString())
                 return
@@ -1694,7 +1693,7 @@ class RadikControlService : Service() {
             return false
         }
         // Prefer the active Radiq InputConnection (full Unicode, including Cyrillic).
-        if (RadiqKeyboardService.submitRemoteText(normalized)) return true
+        if (RadikRemoteIpc.deliver(this, "commit", normalized)) return true
 
         // If the stock IME is selected, activate the hidden Radiq IME once and retry.
         if (ensureRadiqKeyboardSelected()) {
@@ -1702,7 +1701,7 @@ class RadikControlService : Service() {
                 Thread.currentThread().interrupt()
                 return false
             }
-            if (RadiqKeyboardService.submitRemoteText(normalized)) return true
+            if (RadikRemoteIpc.deliver(this, "commit", normalized)) return true
         }
 
         // Last-resort key injection for apps that do not expose an InputConnection.

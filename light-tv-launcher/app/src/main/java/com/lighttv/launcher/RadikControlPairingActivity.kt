@@ -28,8 +28,9 @@ class RadikControlPairingActivity : Activity() {
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private val refresh = object : Runnable {
         override fun run() {
-            val url = RadikControlService.serverUrl
-            if (RadikControlService.serverReady && url.isNotBlank()) {
+            val statusInfo = RadikRemoteIpc.status(this@RadikControlPairingActivity)
+            val url = statusInfo.getString("url").orEmpty()
+            if (statusInfo.getBoolean("ready") && url.isNotBlank()) {
                 if (address.text.toString() != url) {
                     address.text = url
                     qr.setImageBitmap(makeQr(remoteLaunchUrl(url, intent.getStringExtra(EXTRA_REMOTE_TAB))))

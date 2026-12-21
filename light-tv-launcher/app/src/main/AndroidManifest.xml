@@ -44,7 +44,7 @@
         android:theme="@android:style/Theme.Material.NoActionBar">
         <receiver
             android:name=".RadikControlBootReceiver"
-            android:enabled="false"
+            android:enabled="true"
             android:exported="true"
             android:permission="android.permission.RECEIVE_BOOT_COMPLETED">
             <intent-filter>
@@ -83,7 +83,9 @@
         <activity android:name=".RadikControlPairingActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".TerminalActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".RadikTvFilesActivity" android:exported="false" android:screenOrientation="landscape" />
-        <service android:name=".RadikControlService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="connectedDevice" />
+        <provider android:name=".RadikRemoteStatusProvider" android:authorities="${applicationId}.remote.status" android:process=":remote" android:exported="false" />
+        <provider android:name=".RadikUiBridgeProvider" android:authorities="${applicationId}.remote.bridge" android:exported="false" />
+        <service android:name=".RadikControlService" android:process=":remote" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="connectedDevice" />
         <service
             android:name=".RadiqKeyboardService"
             android:label="@string/ime_name"

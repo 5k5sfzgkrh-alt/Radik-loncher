@@ -1,0 +1,58 @@
+package com.lighttv.launcher
+
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.Context
+import android.database.Cursor
+import android.net.Uri
+import android.os.Bundle
+
+/** Private same-UID IPC. Never exported; the remote process owns the network server. */
+object RadikRemoteIpc {
+    private fun uri(context: Context, suffix: String) = Uri.parse("content://${context.packageName}.remote.$suffix")
+    fun call(context: Context, method: String, text: String = "", submit: Boolean = false): Bundle {
+        return try {
+            context.contentResolver.call(uri(context, "bridge"), method, null, Bundle().apply {
+                putString("text", text.take(4096)); putBoolean("submit", submit)
+            }) ?: Bundle()
+        } catch (_: Exception) { Bundle() }
+    }
+    fun deliver(context: Context, method: String, text: String, submit: Boolean = false): Boolean =
+        call(context, method, text, submit).getBoolean("ok")
+    fun status(context: Context): Bundle = try {
+        context.contentResolver.call(uri(context, "status"), "status", null, null) ?: Bundle()
+    } catch (_: Exception) { Bundle() }
+}
+abstract class RadikPrivateProvider : ContentProvider() {
+    override fun onCreate() = true
+    override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor? = null
+    override fun getType(uri: Uri): String? = null
+    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+    override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
+}
+class RadikRemoteStatusProvider : RadikPrivateProvider() {
+    override fun call(method: String, arg: String?, extras: Bundle?): Bundle = Bundle().apply {
+        if (method == "status") {
+            putBoolean("ready", RadikControlService.serverReady)
+            putString("url", RadikControlService.serverUrl)
+        }
+    }
+}
+class RadikUiBridgeProvider : RadikPrivateProvider() {
+    override fun call(method: String, arg: String?, extras: Bundle?): Bundle = Bundle().apply {
+        val text = extras?.getString("text").orEmpty()
+        when (method) {
+            "terminalState" -> {
+                putBoolean("active", RadikTerminalBridge.active)
+                putString("input", RadikTerminalBridge.inputText)
+                putString("output", RadikTerminalBridge.outputText.takeLast(24000))
+                putLong("revision", RadikTerminalBridge.outputRevision)
+            }
+            "terminalInput" -> putBoolean("ok", RadikTerminalBridge.receiveRemoteInput(text, extras?.getBoolean("submit") == true))
+            "update" -> putBoolean("ok", RadiqKeyboardService.updateRemoteText(text))
+            "finish" -> putBoolean("ok", RadiqKeyboardService.finishRemoteText())
+            "commit" -> putBoolean("ok", RadiqKeyboardService.submitRemoteText(text))
+        }
+    }
+}
