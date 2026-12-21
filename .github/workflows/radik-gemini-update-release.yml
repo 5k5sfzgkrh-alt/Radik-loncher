@@ -2,7 +2,7 @@ name: Radik Personal Touchpad and Browser
 
 on:
   push:
-    branches: [radik-personal-1.9.7-remote-service, radik-personal-1.9.9-luna-palettes, radik-system-touchpad-browser-1.0, radik-saruki-trackpad-cursor-fix-1.0, radik-personal-1.9.5-cursor-restored, radik-personal-1.9.7-webview-mouse-clicks, fix-settings-screen-boot-1.8.7, fix-custom-theme-color-palette, radik-custom-theme-save-1.8.6, radik-theme-system-1.8.4, radik-tv-settings-1.8.4, radik-tv-settings-1.8.1, radik-tv-settings-1.8, radik-tv-settings-1.7, radik-gemini-update, radik-gemini-1.4-standalone-files, radik-gemini-1.4-native-files, radik-gemini-1.6-tv-file-manager, radik-gemini-1.6-files-tv]
+    branches: [radik-personal-1.9.7-remote-service, radik-personal-1.9.8-luna-palettes, radik-personal-1.9.9-gemini-browser, radik-system-touchpad-browser-1.0, radik-saruki-trackpad-cursor-fix-1.0, radik-personal-1.9.5-cursor-restored, radik-personal-1.9.7-webview-mouse-clicks, fix-settings-screen-boot-1.8.7, fix-custom-theme-color-palette, radik-custom-theme-save-1.8.6, radik-theme-system-1.8.4, radik-tv-settings-1.8.4, radik-tv-settings-1.8.1, radik-tv-settings-1.8, radik-tv-settings-1.7, radik-gemini-update, radik-gemini-1.4-standalone-files, radik-gemini-1.4-native-files, radik-gemini-1.6-tv-file-manager, radik-gemini-1.6-files-tv]
     paths:
       - "light-tv-launcher/**"
       - "docs/RADIK-1.0-SPATIAL.md"
@@ -95,7 +95,7 @@ jobs:
           cat > dist/INSTALL.txt <<'EOF'
           Radik Personal 1.9.9
           Package: com.radik.ios.tv
-          Version code: 72
+          Version code: 73
           Minimum Android: API 26. Target SDK: API 34.
           Signed with the existing Radik release key.
           Install as an upgrade over the previous Radik build. Do not uninstall or clear app data.
