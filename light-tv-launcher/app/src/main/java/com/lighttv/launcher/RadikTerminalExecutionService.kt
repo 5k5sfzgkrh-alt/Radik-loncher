@@ -128,11 +128,13 @@ class RadikTerminalExecutionService : Service() {
 
     private fun appendOutput(value: String, outputSession: Long) {
         // Ignore output from commands started before the user cleared the session.
-        if (outputSession != RadikTerminalBridge.outputSessionId) return
-        val combined = (RadikTerminalBridge.outputText + value).takeLast(MAX_OUTPUT_CHARS)
-        RadikTerminalBridge.updateOutputFromTv(combined)
-        getSharedPreferences("radik_terminal", MODE_PRIVATE).edit()
-            .putString("terminal_output", combined).apply()
+        synchronized(RadikTerminalBridge) {
+            if (outputSession != RadikTerminalBridge.outputSessionId) return
+            val combined = (RadikTerminalBridge.outputText + value).takeLast(MAX_OUTPUT_CHARS)
+            RadikTerminalBridge.updateOutputFromTv(combined)
+            getSharedPreferences("radik_terminal", MODE_PRIVATE).edit()
+                .putString("terminal_output", combined).apply()
+        }
     }
 
     private fun stopIfIdle(startId: Int) {
