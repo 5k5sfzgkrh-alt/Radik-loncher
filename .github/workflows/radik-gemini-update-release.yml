@@ -81,21 +81,21 @@ jobs:
           set -euo pipefail
           APK="light-tv-launcher/app/build/outputs/apk/release/app-release.apk"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee /tmp/radik-2.0.1-badging.txt
-          grep -q "package: name='com.radik.ios.tv' versionCode='79' versionName='Radik 2.0.1'" /tmp/radik-2.0-badging.txt
-          grep -q "sdkVersion:'26'" /tmp/radik-2.0-badging.txt
-          grep -q "targetSdkVersion:'34'" /tmp/radik-2.0-badging.txt
+          grep -q "package: name='com.radik.ios.tv' versionCode='79' versionName='Radik 2.0.1'" /tmp/radik-2.0.1-badging.txt
+          grep -q "sdkVersion:'26'" /tmp/radik-2.0.1-badging.txt
+          grep -q "targetSdkVersion:'34'" /tmp/radik-2.0.1-badging.txt
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | tee /tmp/radik-2.0.1-certificate.txt
           EXPECTED_CERT="746cf32afe5d4bb4bb2a77f701d6ef0ef70ed4cc011275ec4728765448fb285b"
-          ACTUAL_CERT="$(awk -F": " '/certificate SHA-256 digest:/ {print tolower($2)}' /tmp/radik-2.0-certificate.txt)"
+          ACTUAL_CERT="$(awk -F": " '/certificate SHA-256 digest:/ {print tolower($2)}' /tmp/radik-2.0.1-certificate.txt)"
           test "$ACTUAL_CERT" = "$EXPECTED_CERT"
           mkdir -p dist
           cp "$APK" dist/Radik-2.0.1.apk
-          cp /tmp/radik-2.0-badging.txt dist/RADIK-2.0.1-APK-METADATA.txt
-          cp /tmp/radik-2.0-certificate.txt dist/RADIK-2.0.1-SIGNING-CERTIFICATE.txt
-          sha256sum dist/Radik-2.0.apk > dist/SHA256SUMS.txt
+          cp /tmp/radik-2.0.1-badging.txt dist/RADIK-2.0.1-APK-METADATA.txt
+          cp /tmp/radik-2.0.1-certificate.txt dist/RADIK-2.0.1-SIGNING-CERTIFICATE.txt
+          sha256sum dist/Radik-2.0.1.apk > dist/SHA256SUMS.txt
           cat > dist/INSTALL.txt <<'EOF'
-          Radik 2.0
+          Radik 2.0.1
           Package: com.radik.ios.tv
           Version code: 79
           Minimum Android: API 26. Target SDK: API 34.
