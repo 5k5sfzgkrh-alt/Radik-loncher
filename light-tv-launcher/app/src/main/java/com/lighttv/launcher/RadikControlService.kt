@@ -2902,14 +2902,19 @@ async function postTerminalCommand(){
 }
 document.getElementById('terminal-run').addEventListener('click',postTerminalCommand);
 document.getElementById('terminal-clear-history').addEventListener('click',async()=>{
- if(!window.confirm('Стереть историю введённых команд? Вывод терминала, файлы и настройки останутся без изменений.'))return;
+ if(!window.confirm('Начать новую сессию терминала? Старая история команд и старый вывод будут очищены из текущего просмотра и копирования. Файлы и настройки не затрагиваются.'))return;
  const button=document.getElementById('terminal-clear-history');
  button.disabled=true;
  try{
   const response=await fetch('/terminal/history/clear?k='+encodeURIComponent(token),{method:'POST'});
   const result=await response.json();
   if(!response.ok||!result.ok)throw new Error(result.message||'Не удалось очистить историю');
-  terminalBridgeStatus.textContent='✓ История команд очищена. Вывод терминала сохранён.';
+  lastTerminalOutput='';
+  lastTerminalOutputRevision=-1;
+  terminalOutput.textContent='Новая сессия терминала. Введи команду…';
+  terminalCopyStatus.textContent='Вывод новой сессии будет доступен для копирования.';
+  terminalBridgeStatus.textContent='✓ Новая сессия начата. Старый вывод больше не попадёт в копирование.';
+  pollTerminalBridge();
  }catch(error){terminalBridgeStatus.textContent=error.message||'Ошибка очистки истории';}
  finally{button.disabled=false;}
 });
