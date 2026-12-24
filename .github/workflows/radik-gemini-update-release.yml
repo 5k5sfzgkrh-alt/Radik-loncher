@@ -2,14 +2,14 @@ name: Radik Personal Touchpad and Browser
 
 on:
   push:
-    branches: [radik-personal-2.0-browser-pointer, radik-personal-1.9.14-home-redesign, radik-personal-1.9.13-remote-terminal-api, radik-personal-1.9.12-terminal-background-history, radik-personal-1.9.11-remote-autostart-fix, radik-personal-1.9.9-gemini-browser, radik-personal-1.9.7-remote-service, radik-personal-1.9.8-luna-palettes, radik-personal-1.9.11-gemini-browser, radik-system-touchpad-browser-1.0, radik-saruki-trackpad-cursor-fix-1.0, radik-personal-1.9.5-cursor-restored, radik-personal-1.9.7-webview-mouse-clicks, fix-settings-screen-boot-1.8.7, fix-custom-theme-color-palette, radik-custom-theme-save-1.8.6, radik-theme-system-1.8.4, radik-tv-settings-1.8.4, radik-tv-settings-1.8.1, radik-tv-settings-1.8, radik-tv-settings-1.7, radik-gemini-update, radik-gemini-1.4-standalone-files, radik-gemini-1.4-native-files, radik-gemini-1.6-tv-file-manager, radik-gemini-1.6-files-tv]
+    branches: [radik-personal-2.0.1-browser-pointer, radik-personal-2.0-browser-pointer, radik-personal-1.9.14-home-redesign, radik-personal-1.9.13-remote-terminal-api, radik-personal-1.9.12-terminal-background-history, radik-personal-1.9.11-remote-autostart-fix, radik-personal-1.9.9-gemini-browser, radik-personal-1.9.7-remote-service, radik-personal-1.9.8-luna-palettes, radik-personal-1.9.11-gemini-browser, radik-system-touchpad-browser-1.0, radik-saruki-trackpad-cursor-fix-1.0, radik-personal-1.9.5-cursor-restored, radik-personal-1.9.7-webview-mouse-clicks, fix-settings-screen-boot-1.8.7, fix-custom-theme-color-palette, radik-custom-theme-save-1.8.6, radik-theme-system-1.8.4, radik-tv-settings-1.8.4, radik-tv-settings-1.8.1, radik-tv-settings-1.8, radik-tv-settings-1.7, radik-gemini-update, radik-gemini-1.4-standalone-files, radik-gemini-1.4-native-files, radik-gemini-1.6-tv-file-manager, radik-gemini-1.6-files-tv]
     paths:
       - "light-tv-launcher/**"
       - "docs/RADIK-1.0-SPATIAL.md"
       - ".github/workflows/radik-gemini-update-release.yml"
   workflow_dispatch:
 
-# Release metadata is kept in sync with app/build.gradle.kts (Radik 2.0 / 78).
+# Release metadata is kept in sync with app/build.gradle.kts (Radik 2.0.1 / 79).
 # Browser build includes the adaptive dual-outline cursor and popup-link handling.
 permissions:
   contents: write
@@ -80,24 +80,24 @@ jobs:
         run: |
           set -euo pipefail
           APK="light-tv-launcher/app/build/outputs/apk/release/app-release.apk"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee /tmp/radik-2.0-badging.txt
-          grep -q "package: name='com.radik.ios.tv' versionCode='78' versionName='Radik 2.0'" /tmp/radik-2.0-badging.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee /tmp/radik-2.0.1-badging.txt
+          grep -q "package: name='com.radik.ios.tv' versionCode='79' versionName='Radik 2.0.1'" /tmp/radik-2.0-badging.txt
           grep -q "sdkVersion:'26'" /tmp/radik-2.0-badging.txt
           grep -q "targetSdkVersion:'34'" /tmp/radik-2.0-badging.txt
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | tee /tmp/radik-2.0-certificate.txt
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | tee /tmp/radik-2.0.1-certificate.txt
           EXPECTED_CERT="746cf32afe5d4bb4bb2a77f701d6ef0ef70ed4cc011275ec4728765448fb285b"
           ACTUAL_CERT="$(awk -F": " '/certificate SHA-256 digest:/ {print tolower($2)}' /tmp/radik-2.0-certificate.txt)"
           test "$ACTUAL_CERT" = "$EXPECTED_CERT"
           mkdir -p dist
-          cp "$APK" dist/Radik-2.0.apk
-          cp /tmp/radik-2.0-badging.txt dist/RADIK-APK-METADATA.txt
-          cp /tmp/radik-2.0-certificate.txt dist/RADIK-SIGNING-CERTIFICATE.txt
+          cp "$APK" dist/Radik-2.0.1.apk
+          cp /tmp/radik-2.0-badging.txt dist/RADIK-2.0.1-APK-METADATA.txt
+          cp /tmp/radik-2.0-certificate.txt dist/RADIK-2.0.1-SIGNING-CERTIFICATE.txt
           sha256sum dist/Radik-2.0.apk > dist/SHA256SUMS.txt
           cat > dist/INSTALL.txt <<'EOF'
           Radik 2.0
           Package: com.radik.ios.tv
-          Version code: 78
+          Version code: 79
           Minimum Android: API 26. Target SDK: API 34.
           Signed with the existing Radik release key.
           Install as an upgrade over the previous Radik build. Do not uninstall or clear app data.
@@ -109,19 +109,19 @@ jobs:
       - name: Upload signed APK and verification data
         uses: actions/upload-artifact@v4
         with:
-          name: Radik-Personal-2.0
+          name: Radik-Personal-2.0.1
           path: dist/*
           if-no-files-found: error
           retention-days: 30
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: radik-2.0-${{ github.run_number }}
-          name: Radik 2.0 ${{ github.run_number }}
+          tag_name: radik-2.0.1-${{ github.run_number }}
+          name: Radik 2.0.1 ${{ github.run_number }}
           body: |
-            Radik 2.0 adds remote background terminal execution from the iPhone Safari remote, with command output polling and explicit confirmation for ROOT or risky commands. The existing Gemini-provided WebView TV interface remains: auto-hiding URL HUD, TV/Desktop/Mobile user-agent modes, fullscreen video, remote playback key handling, and preserved Radik pointer/download support. Luna color palettes and the existing launcher package/signing certificate are retained.
+            Radik 2.0.1 adds the adaptive dual-outline browser cursor and popup-link handling, while retaining remote background terminal execution from the iPhone Safari remote, with command output polling and explicit confirmation for ROOT or risky commands. The existing Gemini-provided WebView TV interface remains: auto-hiding URL HUD, TV/Desktop/Mobile user-agent modes, fullscreen video, remote playback key handling, and preserved Radik pointer/download support. Luna color palettes and the existing launcher package/signing certificate are retained.
             Safari remote: iPhone -> local TV server -> persistent Android input injector. Screen mirroring and MediaProjection prompts are removed.
-            Package: com.radik.ios.tv. Version code: 78.
+            Package: com.radik.ios.tv. Version code: 79.
             Existing Radik release signing certificate is verified; upgrade install, no uninstall or data clear.
             The iPhone remote is touchpad-only; no screen capture permission is requested.
             CI success does not replace physical-TV validation.
