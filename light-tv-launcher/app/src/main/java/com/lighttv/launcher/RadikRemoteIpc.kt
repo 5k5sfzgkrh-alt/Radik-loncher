@@ -19,6 +19,12 @@ object RadikRemoteIpc {
     }
     fun deliver(context: Context, method: String, text: String, submit: Boolean = false): Boolean =
         call(context, method, text, submit).getBoolean("ok")
+    fun execute(context: Context, command: String, root: Boolean): Boolean = try {
+        context.contentResolver.call(uri(context, "bridge"), "terminalExecute", null, Bundle().apply {
+            putString("command", command.take(4096))
+            putBoolean("root", root)
+        })?.getBoolean("ok") == true
+    } catch (_: Exception) { false }
     fun status(context: Context): Bundle = try {
         context.contentResolver.call(uri(context, "status"), "status", null, null) ?: Bundle()
     } catch (_: Exception) { Bundle() }
