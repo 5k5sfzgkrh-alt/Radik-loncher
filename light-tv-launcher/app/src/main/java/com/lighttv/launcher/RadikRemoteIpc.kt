@@ -58,8 +58,10 @@ class RadikUiBridgeProvider : RadikPrivateProvider() {
             }
             "terminalClearHistory" -> {
                 try {
-                    requireNotNull(context).getSharedPreferences("radik_terminal", Context.MODE_PRIVATE)
-                        .edit().remove("command_history").apply()
+                    val appContext = requireNotNull(context)
+                    appContext.getSharedPreferences("radik_terminal", Context.MODE_PRIVATE)
+                        .edit().remove("command_history").putString("terminal_output", "").apply()
+                    RadikTerminalBridge.clearOutputSession()
                     putBoolean("ok", true)
                 } catch (error: Exception) {
                     putBoolean("ok", false)
