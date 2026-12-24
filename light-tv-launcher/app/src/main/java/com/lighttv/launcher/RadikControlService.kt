@@ -348,6 +348,35 @@ class RadikControlService : Service() {
                 respond(client, 200, "application/json; charset=utf-8", result.toString())
                 return
             }
+            if (method == "POST" && path == "/terminal/exec") {
+                val payload = readJsonBody(reader, headers, 8192)
+                val command = payload?.optString("command").orEmpty().trim()
+                val root = payload?.optBoolean("root") == true
+                val confirmed = payload?.optBoolean("confirmed") == true
+                if (command.isBlank() || command.length > 4096) {
+                    respond(client, 400, "application/json; charset=utf-8",
+                        JSONObject().put("ok", false).put("message", "Пустая или слишком длинная команда").toString())
+                    return
+                }
+                val lower = command.lowercase()
+                val risky = listOf("rm ", "rm\\t", "reboot", "shutdown", "poweroff", "dd ", "flash",
+                    "erase", "wipe", "format", "mkfs", "mount ", "umount", "setprop", "pm disable",
+                    "pm uninstall", "pm clear", "settings put", "svc power", "kill ", "killall",
+                    "chmod ", "chown ", "mv ", ">/dev/block", "of=/dev/", "if=/dev/").any { lower.contains(it) }
+                if ((root || risky) && !confirmed) {
+                    respond(client, 409, "application/json; charset=utf-8",
+                        JSONObject().put("ok", false).put("confirmationRequired", true)
+                            .put("message", if (root) "ROOT-команда требует подтверждения" else "Команда может изменить систему или данные и требует подтверждения").toString())
+                    return
+                }
+                val result = RadikRemoteIpc.call(this, "terminalExecute", command).apply { }
+                // Root mode is passed through a dedicated provider call to avoid launching UI.
+                val started = if (root) RadikRemoteIpc.execute(this, command, true) else result.getBoolean("ok")
+                respond(client, if (started) 202 else 500, "application/json; charset=utf-8",
+                    JSONObject().put("ok", started).put("running", started)
+                        .put("message", if (started) "Команда отправлена в фоновый терминал" else "Не удалось запустить команду").toString())
+                return
+            }
             if (method == "POST" && path == "/keyboard/text") {
                 val payload = readJsonBody(reader, headers, 4096)
                 val text = payload?.optString("text").orEmpty()
@@ -1896,6 +1925,9 @@ button:active{filter:brightness(1.08)}
 #remote-text{width:100%;min-width:0;min-height:50px;border:1px solid #0a84ff;border-radius:14px;background:#141414;color:#fff;padding:9px;font-size:15px;outline:none}
 #remote-text:focus{border-color:#0a84ff;box-shadow:0 0 0 2px #0a84ff55}
 #terminal-bridge-status,#terminal-copy-status{font-size:11px;line-height:1.4;color:#bebebe;overflow-wrap:anywhere}
+.terminal-root-toggle{display:flex;align-items:center;gap:9px;color:#ffcc66;font-size:13px;padding:4px 2px}
+#terminal-root{width:20px;height:20px;accent-color:#ff9500}
+#terminal-run{width:100%;font-weight:700;background:#0a84ff;min-height:50px}
 #terminal-copy-buffer{display:none;width:100%;min-height:120px;background:#080808;color:#fff;border:1px solid #0a84ff;border-radius:14px;padding:8px;font:11px/1.4 ui-monospace,monospace}
 @media(max-width:420px){#terminal-output{font-size:10px;min-height:220px}.terminal-actions button{font-size:11px;padding:7px 4px}#remote-text{font-size:14px;padding:8px}}
 .screen-collapse{display:none;position:fixed;top:calc(env(safe-area-inset-top) + 12px);right:calc(env(safe-area-inset-right) + 12px);z-index:1100;min-height:50px;padding:10px 16px;background:#e51400;font-weight:700;box-shadow:0 2px 14px rgba(0,0,0,.45)}
@@ -2243,14 +2275,16 @@ html[data-theme] input,html[data-theme] textarea{border-color:var(--sp-line)!imp
 <section id="terminal-panel">
 <div class="manage-card terminal-card">
 <h3>Терминал телевизора</h3>
-<p>Терминал работает отдельно от трансляции экрана. Открой ADB Shell / Терминал на телевизоре — команды и ответы появятся здесь. Копирование отправляет текст в буфер обмена iPhone.</p>
+<p>Фоновый терминал работает без открытия окна на телевизоре. Вводи команды здесь — фильм продолжит воспроизводиться. ROOT включай только для команд, которым действительно нужны права суперпользователя.</p>
 <pre id="terminal-output">Открой ADB Shell / Терминал на телевизоре. Вывод появится здесь автоматически.</pre>
 <div class="terminal-actions">
 <button type="button" id="terminal-copy-last">Копировать последний вывод</button>
 <button type="button" id="terminal-copy-all">Копировать весь вывод</button>
 </div>
 <input id="remote-text" type="text" maxlength="4096" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" placeholder="Введи команду…">
-<div id="terminal-bridge-status">Ожидание терминала на ТВ</div>
+<label class="terminal-root-toggle"><input id="terminal-root" type="checkbox"> Выполнять от ROOT (подтверждать каждый запуск)</label>
+<button type="button" id="terminal-run">Выполнить команду</button>
+<div id="terminal-bridge-status">Фоновый терминал готов · окно на ТВ не требуется</div>
 <div id="terminal-copy-status" role="status">Кнопки копирования доступны в Safari на iPhone.</div>
 <textarea id="terminal-copy-buffer" readonly aria-label="Текст для ручного копирования"></textarea>
 </div>
@@ -2839,30 +2873,29 @@ function copyTextToIPhone(value){
 document.getElementById('terminal-copy-last').addEventListener('click',()=>copyTextToIPhone(getLastTerminalBlock(lastTerminalOutput)));
 document.getElementById('terminal-copy-all').addEventListener('click',()=>copyTextToIPhone(lastTerminalOutput));
 
-async function postTerminalInput(submit){
+async function postTerminalCommand(){
+ const command=terminalInput.value.trim();
+ if(!command)return;
+ const root=document.getElementById('terminal-root').checked;
+ const risky=/\\b(rm|reboot|shutdown|poweroff|dd|flash|erase|wipe|format|mkfs|mount|umount|setprop|kill|killall|chmod|chown)\\b|pm\\s+(disable|uninstall|clear)|settings\\s+put|svc\\s+power|\\/dev\\/block|of=\\/dev\\//i.test(command);
+ const confirmed=(root||risky)?window.confirm((root?'ROOT включён. ':'')+'Команда может изменить систему или данные. Выполнить её?\\n\\n'+command):false;
+ if((root||risky)&&!confirmed){terminalBridgeStatus.textContent='Команда отменена';return;}
  try{
-  const response=await fetch('/terminal/input?k='+encodeURIComponent(token),{
+  terminalBridgeStatus.textContent='Отправка команды…';
+  const response=await fetch('/terminal/exec?k='+encodeURIComponent(token),{
    method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({text:terminalInput.value,submit:!!submit})
+   body:JSON.stringify({command,root,confirmed})
   });
   const result=await response.json();
-  if(!response.ok||!result.ok)throw new Error(result.message||'bridge');
-  terminalBridgeStatus.textContent=result.active
-   ?(submit?'Команда передана · подтверждение опасных действий — на ТВ':'Синхронизация с терминалом ТВ')
-   :'Открой ADB Shell / Терминал на телевизоре';
-  if(submit&&result.active)terminalInput.value='';
- }catch(error){terminalBridgeStatus.textContent='Нет связи с терминалом ТВ';}
+  if(!response.ok||!result.ok)throw new Error(result.message||'Не удалось запустить');
+  terminalInput.value='';
+  terminalBridgeStatus.textContent='✓ Команда выполняется в фоне. Просмотр фильма не прерывается.';
+  pollTerminalBridge();
+ }catch(error){terminalBridgeStatus.textContent=error.message||'Ошибка фонового терминала';}
 }
-terminalInput.addEventListener('input',()=>{
- if(terminalInputTimer!==null)clearTimeout(terminalInputTimer);
- terminalInputTimer=setTimeout(()=>postTerminalInput(false),90);
-});
+document.getElementById('terminal-run').addEventListener('click',postTerminalCommand);
 terminalInput.addEventListener('keydown',event=>{
- if(event.key==='Enter'){
-  event.preventDefault();
-  if(terminalInputTimer!==null){clearTimeout(terminalInputTimer);terminalInputTimer=null;}
-  postTerminalInput(true);
- }
+ if(event.key==='Enter'){event.preventDefault();postTerminalCommand();}
 });
 async function pollTerminalBridge(){
  if(terminalPollBusy||document.visibilityState==='hidden')return;
@@ -2874,15 +2907,15 @@ async function pollTerminalBridge(){
   if(typeof data.output==='string'){
    lastTerminalOutput=data.output;
    lastTerminalOutputRevision=Number(data.outputRevision||0);
-   terminalOutput.textContent=lastTerminalOutput||'Терминал подключён. Выполни команду на ТВ или введи её здесь.';
+   terminalOutput.textContent=lastTerminalOutput||'Фоновый терминал готов. Введи команду с iPhone — окно на ТВ не требуется.';
    terminalOutput.scrollTop=terminalOutput.scrollHeight;
   }
   if(document.activeElement!==terminalInput&&terminalInput.value!==(data.input||'')){
    terminalInput.value=data.input||'';
   }
-  terminalBridgeStatus.textContent=data.active
-   ?'● Терминал ТВ подключён · ввод синхронизирован'
-   :'Терминал не открыт на ТВ · открой ADB Shell / Терминал';
+  terminalBridgeStatus.textContent=data.running
+   ?'● Команда выполняется в фоне на телевизоре'
+   :'● Фоновый терминал готов · можно отправлять команды во время фильма';
  }catch(error){terminalBridgeStatus.textContent='Ожидание связи с терминалом ТВ';}
  finally{terminalPollBusy=false;}
 }
