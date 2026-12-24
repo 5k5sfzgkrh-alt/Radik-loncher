@@ -38,6 +38,9 @@ class RadikTerminalExecutionService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        val saved = getSharedPreferences("radik_terminal", MODE_PRIVATE)
+            .getString("terminal_output", "").orEmpty()
+        if (saved.isNotEmpty()) RadikTerminalBridge.updateOutputFromTv(saved)
         createNotificationChannel()
     }
 
@@ -80,9 +83,11 @@ class RadikTerminalExecutionService : Service() {
                 }
 
                 pendingJobs.incrementAndGet()
+                isRunning = true
                 executor.execute {
                     execute(command, directory, useRoot)
                     if (pendingJobs.decrementAndGet() == 0) {
+                        isRunning = false
                         mainHandler.post { stopIfIdle(latestStartId) }
                     }
                 }
@@ -180,6 +185,8 @@ class RadikTerminalExecutionService : Service() {
     }
 
     companion object {
+        @Volatile var isRunning: Boolean = false
+            private set
         private const val TAG = "RadikTerminalService"
         private const val CHANNEL_ID = "radik_terminal_execution"
         private const val NOTIFICATION_ID = 2403
