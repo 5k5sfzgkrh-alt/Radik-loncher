@@ -164,6 +164,7 @@ class TerminalActivity : Activity() {
         actions.addView(makeButton("ОЧИСТИТЬ", Color.rgb(70, 70, 70)) {
             output.text = ""
             RadikTerminalBridge.updateOutputFromTv("")
+            getSharedPreferences("radik_terminal", MODE_PRIVATE).edit().putString("terminal_output", "").apply()
         },
             LinearLayout.LayoutParams(0, 50, 1f))
         actions.addView(makeButton("НАЗАД", Color.rgb(70, 70, 70)) { finish() },
@@ -360,7 +361,7 @@ class TerminalActivity : Activity() {
                 getSharedPreferences("radik_terminal", MODE_PRIVATE).edit()
                     .remove("command_history").apply()
                 input.setText("")
-                append("[История введённых команд очищена.]\\n")
+                append("[История введённых команд очищена.]\n")
                 Toast.makeText(this, "История команд стёрта", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Отмена", null)
