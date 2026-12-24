@@ -110,7 +110,7 @@ class RadikBrowserActivity : Activity() {
             builtInZoomControls = false
             displayZoomControls = false
             cacheMode = WebSettings.LOAD_DEFAULT
-            supportMultipleWindows = true
+            setSupportMultipleWindows(true)
             javaScriptCanOpenWindowsAutomatically = true
         }
 
