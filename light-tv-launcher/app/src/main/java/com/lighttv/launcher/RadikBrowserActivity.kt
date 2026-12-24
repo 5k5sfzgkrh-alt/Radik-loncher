@@ -149,6 +149,7 @@ class RadikBrowserActivity : Activity() {
             }
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                cursorKindScriptInstalled = false
                 url?.let { urlInput.setText(it) }
                 progressBar.visibility = View.VISIBLE
             }
@@ -179,6 +180,17 @@ class RadikBrowserActivity : Activity() {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
                 ))
                 RadikSystemPointer.apply(fullView, this@RadikBrowserActivity)
+                fullView.setOnHoverListener { _, event ->
+                    when (event.actionMasked) {
+                        android.view.MotionEvent.ACTION_HOVER_ENTER,
+                        android.view.MotionEvent.ACTION_HOVER_MOVE,
+                        android.view.MotionEvent.ACTION_MOVE,
+                        android.view.MotionEvent.ACTION_DOWN,
+                        android.view.MotionEvent.ACTION_UP -> updateBrowserCursor(event.rawX, event.rawY)
+                        android.view.MotionEvent.ACTION_HOVER_EXIT -> browserCursor.hideCursor()
+                    }
+                    false
+                }
                 fullscreenContainer.visibility = View.VISIBLE
                 webView.visibility = View.GONE
                 topHud.visibility = View.GONE
