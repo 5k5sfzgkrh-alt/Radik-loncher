@@ -16,8 +16,8 @@ android {
         applicationId = "com.radik.ios.tv"
         minSdk = 26
         targetSdk = 34
-        versionCode = 77
-        versionName = "Radik Personal 1.9.13"
+        versionCode = 78
+        versionName = "Radik 2.0"
     }
 
     signingConfigs {
@@ -31,7 +31,6 @@ android {
 
     buildTypes {
         debug {
-            // Isolated test build; stable Radik remains installed and untouched.
             applicationIdSuffix = ".assisdev"
         }
         release {
