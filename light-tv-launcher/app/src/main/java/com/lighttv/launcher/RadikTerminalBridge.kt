@@ -15,6 +15,7 @@ object RadikTerminalBridge {
     @Volatile var active: Boolean = false
         private set
     @Volatile private var remoteInputListener: ((String, Boolean) -> Unit)? = null
+    @Volatile private var outputListener: ((String) -> Unit)? = null
 
     fun attach(listener: (String, Boolean) -> Unit) {
         remoteInputListener = listener
@@ -26,6 +27,14 @@ object RadikTerminalBridge {
         remoteInputListener = null
     }
 
+    fun attachOutput(listener: (String) -> Unit) {
+        outputListener = listener
+    }
+
+    fun detachOutput() {
+        outputListener = null
+    }
+
     fun updateInputFromTv(value: String) {
         inputText = value.take(4096)
     }
@@ -35,6 +44,7 @@ object RadikTerminalBridge {
         if (next != outputText) {
             outputText = next
             outputRevision += 1L
+            outputListener?.invoke(next)
         }
     }
 
