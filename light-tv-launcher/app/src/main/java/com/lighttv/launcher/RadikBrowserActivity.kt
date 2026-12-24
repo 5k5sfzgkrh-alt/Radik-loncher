@@ -46,6 +46,8 @@ class RadikBrowserActivity : Activity() {
     private lateinit var browserCursor: RadikBrowserCursorView
     private var cursorKindScriptInstalled = false
     private var lastCursorClassifyAt = 0L
+    private var lastCursorClassifyX = Float.NaN
+    private var lastCursorClassifyY = Float.NaN
 
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
@@ -151,6 +153,8 @@ class RadikBrowserActivity : Activity() {
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 cursorKindScriptInstalled = false
+                lastCursorClassifyX = Float.NaN
+                lastCursorClassifyY = Float.NaN
                 url?.let { urlInput.setText(it) }
                 progressBar.visibility = View.VISIBLE
             }
@@ -366,8 +370,13 @@ class RadikBrowserActivity : Activity() {
                 localX <= webView.width && localY <= webView.height &&
                 webView.width > 0 && webView.height > 0) {
                 val now = android.os.SystemClock.uptimeMillis()
-                if (now - lastCursorClassifyAt >= 35L) {
+                if (now - lastCursorClassifyAt >= 120L &&
+                    (kotlin.math.abs(localX - lastCursorClassifyX) >= 4f ||
+                     kotlin.math.abs(localY - lastCursorClassifyY) >= 4f ||
+                     lastCursorClassifyX.isNaN())) {
                     lastCursorClassifyAt = now
+                    lastCursorClassifyX = localX
+                    lastCursorClassifyY = localY
                     val nx = (localX / webView.width.toFloat()).coerceIn(0f, 1f)
                     val ny = (localY / webView.height.toFloat()).coerceIn(0f, 1f)
                     webView.evaluateJavascript(
@@ -388,7 +397,7 @@ class RadikBrowserActivity : Activity() {
             (() => {
               if (window.__radikCursorInstalled) return;
               window.__radikCursorInstalled = true;
-              let last = '', scheduled = false, x = 0, y = 0;
+              let last = '';
               const classify = (clientX, clientY) => {
                 const el = document.elementFromPoint(clientX, clientY);
                 if (!el) return;
@@ -406,15 +415,8 @@ class RadikBrowserActivity : Activity() {
                 const y = Math.max(0, Math.min(window.innerHeight - 1, ny * window.innerHeight));
                 classify(x, y);
               };
-              const track = e => {
-                x = e.clientX; y = e.clientY;
-                if (!scheduled) { scheduled = true; requestAnimationFrame(() => { scheduled = false; classify(x, y); }); }
-              };
-              document.addEventListener('pointermove', track, true);
-              document.addEventListener('mousemove', track, true);
-              document.addEventListener('pointerleave', () => {
-                last = ''; window.RadikCursor?.setKind('arrow');
-              }, true);
+              // Hit-testing is driven by the throttled native TV pointer bridge.
+              // Avoid duplicate pointermove + mousemove listeners on low-memory devices.
             })();
         """.trimIndent()
         webView.evaluateJavascript(script, null)
