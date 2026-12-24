@@ -108,7 +108,7 @@ jobs:
           cat > dist/INSTALL.txt <<'EOF'
           Radik 2.2
           Package: com.radik.ios.tv
-          Version code: 81
+          Version code: 82
           Minimum Android: API 26. Target SDK: API 34.
           Signed with the existing Radik release key.
           Install as an upgrade over the previous Radik build. Do not uninstall or clear app data.
@@ -130,9 +130,9 @@ jobs:
           tag_name: radik-2.2-lite-${{ github.run_number }}
           name: Radik 2.2 ${{ github.run_number }}
           body: |
-            Radik 2.2 adds a launcher control for the existing soft-standby overlay: display is blacked out without sending Android SLEEP, while the foreground remote service and Wi-Fi remain active. It also retains the 2.1 Lite cursor hit-testing optimizations. Radik 2.2 reduces cursor hit-testing frequency from 35 ms to 120 ms and removes duplicate page pointer listeners. It explicitly retains hardware acceleration for the HiSilicon Mali-450 GPU. by evaluating the page element at normalized WebView coordinates, including when the overlay receives hover events, while retaining remote background terminal execution from the iPhone Safari remote, with command output polling and explicit confirmation for ROOT or risky commands. The existing Gemini-provided WebView TV interface remains: auto-hiding URL HUD, TV/Desktop/Mobile user-agent modes, fullscreen video, remote playback key handling, and preserved Radik pointer/download support. Luna color palettes and the existing launcher package/signing certificate are retained.
+            Radik 2.2 adds a launcher control for the existing soft-standby overlay: display is blacked out without sending Android SLEEP, while the foreground remote service and Wi-Fi remain active. It also retains the 2.1 Lite cursor hit-testing optimizations. Radik 2.2 reduces cursor hit-testing frequency from 35 ms to 120 ms and removes duplicate page pointer listeners. It explicitly retains hardware acceleration for the HiSilicon Mali-450 GPU. The adaptive cursor continues to classify the page element at normalized WebView coordinates, including when the overlay receives hover events. Background terminal execution from the iPhone Safari remote, command output polling, and explicit confirmation for ROOT or risky commands are retained. The existing Gemini-provided WebView TV interface remains: auto-hiding URL HUD, TV/Desktop/Mobile user-agent modes, fullscreen video, remote playback key handling, and preserved Radik pointer/download support. Luna color palettes and the existing launcher package/signing certificate are retained.
             Safari remote: iPhone -> local TV server -> persistent Android input injector. Screen mirroring and MediaProjection prompts are removed.
-            Package: com.radik.ios.tv. Version code: 81.
+            Package: com.radik.ios.tv. Version code: 82.
             Existing Radik release signing certificate is verified; upgrade install, no uninstall or data clear.
             The iPhone remote is touchpad-only; no screen capture permission is requested.
             Screen-off uses the existing Radik soft-standby overlay, not Android deep sleep; restore the picture with the Radik POWER toggle from the iPhone remote. Physical TV validation is required.
