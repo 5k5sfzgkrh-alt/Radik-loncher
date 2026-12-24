@@ -10,6 +10,7 @@ on:
   workflow_dispatch:
 
 # Release metadata is kept in sync with app/build.gradle.kts (Radik 2.0 / 78).
+# Browser build includes the adaptive dual-outline cursor and popup-link handling.
 permissions:
   contents: write
 
