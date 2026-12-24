@@ -2876,7 +2876,7 @@ async function postTerminalCommand(){
  const command=terminalInput.value.trim();
  if(!command)return;
  const root=document.getElementById('terminal-root').checked;
- const risky=/\\b(rm|reboot|shutdown|poweroff|dd|flash|erase|wipe|format|mkfs|mount|umount|setprop|kill|killall|chmod|chown)\\b|pm\\s+(disable|uninstall|clear)|settings\\s+put|svc\\s+power|\\/dev\\/block|of=\\/dev\\//i.test(command);
+ const risky=/\b(rm|reboot|shutdown|poweroff|dd|flash|erase|wipe|format|mkfs|mount|umount|setprop|kill|killall|chmod|chown)\b|pm\s+(disable|uninstall|clear)|settings\s+put|svc\s+power|\/dev\/block|of=\/dev\//i.test(command);
  const confirmed=(root||risky)?window.confirm((root?'ROOT включён. ':'')+'Команда может изменить систему или данные. Выполнить её?\\n\\n'+command):false;
  if((root||risky)&&!confirmed){terminalBridgeStatus.textContent='Команда отменена';return;}
  try{
