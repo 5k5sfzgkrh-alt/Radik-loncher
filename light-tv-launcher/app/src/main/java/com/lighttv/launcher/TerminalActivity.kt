@@ -85,10 +85,13 @@ class TerminalActivity : Activity() {
             LinearLayout.LayoutParams(0, dp(46), 1f))
         toolbar.addView(makeButton("КОПИРОВАТЬ", Color.rgb(0, 105, 125)) { copyOutput() },
             LinearLayout.LayoutParams(0, dp(46), 1f))
+        toolbar.addView(makeButton("СТЕРЕТЬ КОДЫ", Color.rgb(125, 62, 62)) { clearHistory() },
+            LinearLayout.LayoutParams(0, dp(46), 1f))
         root.addView(toolbar)
 
         output = TextView(this).apply {
-            text = "Проверка shell и ROOT…\n"
+            text = getSharedPreferences("radik_terminal", MODE_PRIVATE)
+                .getString("terminal_output", "Проверка shell и ROOT…\n") ?: "Проверка shell и ROOT…\n"
             textSize = 13f
             typeface = android.graphics.Typeface.MONOSPACE
             setTextColor(textColor)
@@ -200,10 +203,23 @@ class TerminalActivity : Activity() {
                 }
             }
         }
+        RadikTerminalBridge.attachOutput { latest ->
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed && output.text.toString() != latest) {
+                    output.text = latest
+                    (output.parent as? ScrollView)?.post { (output.parent as? ScrollView)?.fullScroll(View.FOCUS_DOWN) }
+                }
+            }
+        }
+        if (output.text.toString() != RadikTerminalBridge.outputText &&
+            RadikTerminalBridge.outputText.isNotEmpty()) {
+            output.text = RadikTerminalBridge.outputText
+        }
     }
 
     override fun onStop() {
         RadikTerminalBridge.detach()
+        RadikTerminalBridge.detachOutput()
         super.onStop()
     }
 
@@ -274,7 +290,12 @@ class TerminalActivity : Activity() {
         append("\n${if (rootMode) "root" else "shell"}@$workingDirectory$ $command\n")
 
         when {
-            command == "clear" -> { output.text = ""; return }
+            command == "clear" -> {
+                output.text = ""
+                RadikTerminalBridge.updateOutputFromTv("")
+                getSharedPreferences("radik_terminal", MODE_PRIVATE).edit().putString("terminal_output", "").apply()
+                return
+            }
             command == "exit" -> { finish(); return }
             command == "pwd" -> { append("$workingDirectory\n"); return }
             command == "cd" || command.startsWith("cd ") -> {
@@ -317,15 +338,33 @@ class TerminalActivity : Activity() {
     }
 
     private fun runCommand(command: String) {
-        busy = true
-        runButton.isEnabled = false
         val fullCommand = "cd " + quote(workingDirectory) + " && " + command
-        runShell(fullCommand, rootMode) { code, result ->
-            append((result.ifBlank { "(нет вывода)" }) + "\n[код завершения: $code]\n")
-            busy = false
-            runButton.isEnabled = true
-            input.requestFocus()
+        try {
+            RadikTerminalExecutionService.start(this, fullCommand, rootMode)
+            append("[Команда передана фоновой службе. Окно терминала можно закрыть. Вывод сохранится.]\n")
+        } catch (error: Exception) {
+            append("[ОШИБКА ЗАПУСКА ФОНОВОЙ СЛУЖБЫ: ${error.message ?: error.javaClass.simpleName}]\n")
         }
+        busy = false
+        runButton.isEnabled = true
+        input.requestFocus()
+    }
+
+    private fun clearHistory() {
+        AlertDialog.Builder(this)
+            .setTitle("Стереть историю команд?")
+            .setMessage("Будет удалён только список ранее введённых команд. Файлы, настройки и вывод терминала не затрагиваются.")
+            .setPositiveButton("Стереть") { _, _ ->
+                history.clear()
+                historyPosition = 0
+                getSharedPreferences("radik_terminal", MODE_PRIVATE).edit()
+                    .remove("command_history").apply()
+                input.setText("")
+                append("[История введённых команд очищена.]\\n")
+                Toast.makeText(this, "История команд стёрта", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
     }
 
     private fun runShell(command: String, useRoot: Boolean = false, callback: (Int, String) -> Unit) {
@@ -416,6 +455,8 @@ class TerminalActivity : Activity() {
         val combined = output.text.toString() + value
         output.text = if (combined.length > 80000) combined.takeLast(80000) else combined
         RadikTerminalBridge.updateOutputFromTv(output.text.toString())
+        getSharedPreferences("radik_terminal", MODE_PRIVATE).edit()
+            .putString("terminal_output", output.text.toString()).apply()
         val parent = output.parent as? ScrollView
         parent?.post { parent.fullScroll(View.FOCUS_DOWN) }
     }
