@@ -23,24 +23,32 @@ class AppAdapter(
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val app = items[position]
-        holder.name.text = app.label
+        holder.name.text = shortDisplayName(app.label, app.packageName)
         holder.name.setTextColor(RadikThemeManager.primaryText(holder.itemView.context))
         holder.icon.setImageDrawable(app.icon)
-        holder.itemView.background = if (RadikThemeManager.current(holder.itemView.context) == RadikThemeManager.Style.CLASSIC) {
-            holder.itemView.context.getDrawable(R.drawable.bg_app_squircle_selector)
-        } else RadikThemeManager.surface(holder.itemView.context, holder.itemView.hasFocus())
+        holder.itemView.background = RadikThemeManager.surface(holder.itemView.context, holder.itemView.hasFocus())
         holder.itemView.setOnFocusChangeListener { view, focused ->
-            val scale = if (focused) view.resources.getFraction(R.fraction.radik_focus_scale, 1, 1) else 1f
+            val scale = if (focused) 1.07f else 1f
+            view.animate().cancel()
             view.animate().scaleX(scale).scaleY(scale).setDuration(120).start()
-            if (RadikThemeManager.current(view.context) != RadikThemeManager.Style.CLASSIC) {
-                view.background = RadikThemeManager.surface(view.context, focused)
-            }
+            view.background = RadikThemeManager.surface(view.context, focused)
             view.foreground = if (focused) RadikMetroTheme.focusOutline(view.context, accentColorProvider()) else null
-            holder.name.setTextColor(
-                if (focused) accentColorProvider() else RadikThemeManager.primaryText(view.context)
-            )
+            holder.name.setTextColor(if (focused) accentColorProvider() else RadikThemeManager.primaryText(view.context))
         }
         holder.itemView.setOnClickListener { onAppClick(app) }
+    }
+
+    private fun shortDisplayName(label: String, packageName: String): String {
+        val key = (label + " " + packageName).lowercase()
+        return when {
+            "trace" in key || "трассиров" in key -> "Трассировка"
+            "bluetooth" in key -> "Bluetooth"
+            "wifi" in key || "wi-fi" in key -> "Wi-Fi"
+            "settings" in key || "настройк" in key -> "Настройки"
+            "file" in key || "проводник" in key -> "Файлы"
+            label.length > 18 -> label.take(17).trimEnd() + "…"
+            else -> label
+        }
     }
 
     override fun getItemCount() = items.size
