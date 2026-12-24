@@ -45,6 +45,7 @@ class RadikBrowserActivity : Activity() {
     private lateinit var btnSearch: Button
     private lateinit var browserCursor: RadikBrowserCursorView
     private var cursorKindScriptInstalled = false
+    private var lastCursorClassifyAt = 0L
 
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
@@ -325,6 +326,19 @@ class RadikBrowserActivity : Activity() {
         ))
         browserCursor.pointerIcon = android.view.PointerIcon.getSystemIcon(this, android.view.PointerIcon.TYPE_NULL)
         webView.pointerIcon = android.view.PointerIcon.getSystemIcon(this, android.view.PointerIcon.TYPE_NULL)
+        // The overlay is the topmost hover target. Classify the page element directly
+        // from its coordinates instead of waiting for WebView hover delivery.
+        browserCursor.setOnHoverListener { _, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_HOVER_ENTER,
+                android.view.MotionEvent.ACTION_HOVER_MOVE,
+                android.view.MotionEvent.ACTION_MOVE,
+                android.view.MotionEvent.ACTION_DOWN,
+                android.view.MotionEvent.ACTION_UP -> updateBrowserCursor(event.rawX, event.rawY)
+                android.view.MotionEvent.ACTION_HOVER_EXIT -> browserCursor.hideCursor()
+            }
+            false
+        }
     }
 
     private fun hideNativePointer(view: View) {
@@ -339,6 +353,32 @@ class RadikBrowserActivity : Activity() {
         val rootLocation = IntArray(2)
         window.decorView.getLocationOnScreen(rootLocation)
         browserCursor.moveTo(rawX, rawY, rootLocation[0], rootLocation[1])
+
+        // Convert screen coordinates into normalized WebView viewport coordinates.
+        // This remains correct with density scaling, page zoom and different TV resolutions.
+        if (customView == null && webView.visibility == View.VISIBLE &&
+            rawX >= 0f && rawY >= 0f) {
+            val webLocation = IntArray(2)
+            webView.getLocationOnScreen(webLocation)
+            val localX = rawX - webLocation[0]
+            val localY = rawY - webLocation[1]
+            if (localX >= 0f && localY >= 0f &&
+                localX <= webView.width && localY <= webView.height &&
+                webView.width > 0 && webView.height > 0) {
+                val now = android.os.SystemClock.uptimeMillis()
+                if (now - lastCursorClassifyAt >= 35L) {
+                    lastCursorClassifyAt = now
+                    val nx = (localX / webView.width.toFloat()).coerceIn(0f, 1f)
+                    val ny = (localY / webView.height.toFloat()).coerceIn(0f, 1f)
+                    webView.evaluateJavascript(
+                        "window.__radikClassifyAt && window.__radikClassifyAt($nx,$ny);",
+                        null
+                    )
+                }
+            } else {
+                browserCursor.setKind("arrow")
+            }
+        }
     }
 
     private fun injectCursorHitTesting() {
@@ -349,9 +389,8 @@ class RadikBrowserActivity : Activity() {
               if (window.__radikCursorInstalled) return;
               window.__radikCursorInstalled = true;
               let last = '', scheduled = false, x = 0, y = 0;
-              const classify = () => {
-                scheduled = false;
-                const el = document.elementFromPoint(x, y);
+              const classify = (clientX, clientY) => {
+                const el = document.elementFromPoint(clientX, clientY);
                 if (!el) return;
                 const tag = (el.tagName || '').toLowerCase();
                 const css = getComputedStyle(el).cursor;
@@ -362,9 +401,14 @@ class RadikBrowserActivity : Activity() {
                 const kind = editable || css === 'text' ? 'text' : (interactive ? 'hand' : 'arrow');
                 if (kind !== last) { last = kind; window.RadikCursor?.setKind(kind); }
               };
+              window.__radikClassifyAt = (nx, ny) => {
+                const x = Math.max(0, Math.min(window.innerWidth - 1, nx * window.innerWidth));
+                const y = Math.max(0, Math.min(window.innerHeight - 1, ny * window.innerHeight));
+                classify(x, y);
+              };
               const track = e => {
                 x = e.clientX; y = e.clientY;
-                if (!scheduled) { scheduled = true; requestAnimationFrame(classify); }
+                if (!scheduled) { scheduled = true; requestAnimationFrame(() => { scheduled = false; classify(x, y); }); }
               };
               document.addEventListener('pointermove', track, true);
               document.addEventListener('mousemove', track, true);
