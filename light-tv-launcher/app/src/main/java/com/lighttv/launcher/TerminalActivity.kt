@@ -85,7 +85,7 @@ class TerminalActivity : Activity() {
             LinearLayout.LayoutParams(0, dp(46), 1f))
         toolbar.addView(makeButton("КОПИРОВАТЬ", Color.rgb(0, 105, 125)) { copyOutput() },
             LinearLayout.LayoutParams(0, dp(46), 1f))
-        toolbar.addView(makeButton("СТЕРЕТЬ КОДЫ", Color.rgb(125, 62, 62)) { clearHistory() },
+        toolbar.addView(makeButton("СТЕРЕТЬ ИСТОРИЮ", Color.rgb(125, 62, 62)) { clearHistory() },
             LinearLayout.LayoutParams(0, dp(46), 1f))
         root.addView(toolbar)
 
