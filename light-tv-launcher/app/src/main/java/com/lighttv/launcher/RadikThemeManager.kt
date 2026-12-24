@@ -68,6 +68,16 @@ object RadikThemeManager {
         isLunaPalette(current(context)) -> Color.parseColor("#F3F5F9")
         else -> Color.WHITE
     }
+    /** High-contrast weather tint: keeps each theme's accent hue but lifts it toward white. */
+    fun weatherText(context: Context): Int {
+        val accent = accent(context)
+        val mix = 0.62f
+        val red = (Color.red(accent) * (1f - mix) + 255f * mix).toInt()
+        val green = (Color.green(accent) * (1f - mix) + 255f * mix).toInt()
+        val blue = (Color.blue(accent) * (1f - mix) + 255f * mix).toInt()
+        return Color.rgb(red, green, blue)
+    }
+
     fun secondaryText(context: Context): Int = when {
         current(context) == Style.CUSTOM -> customColor(context, "custom_muted", "#AAB8C9")
         isLunaPalette(current(context)) -> Color.parseColor("#A9B1C1")
