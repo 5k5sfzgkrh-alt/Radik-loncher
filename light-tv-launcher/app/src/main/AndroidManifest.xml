@@ -11,6 +11,7 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Side-loaded TV launcher needs broad package visibility to list apps such as LocalSend. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
@@ -86,6 +87,15 @@
         <provider android:name=".RadikRemoteStatusProvider" android:authorities="${applicationId}.remote.status" android:process=":remote" android:exported="false" />
         <provider android:name=".RadikUiBridgeProvider" android:authorities="${applicationId}.remote.bridge" android:exported="false" />
         <service android:name=".RadikControlService" android:process=":remote" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="connectedDevice" />
+        <service
+            android:name=".RadikTerminalExecutionService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Execute user-requested terminal commands while the terminal window is closed" />
+        </service>
         <service
             android:name=".RadiqKeyboardService"
             android:label="@string/ime_name"
