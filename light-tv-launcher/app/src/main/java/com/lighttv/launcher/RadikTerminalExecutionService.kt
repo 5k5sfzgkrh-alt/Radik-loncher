@@ -129,7 +129,7 @@ class RadikTerminalExecutionService : Service() {
     }
 
     private fun stopIfIdle(startId: Int) {
-        if (pendingJobs.get() == 0 && !isDestroyed) {
+        if (pendingJobs.get() == 0) {
             if (foregroundStarted) {
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 foregroundStarted = false
