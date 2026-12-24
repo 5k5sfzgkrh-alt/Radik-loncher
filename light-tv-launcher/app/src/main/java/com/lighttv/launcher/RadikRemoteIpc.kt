@@ -56,6 +56,16 @@ class RadikUiBridgeProvider : RadikPrivateProvider() {
                 putString("output", RadikTerminalBridge.outputText.takeLast(24000))
                 putLong("revision", RadikTerminalBridge.outputRevision)
             }
+            "terminalClearHistory" -> {
+                try {
+                    requireNotNull(context).getSharedPreferences("radik_terminal", Context.MODE_PRIVATE)
+                        .edit().remove("command_history").apply()
+                    putBoolean("ok", true)
+                } catch (error: Exception) {
+                    putBoolean("ok", false)
+                    putString("error", error.message ?: error.javaClass.simpleName)
+                }
+            }
             "terminalExecute" -> {
                 val command = extras?.getString("command").orEmpty().trim()
                 val root = extras?.getBoolean("root") == true
