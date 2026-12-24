@@ -369,9 +369,8 @@ class RadikControlService : Service() {
                             .put("message", if (root) "ROOT-команда требует подтверждения" else "Команда может изменить систему или данные и требует подтверждения").toString())
                     return
                 }
-                val result = RadikRemoteIpc.call(this, "terminalExecute", command).apply { }
-                // Root mode is passed through a dedicated provider call to avoid launching UI.
-                val started = if (root) RadikRemoteIpc.execute(this, command, true) else result.getBoolean("ok")
+                // The provider runs in the app's main process and starts the executor without UI.
+                val started = RadikRemoteIpc.execute(this, command, root)
                 respond(client, if (started) 202 else 500, "application/json; charset=utf-8",
                     JSONObject().put("ok", started).put("running", started)
                         .put("message", if (started) "Команда отправлена в фоновый терминал" else "Не удалось запустить команду").toString())
