@@ -45,9 +45,27 @@ class RadikUiBridgeProvider : RadikPrivateProvider() {
         when (method) {
             "terminalState" -> {
                 putBoolean("active", RadikTerminalBridge.active)
+                putBoolean("running", RadikTerminalExecutionService.isRunning)
                 putString("input", RadikTerminalBridge.inputText)
                 putString("output", RadikTerminalBridge.outputText.takeLast(24000))
                 putLong("revision", RadikTerminalBridge.outputRevision)
+            }
+            "terminalExecute" -> {
+                val command = extras?.getString("command").orEmpty().trim()
+                val root = extras?.getBoolean("root") == true
+                if (command.isNotBlank() && command.length <= 4096) {
+                    try {
+                        RadikTerminalExecutionService.start(requireNotNull(context), command, root)
+                        putBoolean("ok", true)
+                        putBoolean("running", true)
+                    } catch (error: Exception) {
+                        putBoolean("ok", false)
+                        putString("error", error.message ?: error.javaClass.simpleName)
+                    }
+                } else {
+                    putBoolean("ok", false)
+                    putString("error", "Пустая или слишком длинная команда")
+                }
             }
             "terminalInput" -> putBoolean("ok", RadikTerminalBridge.receiveRemoteInput(text, extras?.getBoolean("submit") == true))
             "update" -> putBoolean("ok", RadiqKeyboardService.updateRemoteText(text))
