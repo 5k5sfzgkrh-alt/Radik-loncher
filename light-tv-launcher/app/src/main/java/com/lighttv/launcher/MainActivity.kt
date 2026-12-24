@@ -37,6 +37,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var dateText: TextView
     private lateinit var weatherSummary: TextView
     private lateinit var weatherController: RadikTimeWeatherAccentController
+    private val metricsHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val metricsRefresh = object : Runnable {
+        override fun run() {
+            if (!isFinishing) {
+                stats()
+                metricsHandler.postDelayed(this, 4_000L)
+            }
+        }
+    }
 
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -86,6 +95,8 @@ class MainActivity : AppCompatActivity() {
         // The boot receiver is a background-start fallback. Starting again while the
         // launcher is visible gives Android a foreground-eligible start path on TV boot.
         ensureRemoteServiceRunning()
+        metricsHandler.removeCallbacks(metricsRefresh)
+        metricsHandler.post(metricsRefresh)
     }
 
     private fun ensureRemoteServiceRunning() {
@@ -109,11 +120,13 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         weatherController.onStop()
+        metricsHandler.removeCallbacks(metricsRefresh)
         super.onStop()
     }
 
     override fun onDestroy() {
         weatherController.onDestroy()
+        metricsHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
 
