@@ -180,6 +180,7 @@ class RadikBrowserActivity : Activity() {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
                 ))
                 RadikSystemPointer.apply(fullView, this@RadikBrowserActivity)
+                hideNativePointer(fullView)
                 fullView.setOnHoverListener { _, event ->
                     when (event.actionMasked) {
                         android.view.MotionEvent.ACTION_HOVER_ENTER,
@@ -188,6 +189,12 @@ class RadikBrowserActivity : Activity() {
                         android.view.MotionEvent.ACTION_DOWN,
                         android.view.MotionEvent.ACTION_UP -> updateBrowserCursor(event.rawX, event.rawY)
                         android.view.MotionEvent.ACTION_HOVER_EXIT -> browserCursor.hideCursor()
+                    }
+                    false
+                }
+                fullView.setOnTouchListener { _, event ->
+                    if (event.isFromSource(android.view.InputDevice.SOURCE_MOUSE)) {
+                        updateBrowserCursor(event.rawX, event.rawY)
                     }
                     false
                 }
@@ -317,6 +324,13 @@ class RadikBrowserActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
         webView.pointerIcon = android.view.PointerIcon.getSystemIcon(this, android.view.PointerIcon.TYPE_NULL)
+    }
+
+    private fun hideNativePointer(view: View) {
+        view.pointerIcon = android.view.PointerIcon.getSystemIcon(this, android.view.PointerIcon.TYPE_NULL)
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) hideNativePointer(view.getChildAt(index))
+        }
     }
 
     private fun updateBrowserCursor(rawX: Float, rawY: Float) {
