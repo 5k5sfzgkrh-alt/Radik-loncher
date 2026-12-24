@@ -135,7 +135,17 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        return map.values.sortedBy { it.label.lowercase(Locale.ROOT) }
+        return map.values.sortedWith(
+            compareBy<AppInfo> { app ->
+                val key = (app.label + " " + app.packageName).lowercase(Locale.ROOT)
+                when {
+                    "vkvideo" in key || "vk video" in key || ("видео" in key && "vk" in key) -> 0
+                    "kinopoisk" in key || "кинопоиск" in key -> 1
+                    "v2ray" in key -> 2
+                    else -> 3
+                }
+            }.thenBy { it.label.lowercase(Locale.ROOT) }
+        )
     }
 
     private fun launch(app: AppInfo) {
@@ -187,11 +197,15 @@ class MainActivity : AppCompatActivity() {
         (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memory)
         val free = memory.availMem / 1_048_576
         val total = memory.totalMem / 1_048_576
-        island.text = "Radik • ОЗУ: $free МБ"
+        island.text = "Radik"
         ram.text = "Свободно $free / $total МБ"
+        val ramUsedPercent = if (total > 0) (((total - free).toDouble() / total) * 100).toInt().coerceIn(0, 100) else 0
+        findViewById<android.widget.ProgressBar>(R.id.pbRam).progress = ramUsedPercent
         try {
             val stat = StatFs(Environment.getExternalStorageDirectory().path)
             storage.text = "Свободно ${size(stat.availableBytes)} из ${size(stat.totalBytes)}"
+            val storageUsedPercent = if (stat.totalBytes > 0L) (((stat.totalBytes - stat.availableBytes).toDouble() / stat.totalBytes) * 100).toInt().coerceIn(0, 100) else 0
+            findViewById<android.widget.ProgressBar>(R.id.pbStorage).progress = storageUsedPercent
         } catch (_: Exception) {
             // Storage details are optional; the launcher remains usable without them.
         }
@@ -278,7 +292,8 @@ class MainActivity : AppCompatActivity() {
         if (view is TextView) {
             view.setTextColor(when (view.id) {
                 R.id.tvHomeDate, R.id.tvStorageWidgetSub, R.id.tvRamWidgetSub -> secondary
-                R.id.tvIslandStatus, R.id.tvWeatherSummary -> RadikThemeManager.accent(this)
+                R.id.tvIslandStatus -> RadikThemeManager.accent(this)
+                R.id.tvWeatherSummary -> RadikThemeManager.weatherText(this)
                 else -> primary
             })
         }
@@ -292,7 +307,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             RadikThemeManager.wallpaper(this)
         }
-        findViewById<View>(R.id.weatherInfoCard).background = RadikMetroTheme.glassCard(this, accentColor)
+        findViewById<View>(R.id.weatherInfoCard).background = RadikThemeManager.surface(this)
         val themeStyle = RadikThemeManager.current(this)
         val themedIds = listOf(
             R.id.btnSearchPill, R.id.btnFilesPill, R.id.btnRemotePill, R.id.btnTerminalPill,
@@ -300,13 +315,10 @@ class MainActivity : AppCompatActivity() {
         )
         themedIds.forEach { id ->
             val view = findViewById<View>(id)
-            view.background = when {
-                themeStyle == RadikThemeManager.Style.CLASSIC -> getDrawable(R.drawable.bg_ios20_glass_card)
-                (themeStyle == RadikThemeManager.Style.CUSTOM || RadikThemeManager.isLunaPalette(themeStyle)) && id in setOf(
-                    R.id.btnSearchPill, R.id.btnFilesPill, R.id.btnRemotePill, R.id.btnTerminalPill, R.id.btnControlCenter
-                ) -> RadikThemeManager.buttonSurface(this, view.hasFocus())
-                else -> RadikThemeManager.surface(this, view.hasFocus())
-            }
+            view.background = if (id in setOf(
+                R.id.btnSearchPill, R.id.btnFilesPill, R.id.btnRemotePill, R.id.btnTerminalPill, R.id.btnControlCenter
+            )) RadikThemeManager.buttonSurface(this, view.hasFocus())
+            else RadikThemeManager.surface(this, view.hasFocus())
         }
         (control as? android.view.ViewGroup)?.let { group ->
             if (group.childCount > 0) group.getChildAt(0).background =
@@ -319,7 +331,7 @@ class MainActivity : AppCompatActivity() {
                 else RadikThemeManager.surface(this)
         }
         island.setTextColor(accentColor)
-        weatherSummary.setTextColor(accentColor)
+        weatherSummary.setTextColor(RadikThemeManager.weatherText(this))
         clockText.setTextColor(RadikThemeManager.primaryText(this))
         dateText.setTextColor(RadikThemeManager.secondaryText(this))
         ram.setTextColor(RadikThemeManager.secondaryText(this))
