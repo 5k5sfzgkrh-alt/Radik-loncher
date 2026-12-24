@@ -2,8 +2,8 @@ package com.lighttv.launcher
 
 /**
  * In-process, token-protected bridge between the TV terminal Activity and Safari remote.
- * It mirrors text only; commands still execute inside TerminalActivity with its existing
- * ROOT toggle and dangerous-command confirmation.
+ * It mirrors terminal input/output. Commands are executed by a separate foreground service;
+ * ROOT selection and dangerous-command confirmation remain in TerminalActivity.
  */
 object RadikTerminalBridge {
     @Volatile var inputText: String = ""
