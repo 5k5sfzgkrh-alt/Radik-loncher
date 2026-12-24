@@ -227,7 +227,7 @@ class RadikBrowserActivity : Activity() {
                     }
                 }
                 transport.webView = popup
-                resultMsg.sendToTarget()
+                resultMsg?.sendToTarget()
                 return true
             }
 
@@ -385,6 +385,15 @@ class RadikBrowserActivity : Activity() {
     private fun scheduleHudHide() {
         hudHandler.removeCallbacks(hideHudRunnable)
         hudHandler.postDelayed(hideHudRunnable, 4500L)
+    }
+
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (::webView.isInitialized && customView == null &&
+            RadikWebViewMouseBridge.dispatch(webView, event)) {
+            updateBrowserCursor(event.rawX, event.rawY)
+            return true
+        }
+        return super.dispatchTouchEvent(event)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
