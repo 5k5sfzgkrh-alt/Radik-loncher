@@ -84,8 +84,9 @@ class RadikTerminalExecutionService : Service() {
 
                 pendingJobs.incrementAndGet()
                 isRunning = true
+                val outputSession = RadikTerminalBridge.outputSessionId
                 executor.execute {
-                    execute(command, directory, useRoot)
+                    execute(command, directory, useRoot, outputSession)
                     if (pendingJobs.decrementAndGet() == 0) {
                         isRunning = false
                         mainHandler.post { stopIfIdle(latestStartId) }
@@ -96,7 +97,7 @@ class RadikTerminalExecutionService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun execute(command: String, directory: String, useRoot: Boolean) {
+    private fun execute(command: String, directory: String, useRoot: Boolean, outputSession: Long) {
         var exitCode = -1
         try {
             val args = if (useRoot) listOf("su", "0", "sh", "-c", command)
@@ -110,22 +111,24 @@ class RadikTerminalExecutionService : Service() {
             BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
                 while (true) {
                     val line = reader.readLine() ?: break
-                    appendOutput(line + "\n")
+                    appendOutput(line + "\n", outputSession)
                 }
             }
             exitCode = process.waitFor()
         } catch (error: InterruptedException) {
             Thread.currentThread().interrupt()
-            appendOutput("[Выполнение прервано.]\n")
+            appendOutput("[Выполнение прервано.]\n", outputSession)
         } catch (error: Exception) {
-            appendOutput("[ОШИБКА: ${error.javaClass.simpleName}: ${error.message ?: "не удалось запустить команду"}]\n")
+            appendOutput("[ОШИБКА: ${error.javaClass.simpleName}: ${error.message ?: "не удалось запустить команду"}]\n", outputSession)
         } finally {
             currentProcess = null
-            appendOutput("[код завершения: ${exitCode}]\n")
+            appendOutput("[код завершения: ${exitCode}]\n", outputSession)
         }
     }
 
-    private fun appendOutput(value: String) {
+    private fun appendOutput(value: String, outputSession: Long) {
+        // Ignore output from commands started before the user cleared the session.
+        if (outputSession != RadikTerminalBridge.outputSessionId) return
         val combined = (RadikTerminalBridge.outputText + value).takeLast(MAX_OUTPUT_CHARS)
         RadikTerminalBridge.updateOutputFromTv(combined)
         getSharedPreferences("radik_terminal", MODE_PRIVATE).edit()
