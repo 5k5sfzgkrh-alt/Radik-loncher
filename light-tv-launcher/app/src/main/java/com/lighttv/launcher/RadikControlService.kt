@@ -348,6 +348,13 @@ class RadikControlService : Service() {
                 respond(client, 200, "application/json; charset=utf-8", result.toString())
                 return
             }
+            if (method == "POST" && path == "/terminal/history/clear") {
+                val cleared = RadikRemoteIpc.call(this, "terminalClearHistory").getBoolean("ok")
+                respond(client, if (cleared) 200 else 500, "application/json; charset=utf-8",
+                    JSONObject().put("ok", cleared)
+                        .put("message", if (cleared) "История команд очищена" else "Не удалось очистить историю").toString())
+                return
+            }
             if (method == "POST" && path == "/terminal/exec") {
                 val payload = readJsonBody(reader, headers, 8192)
                 val command = payload?.optString("command").orEmpty().trim()
@@ -2283,6 +2290,7 @@ html[data-theme] input,html[data-theme] textarea{border-color:var(--sp-line)!imp
 <input id="remote-text" type="text" maxlength="4096" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" placeholder="Введи команду…">
 <label class="terminal-root-toggle"><input id="terminal-root" type="checkbox"> Выполнять от ROOT (подтверждать каждый запуск)</label>
 <button type="button" id="terminal-run">Выполнить команду</button>
+<button type="button" id="terminal-clear-history" style="width:100%;min-height:46px;background:#8b3030">СТЕРЕТЬ ИСТОРИЮ КОМАНД</button>
 <div id="terminal-bridge-status">Фоновый терминал готов · окно на ТВ не требуется</div>
 <div id="terminal-copy-status" role="status">Кнопки копирования доступны в Safari на iPhone.</div>
 <textarea id="terminal-copy-buffer" readonly aria-label="Текст для ручного копирования"></textarea>
@@ -2893,6 +2901,18 @@ async function postTerminalCommand(){
  }catch(error){terminalBridgeStatus.textContent=error.message||'Ошибка фонового терминала';}
 }
 document.getElementById('terminal-run').addEventListener('click',postTerminalCommand);
+document.getElementById('terminal-clear-history').addEventListener('click',async()=>{
+ if(!window.confirm('Стереть историю введённых команд? Вывод терминала, файлы и настройки останутся без изменений.'))return;
+ const button=document.getElementById('terminal-clear-history');
+ button.disabled=true;
+ try{
+  const response=await fetch('/terminal/history/clear?k='+encodeURIComponent(token),{method:'POST'});
+  const result=await response.json();
+  if(!response.ok||!result.ok)throw new Error(result.message||'Не удалось очистить историю');
+  terminalBridgeStatus.textContent='✓ История команд очищена. Вывод терминала сохранён.';
+ }catch(error){terminalBridgeStatus.textContent=error.message||'Ошибка очистки истории';}
+ finally{button.disabled=false;}
+});
 terminalInput.addEventListener('keydown',event=>{
  if(event.key==='Enter'){event.preventDefault();postTerminalCommand();}
 });
