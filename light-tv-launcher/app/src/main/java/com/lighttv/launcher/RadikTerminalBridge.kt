@@ -12,6 +12,15 @@ object RadikTerminalBridge {
         private set
     @Volatile var outputRevision: Long = 0L
         private set
+    @Volatile var outputSessionId: Long = 0L
+        private set
+
+    @Synchronized fun clearOutputSession() {
+        outputSessionId += 1L
+        outputText = ""
+        outputRevision += 1L
+        outputListener?.invoke("")
+    }
     @Volatile var active: Boolean = false
         private set
     @Volatile private var remoteInputListener: ((String, Boolean) -> Unit)? = null
