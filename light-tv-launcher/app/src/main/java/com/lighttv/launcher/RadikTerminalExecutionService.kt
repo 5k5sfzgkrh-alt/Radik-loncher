@@ -92,7 +92,6 @@ class RadikTerminalExecutionService : Service() {
     }
 
     private fun execute(command: String, directory: String, useRoot: Boolean) {
-        appendOutput("\n${if (useRoot) "root" else "shell"}@${directory}$ ${command}\n")
         var exitCode = -1
         try {
             val args = if (useRoot) listOf("su", "0", "sh", "-c", command)
