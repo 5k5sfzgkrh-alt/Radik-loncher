@@ -2,14 +2,14 @@ name: Radik Personal Touchpad and Browser
 
 on:
   push:
-    branches: [radik-personal-1.9.13-remote-terminal-api, radik-personal-1.9.13-terminal-background-history, radik-personal-1.9.11-remote-autostart-fix, radik-personal-1.9.9-gemini-browser, radik-personal-1.9.7-remote-service, radik-personal-1.9.8-luna-palettes, radik-personal-1.9.11-gemini-browser, radik-system-touchpad-browser-1.0, radik-saruki-trackpad-cursor-fix-1.0, radik-personal-1.9.5-cursor-restored, radik-personal-1.9.7-webview-mouse-clicks, fix-settings-screen-boot-1.8.7, fix-custom-theme-color-palette, radik-custom-theme-save-1.8.6, radik-theme-system-1.8.4, radik-tv-settings-1.8.4, radik-tv-settings-1.8.1, radik-tv-settings-1.8, radik-tv-settings-1.7, radik-gemini-update, radik-gemini-1.4-standalone-files, radik-gemini-1.4-native-files, radik-gemini-1.6-tv-file-manager, radik-gemini-1.6-files-tv]
+    branches: [radik-personal-1.9.13-remote-terminal-api, radik-personal-1.9.12-terminal-background-history, radik-personal-1.9.11-remote-autostart-fix, radik-personal-1.9.9-gemini-browser, radik-personal-1.9.7-remote-service, radik-personal-1.9.8-luna-palettes, radik-personal-1.9.11-gemini-browser, radik-system-touchpad-browser-1.0, radik-saruki-trackpad-cursor-fix-1.0, radik-personal-1.9.5-cursor-restored, radik-personal-1.9.7-webview-mouse-clicks, fix-settings-screen-boot-1.8.7, fix-custom-theme-color-palette, radik-custom-theme-save-1.8.6, radik-theme-system-1.8.4, radik-tv-settings-1.8.4, radik-tv-settings-1.8.1, radik-tv-settings-1.8, radik-tv-settings-1.7, radik-gemini-update, radik-gemini-1.4-standalone-files, radik-gemini-1.4-native-files, radik-gemini-1.6-tv-file-manager, radik-gemini-1.6-files-tv]
     paths:
       - "light-tv-launcher/**"
       - "docs/RADIK-1.0-SPATIAL.md"
       - ".github/workflows/radik-gemini-update-release.yml"
   workflow_dispatch:
 
-# Release metadata is kept in sync with app/build.gradle.kts (1.9.13 / 76).
+# Release metadata is kept in sync with app/build.gradle.kts (1.9.13 / 77).
 permissions:
   contents: write
 
@@ -118,7 +118,7 @@ jobs:
           tag_name: radik-personal-1.9.13-${{ github.run_number }}
           name: Radik Personal 1.9.13 ${{ github.run_number }}
           body: |
-            Radik Personal 1.9.13 replaces the built-in browser with the Gemini-provided WebView TV interface: auto-hiding URL HUD, TV/Desktop/Mobile user-agent modes, fullscreen video, remote playback key handling, and preserved Radik pointer/download support. Luna color palettes and the existing launcher package/signing certificate are retained.
+            Radik Personal 1.9.13 adds remote background terminal execution from the iPhone Safari remote, with command output polling and explicit confirmation for ROOT or risky commands. The existing Gemini-provided WebView TV interface remains: auto-hiding URL HUD, TV/Desktop/Mobile user-agent modes, fullscreen video, remote playback key handling, and preserved Radik pointer/download support. Luna color palettes and the existing launcher package/signing certificate are retained.
             Safari remote: iPhone -> local TV server -> persistent Android input injector. Screen mirroring and MediaProjection prompts are removed.
             Package: com.radik.ios.tv. Version code: 77.
             Existing Radik release signing certificate is verified; upgrade install, no uninstall or data clear.
