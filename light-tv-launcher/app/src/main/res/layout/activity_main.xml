@@ -15,67 +15,12 @@
             android:layout_width="match_parent"
             android:layout_height="48dp"
             android:gravity="center_vertical">
-            <TextView
-                android:id="@+id/btnSearchPill"
-                android:layout_width="wrap_content"
-                android:layout_height="44dp"
-                android:background="@drawable/bg_ios20_glass_card"
-                android:focusable="true"
-                android:gravity="center"
-                android:padding="14dp"
-                android:text="Поиск"
-                android:textColor="#FFFFFF"/>
-            <TextView
-                android:id="@+id/btnFilesPill"
-                android:layout_width="wrap_content"
-                android:layout_height="44dp"
-                android:layout_marginStart="10dp"
-                android:background="@drawable/bg_ios20_glass_card"
-                android:focusable="true"
-                android:gravity="center"
-                android:padding="14dp"
-                android:text="Проводник"
-                android:textColor="#FFFFFF"/>
-            <TextView
-                android:id="@+id/btnRemotePill"
-                android:layout_width="wrap_content"
-                android:layout_height="44dp"
-                android:layout_marginStart="10dp"
-                android:background="@drawable/bg_ios20_glass_card"
-                android:focusable="true"
-                android:gravity="center"
-                android:padding="14dp"
-                android:text="Пульт"
-                android:textColor="#FFFFFF"/>
-            <TextView
-                android:id="@+id/btnTerminalPill"
-                android:layout_width="wrap_content"
-                android:layout_height="44dp"
-                android:layout_marginStart="10dp"
-                android:background="@drawable/bg_ios20_glass_card"
-                android:focusable="true"
-                android:gravity="center"
-                android:padding="14dp"
-                android:text="Терминал"
-                android:textColor="#FFFFFF"/>
-            <TextView
-                android:id="@+id/tvIslandStatus"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:text="Radik"
-                android:textColor="#FFFFFF"/>
-            <TextView
-                android:id="@+id/btnControlCenter"
-                android:layout_width="wrap_content"
-                android:layout_height="44dp"
-                android:background="@drawable/bg_ios20_glass_card"
-                android:focusable="true"
-                android:gravity="center"
-                android:padding="14dp"
-                android:text="Настройки"
-                android:textColor="#FFFFFF"/>
+            <TextView android:id="@+id/btnSearchPill" android:layout_width="wrap_content" android:layout_height="44dp" android:background="@drawable/bg_ios20_glass_card" android:focusable="true" android:gravity="center" android:padding="14dp" android:text="Поиск" android:textColor="#FFFFFF"/>
+            <TextView android:id="@+id/btnFilesPill" android:layout_width="wrap_content" android:layout_height="44dp" android:layout_marginStart="10dp" android:background="@drawable/bg_ios20_glass_card" android:focusable="true" android:gravity="center" android:padding="14dp" android:text="Проводник" android:textColor="#FFFFFF"/>
+            <TextView android:id="@+id/btnRemotePill" android:layout_width="wrap_content" android:layout_height="44dp" android:layout_marginStart="10dp" android:background="@drawable/bg_ios20_glass_card" android:focusable="true" android:gravity="center" android:padding="14dp" android:text="Пульт" android:textColor="#FFFFFF"/>
+            <TextView android:id="@+id/btnTerminalPill" android:layout_width="wrap_content" android:layout_height="44dp" android:layout_marginStart="10dp" android:background="@drawable/bg_ios20_glass_card" android:focusable="true" android:gravity="center" android:padding="14dp" android:text="Терминал" android:textColor="#FFFFFF"/>
+            <TextView android:id="@+id/tvIslandStatus" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="Radik" android:textColor="#FFFFFF"/>
+            <TextView android:id="@+id/btnControlCenter" android:layout_width="wrap_content" android:layout_height="44dp" android:background="@drawable/bg_ios20_glass_card" android:focusable="true" android:gravity="center" android:padding="14dp" android:text="Настройки" android:textColor="#FFFFFF"/>
         </LinearLayout>
 
         <LinearLayout
@@ -83,96 +28,56 @@
             android:layout_height="150dp"
             android:layout_marginTop="16dp"
             android:orientation="horizontal">
+
             <LinearLayout
                 android:id="@+id/widgetFilesCard"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="2"
+                android:layout_weight="2.2"
                 android:background="@drawable/bg_ios20_glass_card"
                 android:focusable="true"
                 android:gravity="center_vertical"
                 android:orientation="vertical"
-                android:padding="22dp">
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="ПРОВОДНИК"
-                    android:textColor="#5AC8FA"
-                    android:textSize="12sp"/>
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Файлы, USB и APK"
-                    android:textColor="#FFFFFF"
-                    android:textSize="24sp"
-                    android:textStyle="bold"/>
-                <TextView
-                    android:id="@+id/tvStorageWidgetSub"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Память телевизора"
-                    android:textColor="#B3FFFFFF"/>
+                android:padding="20dp">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="СИСТЕМА · ХРАНИЛИЩЕ" android:textColor="#8BCBFF" android:textSize="12sp" android:letterSpacing="0.08"/>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Файлы, USB и APK" android:textColor="#FFFFFF" android:textSize="23sp" android:textStyle="bold"/>
+                <TextView android:id="@+id/tvStorageWidgetSub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Память телевизора" android:textColor="#D0D9E7" android:textSize="14sp"/>
+                <ProgressBar android:id="@+id/pbStorage" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="4dp" android:layout_marginTop="8dp" android:max="100" android:progress="0" android:progressTint="#64B5F6" android:progressBackgroundTint="#50607080"/>
             </LinearLayout>
+
             <LinearLayout
                 android:id="@+id/widgetBoostCard"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_marginStart="16dp"
-                android:layout_weight="1"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1.15"
                 android:background="@drawable/bg_ios20_glass_card"
                 android:focusable="true"
                 android:gravity="center"
-                android:orientation="vertical">
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="ОЗУ"
-                    android:textColor="#5AC8FA"
-                    android:textSize="14sp"/>
-                <TextView
-                    android:id="@+id/tvRamWidgetSub"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Память"
-                    android:textColor="#FFFFFF"
-                    android:textSize="18sp"/>
+                android:orientation="vertical"
+                android:padding="12dp">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ОЗУ" android:textColor="#8BCBFF" android:textSize="14sp"/>
+                <TextView android:id="@+id/tvRamWidgetSub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:text="Свободно —" android:textColor="#FFFFFF" android:textSize="17sp" android:maxLines="1"/>
+                <ProgressBar android:id="@+id/pbRam" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="4dp" android:layout_marginTop="12dp" android:max="100" android:progress="0" android:progressTint="#64B5F6" android:progressBackgroundTint="#50607080"/>
             </LinearLayout>
+
             <LinearLayout
                 android:id="@+id/widgetBrowserCard"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_marginStart="16dp"
+                android:layout_marginStart="12dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_ios20_glass_card"
                 android:focusable="true"
                 android:gravity="center"
                 android:orientation="vertical"
                 android:padding="12dp">
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="БРАУЗЕР"
-                    android:textColor="#5AC8FA"
-                    android:textSize="14sp" />
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="Интернет"
-                    android:textColor="#FFFFFF"
-                    android:textSize="20sp"
-                    android:textStyle="bold" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="БРАУЗЕР" android:textColor="#8BCBFF" android:textSize="14sp"/>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Интернет" android:textColor="#FFFFFF" android:textSize="20sp" android:textStyle="bold"/>
             </LinearLayout>
         </LinearLayout>
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:text="Приложения"
-            android:textColor="#FFFFFF"
-            android:textSize="20sp"
-            android:textStyle="bold"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:text="Приложения" android:textColor="#FFFFFF" android:textSize="20sp" android:textStyle="bold"/>
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rvMainApps"
@@ -180,6 +85,8 @@
             android:layout_height="0dp"
             android:layout_weight="1"
             android:layout_marginTop="10dp"
+            android:clipToPadding="false"
+            android:paddingEnd="12dp"
             android:descendantFocusability="afterDescendants"/>
 
         <LinearLayout
@@ -195,50 +102,12 @@
             android:orientation="horizontal"
             android:paddingStart="26dp"
             android:paddingEnd="26dp">
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:focusable="false"
-                android:gravity="center_vertical"
-                android:orientation="vertical">
-                <TextView
-                    android:id="@+id/tvHomeClock"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:focusable="false"
-                    android:fontFamily="sans-serif-light"
-                    android:includeFontPadding="false"
-                    android:text="--:--"
-                    android:textColor="#FFFFFF"
-                    android:textSize="96sp"/>
-                <TextView
-                    android:id="@+id/tvHomeDate"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:focusable="false"
-                    android:layout_marginTop="3dp"
-                    android:text="День недели, дата"
-                    android:textColor="#B3FFFFFF"
-                    android:textSize="17sp"/>
+            <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:focusable="false" android:gravity="center_vertical" android:orientation="vertical">
+                <TextView android:id="@+id/tvHomeClock" android:layout_width="wrap_content" android:layout_height="wrap_content" android:focusable="false" android:fontFamily="sans-serif-light" android:includeFontPadding="false" android:text="--:--" android:textColor="#FFFFFF" android:textSize="96sp"/>
+                <TextView android:id="@+id/tvHomeDate" android:layout_width="wrap_content" android:layout_height="wrap_content" android:focusable="false" android:layout_marginTop="3dp" android:text="День недели, дата" android:textColor="#D0D9E7" android:textSize="17sp"/>
             </LinearLayout>
-            <View
-                android:layout_width="1dp"
-                android:layout_height="126dp"
-                android:background="#45FFFFFF"
-                android:focusable="false"/>
-            <TextView
-                android:id="@+id/tvWeatherSummary"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="26dp"
-                android:ellipsize="end"
-                android:focusable="false"
-                android:maxLines="2"
-                android:text="Краснодар · Загрузка погоды..."
-                android:textColor="#5AC8FA"
-                android:textSize="40sp"/>
+            <View android:layout_width="1dp" android:layout_height="126dp" android:background="#65FFFFFF" android:focusable="false"/>
+            <TextView android:id="@+id/tvWeatherSummary" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="26dp" android:ellipsize="end" android:focusable="false" android:maxLines="2" android:text="Краснодар · Загрузка погоды..." android:textColor="#F2F7FF" android:textSize="40sp"/>
         </LinearLayout>
     </LinearLayout>
 
