@@ -83,6 +83,23 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         weatherController.onStart()
+        // The boot receiver is a background-start fallback. Starting again while the
+        // launcher is visible gives Android a foreground-eligible start path on TV boot.
+        ensureRemoteServiceRunning()
+    }
+
+    private fun ensureRemoteServiceRunning() {
+        try {
+            val serviceIntent = Intent(this, RadikControlService::class.java)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                startForegroundService(serviceIntent)
+            } else {
+                startService(serviceIntent)
+            }
+            android.util.Log.i("RadikControl", "Remote service requested from visible launcher")
+        } catch (error: Exception) {
+            android.util.Log.e("RadikControl", "Could not start remote service from launcher", error)
+        }
     }
 
     override fun onResume() {
