@@ -266,6 +266,22 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnTerminalPill).setOnClickListener {
             startActivity(Intent(this, TerminalActivity::class.java))
         }
+        findViewById<View>(R.id.btnScreenOffPill).setOnClickListener {
+            try {
+                val intent = Intent(this, RadikControlService::class.java).apply {
+                    action = RadikControlService.ACTION_LOCAL_COMMAND
+                    putExtra(RadikControlService.EXTRA_LOCAL_COMMAND, "POWER")
+                }
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                    startForegroundService(intent)
+                } else {
+                    startService(intent)
+                }
+                toast("Экран выключается. Повторное нажатие кнопки питания на пульте Radik вернёт изображение.")
+            } catch (e: Exception) {
+                toast("Не удалось выключить экран: ${e.message ?: "ошибка"}")
+            }
+        }
         val openLibrary = {
             library.visibility = View.VISIBLE
             findViewById<View>(R.id.btnCloseLibrary).requestFocus()
@@ -289,7 +305,7 @@ class MainActivity : AppCompatActivity() {
             toast("Память обновлена")
         }
         listOf(
-            R.id.btnSearchPill, R.id.btnFilesPill, R.id.btnRemotePill, R.id.btnTerminalPill,
+            R.id.btnSearchPill, R.id.btnFilesPill, R.id.btnRemotePill, R.id.btnTerminalPill, R.id.btnScreenOffPill,
             R.id.btnControlCenter, R.id.widgetFilesCard, R.id.widgetBoostCard, R.id.widgetBrowserCard
         ).forEach { id ->
             val view = findViewById<View>(id)
