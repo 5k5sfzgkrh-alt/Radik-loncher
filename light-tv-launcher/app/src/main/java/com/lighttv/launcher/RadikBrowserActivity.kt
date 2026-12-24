@@ -11,6 +11,8 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.Message
+import android.webkit.JavascriptInterface
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -41,6 +43,8 @@ class RadikBrowserActivity : Activity() {
     private lateinit var progressBar: ProgressBar
     private lateinit var btnUa: Button
     private lateinit var btnSearch: Button
+    private lateinit var browserCursor: RadikBrowserCursorView
+    private var cursorKindScriptInstalled = false
 
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
@@ -83,6 +87,7 @@ class RadikBrowserActivity : Activity() {
         setupWebView()
         setupControls()
         RadikSystemPointer.apply(this)
+        installBrowserCursor()
 
         val initialUrl = intent.getStringExtra(EXTRA_URL) ?: "https://yandex.ru/"
         loadInput(initialUrl)
@@ -105,8 +110,32 @@ class RadikBrowserActivity : Activity() {
             builtInZoomControls = false
             displayZoomControls = false
             cacheMode = WebSettings.LOAD_DEFAULT
+            supportMultipleWindows = true
+            javaScriptCanOpenWindowsAutomatically = true
         }
 
+        webView.addJavascriptInterface(BrowserCursorBridge(), "RadikCursor")
+        webView.setOnHoverListener { _, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_HOVER_ENTER,
+                android.view.MotionEvent.ACTION_HOVER_MOVE,
+                android.view.MotionEvent.ACTION_MOVE,
+                android.view.MotionEvent.ACTION_DOWN,
+                android.view.MotionEvent.ACTION_UP -> updateBrowserCursor(event.rawX, event.rawY)
+                android.view.MotionEvent.ACTION_HOVER_EXIT -> browserCursor.hideCursor()
+            }
+            false
+        }
+        webView.setOnTouchListener { _, event ->
+            if (event.isFromSource(android.view.InputDevice.SOURCE_MOUSE)) {
+                when (event.actionMasked) {
+                    android.view.MotionEvent.ACTION_MOVE,
+                    android.view.MotionEvent.ACTION_DOWN,
+                    android.view.MotionEvent.ACTION_UP -> updateBrowserCursor(event.rawX, event.rawY)
+                }
+            }
+            false
+        }
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val uri = request?.url ?: return false
@@ -127,6 +156,7 @@ class RadikBrowserActivity : Activity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 progressBar.visibility = View.GONE
                 injectVideoCleanups()
+                injectCursorHitTesting()
             }
         }
 
@@ -157,6 +187,36 @@ class RadikBrowserActivity : Activity() {
 
             override fun onHideCustomView() {
                 hideCustomView()
+            }
+
+            override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message?): Boolean {
+                val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                val popup = WebView(this@RadikBrowserActivity)
+                popup.settings.javaScriptEnabled = true
+                popup.settings.domStorageEnabled = true
+                popup.settings.userAgentString = webView.settings.userAgentString
+                popup.webViewClient = object : WebViewClient() {
+                    private var forwarded = false
+                    private fun forward(url: String?) {
+                        if (forwarded || url.isNullOrBlank() || url == "about:blank") return
+                        forwarded = true
+                        webView.loadUrl(url)
+                        popup.post { popup.stopLoading(); popup.destroy() }
+                    }
+                    override fun shouldOverrideUrlLoading(v: WebView?, request: WebResourceRequest?): Boolean {
+                        forward(request?.url?.toString())
+                        return true
+                    }
+                    override fun onPageStarted(v: WebView?, url: String?, favicon: Bitmap?) { forward(url) }
+                }
+                popup.webChromeClient = object : WebChromeClient() {
+                    override fun onCloseWindow(window: WebView?) {
+                        try { window?.stopLoading(); window?.destroy() } catch (_: Exception) { }
+                    }
+                }
+                transport.webView = popup
+                resultMsg.sendToTarget()
+                return true
             }
 
             override fun onPermissionRequest(request: PermissionRequest?) {
@@ -231,6 +291,62 @@ class RadikBrowserActivity : Activity() {
             else -> "${searchEngines[searchEngineIndex].second}${URLEncoder.encode(value, "UTF-8")}"
         }
         webView.loadUrl(target)
+    }
+
+    private inner class BrowserCursorBridge {
+        @JavascriptInterface
+        fun setKind(kind: String?) { runOnUiThread { browserCursor.setKind(kind) } }
+    }
+
+    private fun installBrowserCursor() {
+        val root = window.decorView as ViewGroup
+        browserCursor = RadikBrowserCursorView(this)
+        root.addView(browserCursor, ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        webView.pointerIcon = android.view.PointerIcon.getSystemIcon(this, android.view.PointerIcon.TYPE_NULL)
+    }
+
+    private fun updateBrowserCursor(rawX: Float, rawY: Float) {
+        if (!::browserCursor.isInitialized) return
+        val rootLocation = IntArray(2)
+        window.decorView.getLocationOnScreen(rootLocation)
+        browserCursor.moveTo(rawX, rawY, rootLocation[0], rootLocation[1])
+    }
+
+    private fun injectCursorHitTesting() {
+        if (cursorKindScriptInstalled) return
+        cursorKindScriptInstalled = true
+        val script = """
+            (() => {
+              if (window.__radikCursorInstalled) return;
+              window.__radikCursorInstalled = true;
+              let last = '', scheduled = false, x = 0, y = 0;
+              const classify = () => {
+                scheduled = false;
+                const el = document.elementFromPoint(x, y);
+                if (!el) return;
+                const tag = (el.tagName || '').toLowerCase();
+                const css = getComputedStyle(el).cursor;
+                const editable = el.isContentEditable || tag === 'textarea' ||
+                  (tag === 'input' && !['button','checkbox','radio','submit','reset','file','range','color'].includes((el.type || '').toLowerCase()));
+                const interactive = !!el.closest('a,button,select,[role="button"],[onclick],input[type="button"],input[type="submit"],summary') ||
+                  css === 'pointer' || css === 'grab';
+                const kind = editable || css === 'text' ? 'text' : (interactive ? 'hand' : 'arrow');
+                if (kind !== last) { last = kind; window.RadikCursor?.setKind(kind); }
+              };
+              const track = e => {
+                x = e.clientX; y = e.clientY;
+                if (!scheduled) { scheduled = true; requestAnimationFrame(classify); }
+              };
+              document.addEventListener('pointermove', track, true);
+              document.addEventListener('mousemove', track, true);
+              document.addEventListener('pointerleave', () => {
+                last = ''; window.RadikCursor?.setKind('arrow');
+              }, true);
+            })();
+        """.trimIndent()
+        webView.evaluateJavascript(script, null)
     }
 
     private fun injectVideoCleanups() {
@@ -321,6 +437,7 @@ class RadikBrowserActivity : Activity() {
     override fun onDestroy() {
         hudHandler.removeCallbacksAndMessages(null)
         if (::fullscreenContainer.isInitialized) fullscreenContainer.removeAllViews()
+        if (::browserCursor.isInitialized) (browserCursor.parent as? ViewGroup)?.removeView(browserCursor)
         if (::webView.isInitialized) {
             (webView.parent as? ViewGroup)?.removeView(webView)
             webView.stopLoading()
